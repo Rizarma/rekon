@@ -12,6 +12,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
+  buildJeniusStatementPdf,
   buildOverflowStatementPdf,
   buildSeaBankStatementPdf,
   buildTahapanStatementPdf,
@@ -164,9 +165,26 @@ async function main() {
     path.join(workDir, 'tambahan-kedua-sintetis.pdf'),
     buildTahapanStatementPdf({ currency: 'EUR' }),
   );
+  // Berkas Jenius sintetis: dua susunan setara dan satu berkas dengan selisih saldo di blok Saver.
+  writeFileSync(
+    path.join(workDir, 'jenius-format-lama-sintetis.pdf'),
+    buildJeniusStatementPdf({ format: 'lama' }),
+  );
+  writeFileSync(
+    path.join(workDir, 'jenius-format-baru-sintetis.pdf'),
+    buildJeniusStatementPdf({ format: 'baru' }),
+  );
+  writeFileSync(
+    path.join(workDir, 'jenius-saver-selisih-sintetis.pdf'),
+    buildJeniusStatementPdf({
+      format: 'lama',
+      mismatch: { account: 'Saver', currency: 'IDR', closing: '4,999,000.00' },
+    }),
+  );
 
   const screenshotPath = path.join(workDir, 'rekon-import.png');
   const detailScreenshotPath = path.join(workDir, 'rekon-data-tersimpan.png');
+  const jeniusScreenshotPath = path.join(workDir, 'rekon-jenius.png');
   let server;
   let browser;
 
@@ -1059,6 +1077,260 @@ async function main() {
       databases: ['rekon'],
       caches: 0,
     });
+
+    /* ---------- 11. Jenius dua varian: blok per (subrekening × mata uang), chip, validasi per blok ---------- */
+    const networkBeforeJenius = requests.length;
+    await page
+      .locator('#pdf-input')
+      .setInputFiles([
+        path.join(workDir, 'jenius-format-lama-sintetis.pdf'),
+        path.join(workDir, 'jenius-format-baru-sintetis.pdf'),
+      ]);
+    await waitForCards(page, 3);
+    await waitForIdle(page);
+    assert.equal(requests.length, networkBeforeJenius, 'Impor Jenius tidak boleh memicu jaringan.');
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '3 berkas · 10 halaman',
+    );
+
+    const jeniusOldCard = cardByFile(page, 'jenius-format-lama-sintetis.pdf');
+    const jeniusNewCard = cardByFile(page, 'jenius-format-baru-sintetis.pdf');
+    assert.equal(
+      normalize(await jeniusOldCard.locator('.file-meta').innerText()),
+      'Jenius · Rekening · Format lama · 3 subrekening · 2 mata uang · Periode November 2026 · 13 transaksi · 4 halaman',
+    );
+    assert.equal(
+      normalize(await jeniusNewCard.locator('.file-meta').innerText()),
+      'Jenius · Rekening · Format baru · 3 subrekening · 2 mata uang · Periode November 2026 · 13 transaksi · 4 halaman',
+    );
+    for (const card of [jeniusOldCard, jeniusNewCard]) {
+      assert.equal(await card.getAttribute('data-verdict'), 'verified');
+      assert.equal(await card.getAttribute('data-save-state'), 'saved');
+      assert.equal(
+        normalize(await card.locator('.card-hint').innerText()),
+        'Halaman sumber bisa dibuka dengan memilih ulang PDF aslinya.',
+      );
+      assert.equal(
+        normalize(await card.locator('.file-note').innerText()),
+        '2 mata uang ditampilkan di blok terpisah dan tidak dijumlahkan.',
+      );
+      assert.deepEqual(await textList(card.locator('.statement-name')), [
+        'Rekening Utama',
+        'Saver',
+        'e-Card',
+        'Rekening Utama',
+      ]);
+      assert.deepEqual(await textList(card.locator('.currency-chip')), [
+        'IDR',
+        'IDR',
+        'IDR',
+        'USD',
+      ]);
+      assert.equal(await card.locator('.statement-block').count(), 4);
+      assert.deepEqual(await textList(card.locator('.statement-block .validation')), [
+        'Saldo cocok',
+        'Saldo cocok',
+        'Saldo cocok',
+        'Saldo cocok',
+      ]);
+      assert.equal(await card.locator('.warnings').count(), 0);
+
+      const balances = await textList(card.locator('.statement-block .balance-facts'));
+      assert.equal(balances.length, 4);
+      assert.match(balances[0] ?? '', /Rp12\.500\.000,00.*Rp9\.840\.000,00/i);
+      assert.match(balances[1] ?? '', /Rp4\.000\.000,00.*Rp4\.250\.000,00/i);
+      assert.match(balances[2] ?? '', /Rp750\.000,00.*Rp712\.500,00/i);
+      assert.match(balances[3] ?? '', /USD 100,00.*USD 85,00/i);
+      assert.doesNotMatch(balances[3] ?? '', /Rp/);
+
+      const regions = await card.locator('.table-scroll').evaluateAll((elements) =>
+        elements.map((element) => ({
+          role: element.getAttribute('role'),
+          label: element.getAttribute('aria-label'),
+          tabIndex: element.getAttribute('tabindex'),
+        })),
+      );
+      assert.deepEqual(regions, [
+        { role: 'region', label: 'Tabel mutasi Rekening Utama IDR', tabIndex: '0' },
+        { role: 'region', label: 'Tabel mutasi Saver IDR', tabIndex: '0' },
+        { role: 'region', label: 'Tabel mutasi e-Card IDR', tabIndex: '0' },
+        { role: 'region', label: 'Tabel mutasi Rekening Utama USD', tabIndex: '0' },
+      ]);
+      const fileName = normalize(await card.locator('h3').innerText());
+      assert.deepEqual(await textList(card.locator('.statement-block caption')), [
+        `Mutasi Rekening Utama (IDR) dari berkas ${fileName}`,
+        `Mutasi Saver (IDR) dari berkas ${fileName}`,
+        `Mutasi e-Card (IDR) dari berkas ${fileName}`,
+        `Mutasi Rekening Utama (USD) dari berkas ${fileName}`,
+      ]);
+
+      const blocks = card.locator('.statement-block');
+      assert.deepEqual(
+        await Promise.all(
+          [0, 1, 2, 3].map((index) => blocks.nth(index).locator('tbody tr').count()),
+        ),
+        [5, 2, 3, 3],
+      );
+      const utamaIdrText = normalize(await blocks.nth(0).innerText());
+      assert.match(utamaIdrText, /TRANSFER KE SAVER SINTETIS LANJUTAN LINTAS HALAMAN/);
+      assert.doesNotMatch(utamaIdrText, /USD/);
+      assert.doesNotMatch(utamaIdrText, /SETORAN DARI REKENING UTAMA/);
+      const crossPageRow = await rowCells(blocks.nth(0), 3);
+      assert.match(crossPageRow[6] ?? '', /Halaman 1\s*Halaman 2$/);
+
+      const utamaUsdText = normalize(await blocks.nth(3).innerText());
+      assert.match(utamaUsdText, /USD 100,00/);
+      assert.match(utamaUsdText, /USD 85,00/);
+      assert.match(utamaUsdText, /-USD 25,00/);
+      assert.match(utamaUsdText, /BIAYA LAYANAN USD/);
+      assert.doesNotMatch(utamaUsdText, /Rp/);
+      assert.doesNotMatch(utamaUsdText, /KOPI SINTETIS/);
+      const saverText = normalize(await blocks.nth(1).innerText());
+      assert.match(saverText, /SETORAN DARI REKENING UTAMA/);
+      assert.doesNotMatch(saverText, /PEMBELIAN KOPI SINTETIS/);
+      const eCardText = normalize(await blocks.nth(2).innerText());
+      assert.match(eCardText, /PEMBELIAN KOPI SINTETIS/);
+      assert.doesNotMatch(eCardText, /SETORAN DARI REKENING UTAMA/);
+    }
+
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^3 laporan · 31 transaksi\s+Terakhir disimpan/,
+    );
+    const verifiedJenius = normalize(
+      await page.locator('.batch-summary .summary-bucket-ok').innerText(),
+    );
+    assert.match(verifiedJenius, /Terverifikasi/);
+    assert.match(verifiedJenius, /3 berkas/);
+    assert.match(verifiedJenius, /31 transaksi/);
+    assert.match(
+      verifiedJenius,
+      /IDR.*25 transaksi.*Masuk Rp3\.525\.000,00.*Keluar Rp8\.095\.500,00/,
+    );
+    assert.match(verifiedJenius, /USD.*6 transaksi.*Masuk USD 60,00.*Keluar USD 90,00/);
+
+    await page.screenshot({ path: jeniusScreenshotPath, fullPage: true });
+
+    // Muat ulang: blok multi-subrekening tetap utuh setelah tersimpan di IndexedDB.
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitForCards(page, 3);
+    await waitForIdle(page);
+    const networkAfterJeniusReload = requests.length;
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '3 berkas · 10 halaman',
+    );
+    const reloadedJeniusOld = cardByFile(page, 'jenius-format-lama-sintetis.pdf');
+    const reloadedJeniusNew = cardByFile(page, 'jenius-format-baru-sintetis.pdf');
+    assert.equal(
+      normalize(await reloadedJeniusOld.locator('.file-meta').innerText()),
+      'Jenius · Rekening · Format lama · 3 subrekening · 2 mata uang · Periode November 2026 · 13 transaksi · 4 halaman',
+    );
+    assert.equal(
+      normalize(await reloadedJeniusNew.locator('.file-meta').innerText()),
+      'Jenius · Rekening · Format baru · 3 subrekening · 2 mata uang · Periode November 2026 · 13 transaksi · 4 halaman',
+    );
+    assert.deepEqual(await textList(reloadedJeniusOld.locator('.statement-name')), [
+      'Rekening Utama',
+      'Saver',
+      'e-Card',
+      'Rekening Utama',
+    ]);
+    assert.deepEqual(await textList(reloadedJeniusNew.locator('.currency-chip')), [
+      'IDR',
+      'IDR',
+      'IDR',
+      'USD',
+    ]);
+    assert.equal(await reloadedJeniusNew.locator('.statement-block').count(), 4);
+    assert.deepEqual(await textList(reloadedJeniusOld.locator('.statement-block .validation')), [
+      'Saldo cocok',
+      'Saldo cocok',
+      'Saldo cocok',
+      'Saldo cocok',
+    ]);
+    const reloadedDump = await readStoreDump(page);
+    assertNoPdfBytesInDump(reloadedDump);
+    assert.equal(reloadedDump.reports.length, 3);
+    const storedJenius = reloadedDump.reports.filter((report) =>
+      report.fileName.startsWith('jenius-'),
+    );
+    assert.equal(storedJenius.length, 2);
+    assert.ok(storedJenius.every((report) => report.result.statements.length === 4));
+    assert.ok(
+      storedJenius.every((report) =>
+        report.result.statements.some((statement) => statement.account === 'e-Card'),
+      ),
+    );
+
+    // Berkas Jenius dengan selisih saldo di blok Saver: hanya blok itu yang ditandai.
+    await page
+      .locator('#pdf-input')
+      .setInputFiles(path.join(workDir, 'jenius-saver-selisih-sintetis.pdf'));
+    await waitForCards(page, 4);
+    await waitForIdle(page);
+    const mismatchJenius = cardByFile(page, 'jenius-saver-selisih-sintetis.pdf');
+    assert.equal(await mismatchJenius.getAttribute('data-verdict'), 'mismatch');
+    assert.equal(await mismatchJenius.getAttribute('data-save-state'), 'saved');
+    assert.equal(
+      normalize(await mismatchJenius.locator('.status-badge').innerText()),
+      'Perlu ditinjau',
+    );
+    assert.equal(
+      normalize(await mismatchJenius.locator('.file-meta').innerText()),
+      'Jenius · Rekening · Format lama · 3 subrekening · 2 mata uang · Periode November 2026 · 13 transaksi · 4 halaman',
+    );
+    assert.deepEqual(await textList(mismatchJenius.locator('.statement-block .validation')), [
+      'Saldo cocok',
+      'Saldo tidak cocok',
+      'Saldo cocok',
+      'Saldo cocok',
+    ]);
+    assert.equal(await mismatchJenius.locator('.warnings').count(), 1);
+    const mismatchSaverBlock = mismatchJenius.locator('.statement-block').nth(1);
+    assert.match(
+      normalize(await mismatchSaverBlock.locator('.warnings').innerText()),
+      /Rp4\.250\.000,00.*Rp4\.999\.000,00/,
+    );
+    assert.equal(
+      await mismatchJenius.locator('.statement-block').nth(0).locator('.warnings').count(),
+      0,
+    );
+    const mismatchUsdText = normalize(
+      await mismatchJenius.locator('.statement-block').nth(3).innerText(),
+    );
+    assert.doesNotMatch(mismatchUsdText, /Rp4\.999\.000,00/);
+    assert.match(mismatchUsdText, /Saldo cocok/);
+    const mismatchJeniusSummary = normalize(
+      await page.locator('.batch-summary .summary-bucket-danger').innerText(),
+    );
+    assert.match(mismatchJeniusSummary, /Selisih/);
+    assert.match(mismatchJeniusSummary, /1 berkas/);
+    assert.match(mismatchJeniusSummary, /13 transaksi/);
+    assert.match(mismatchJeniusSummary, /Diharapkan Rp4\.250\.000,00/);
+    assert.match(mismatchJeniusSummary, /Tercatat Rp4\.999\.000,00/);
+    assert.match(mismatchJeniusSummary, /Selisih \+Rp749\.000,00/);
+    const verifiedAfterJeniusMismatch = normalize(
+      await page.locator('.batch-summary .summary-bucket-ok').innerText(),
+    );
+    assert.match(verifiedAfterJeniusMismatch, /3 berkas/);
+    assert.match(verifiedAfterJeniusMismatch, /31 transaksi/);
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^4 laporan · 44 transaksi\s+Terakhir disimpan/,
+    );
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '4 berkas · 14 halaman',
+    );
+    assert.equal(
+      requests.length,
+      networkAfterJeniusReload,
+      'Impor Jenius tidak boleh memicu permintaan jaringan.',
+    );
+    assertNoPdfBytesInDump(await readStoreDump(page));
+
     assert.ok(
       requests.every((request) => new URL(request.url).origin === origin),
       'Semua permintaan harus ke origin lokal.',
@@ -1075,10 +1347,11 @@ async function main() {
       `Permintaan jaringan sesudah unggah batch: ${afterReloadCount - beforeUploadRequests}`,
     );
     console.log(
-      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB.',
+      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB, Jenius dua varian (4 blok per berkas, chip mata uang, validasi per blok, muat ulang, blok selisih).',
     );
     console.log(`Tangkapan layar: ${screenshotPath}`);
     console.log(`Tangkapan layar data tersimpan: ${detailScreenshotPath}`);
+    console.log(`Tangkapan layar Jenius: ${jeniusScreenshotPath}`);
   } catch (error) {
     const failurePath = path.join(workDir, 'rekon-import-gagal.png');
     if (browser) {

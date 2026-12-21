@@ -245,6 +245,8 @@ export interface Statement {
   provider: string;
   variant: string;
   currency: CurrencyCode;
+  /** Nama subrekening/blok seperti tertulis di berkas (mis. "Rekening Utama", "Saver", "e-Card"). */
+  account?: string;
   period?: StatementPeriod;
   openingBalance?: Money;
   closingBalance?: Money;

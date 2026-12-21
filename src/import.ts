@@ -1,4 +1,6 @@
 import { detectBcaVariant, isBcaStatement, parseBca } from './adapters/bca';
+import { detectJeniusNewVariant, isJeniusNewStatement, parseNew } from './adapters/jenius-new';
+import { detectJeniusOldVariant, isJeniusOldStatement, parseOld } from './adapters/jenius-old';
 import { selectAdapter, type StatementAdapter } from './adapters/registry';
 import { detectSeaBankVariant, isSeaBankStatement, parseSeaBank } from './adapters/seabank';
 import { PdfReadError, extractPdfPages } from './pdf';
@@ -25,9 +27,28 @@ const ADAPTERS: readonly StatementAdapter[] = [
     detectVariant: detectSeaBankVariant,
     parse: parseSeaBank,
   },
+  {
+    id: 'jenius-rekening-format-lama',
+    label: 'Jenius',
+    matches: isJeniusOldStatement,
+    detectVariant: detectJeniusOldVariant,
+    parse: parseOld,
+  },
+  {
+    id: 'jenius-rekening-format-baru',
+    label: 'Jenius',
+    matches: isJeniusNewStatement,
+    detectVariant: detectJeniusNewVariant,
+    parse: parseNew,
+  },
 ];
 
-const SUPPORTED_LABELS = [...new Set(ADAPTERS.map((adapter) => adapter.label))].join(' dan ');
+const SUPPORTED_LABELS = (() => {
+  const labels = [...new Set(ADAPTERS.map((adapter) => adapter.label))];
+  return labels.length > 1
+    ? `${labels.slice(0, -1).join(', ')} dan ${labels[labels.length - 1]}`
+    : (labels[0] ?? '');
+})();
 
 function ambiguousMessage(labels: string[], variants: string[]): string {
   if (variants.length > 0) {

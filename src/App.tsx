@@ -48,6 +48,7 @@ import {
   type CurrencyTotal,
   type Verdict,
 } from './summary';
+import { validate } from './validate';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
 
@@ -114,7 +115,14 @@ function variantLabel(variant: string): string {
   if (variant === 'rekening-tahapan') return 'Rekening Tahapan';
   if (variant === 'rekening-koran') return 'Rekening Koran';
   if (variant === 'rekening-tabungan') return 'Rekening Tabungan';
+  if (variant === 'format-lama') return 'Format lama';
+  if (variant === 'format-baru') return 'Format baru';
   return variant;
+}
+
+/** Nama blok pernyataan: nama subrekening dari berkas, atau label varian untuk laporan satu blok. */
+function statementName(statement: Statement): string {
+  return statement.account ?? variantLabel(statement.variant);
 }
 
 function EntryTypeTag({ type }: { type?: MutationEntryType }) {
@@ -161,6 +169,22 @@ function metaLine(result: ImportResult): string {
   if (statements.length === 0) {
     parts.push('Tidak ada transaksi terbaca');
     parts.push('Periode tidak tersedia');
+  } else if (statements.length > 1) {
+    const providers = [...new Set(statements.map((statement) => statement.provider))];
+    const variants = [...new Set(statements.map((statement) => variantLabel(statement.variant)))];
+    const periods = [...new Set(statements.map((statement) => periodPhrase(statement.period)))];
+    if (providers.length === 1 && providers[0] === 'Jenius') {
+      parts.push('Jenius', 'Rekening', variants.join(', '));
+    } else {
+      parts.push(`${providers.join(', ')} · ${variants.join(', ')}`);
+    }
+    const accountCount = new Set(statements.map((statement) => statement.account).filter(Boolean))
+      .size;
+    const currencyCount = new Set(statements.map((statement) => statement.currency)).size;
+    if (accountCount > 1) parts.push(`${accountCount} subrekening`);
+    if (currencyCount > 1) parts.push(`${currencyCount} mata uang`);
+    parts.push(periods.join(', '));
+    parts.push(`${countTransactions(result)} transaksi`);
   } else {
     const providers = [...new Set(statements.map((statement) => statement.provider))].join(', ');
     const variants = [
@@ -247,17 +271,21 @@ function LedgerTable({
   entryKey,
   locked,
   onOpenPage,
+  caption,
+  regionLabel,
 }: {
   rows: Row[];
   fileName: string;
   entryKey: string;
   locked: boolean;
   onOpenPage?: (entryKey: string, page: number) => void;
+  caption: string;
+  regionLabel: string;
 }) {
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" role="region" aria-label={regionLabel} tabIndex={0}>
       <table className="ledger-table">
-        <caption className="sr-only">Mutasi rekening dari berkas {fileName}</caption>
+        <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
             <th scope="col">Tanggal</th>
@@ -351,21 +379,36 @@ function LedgerTable({
 function StatementBlock({
   statement,
   fileName,
-  validation,
   entryKey,
   locked,
   onOpenPage,
 }: {
   statement: Statement;
   fileName: string;
-  validation: ValidationSummary | null;
   entryKey: string;
   locked: boolean;
   onOpenPage?: (entryKey: string, page: number) => void;
 }) {
+  const blockWarnings = [...statement.warnings, ...validate(statement)];
+  const validation = validationSummary(blockWarnings);
+  const name = statementName(statement);
+  const hasAccount = Boolean(statement.account);
   return (
-    <div className="statement">
-      <div className="statement-summary">
+    <section
+      className="statement statement-block"
+      aria-label={`Mutasi ${name} ${statement.currency}`}
+    >
+      <div className="statement-band">
+        <div className="statement-id">
+          <span className="statement-name">{name}</span>
+          <span className="currency-chip">{statement.currency}</span>
+          {validation && (
+            <span className={`validation validation-${validation.tone}`}>
+              {validation.tone === 'ok' ? <CheckIcon /> : <WarningIcon />}
+              {validation.label}
+            </span>
+          )}
+        </div>
         <dl className="balance-facts">
           <div className="fact">
             <dt>Saldo awal</dt>
@@ -383,12 +426,6 @@ function StatementBlock({
             </dd>
           </div>
         </dl>
-        {validation && (
-          <span className={`validation validation-${validation.tone}`}>
-            {validation.tone === 'ok' ? <CheckIcon /> : <WarningIcon />}
-            {validation.label}
-          </span>
-        )}
       </div>
       {statement.rows.length > 0 && (
         <LedgerTable
@@ -397,9 +434,20 @@ function StatementBlock({
           entryKey={entryKey}
           locked={locked}
           onOpenPage={onOpenPage}
+          caption={
+            hasAccount
+              ? `Mutasi ${name} (${statement.currency}) dari berkas ${fileName}`
+              : `Mutasi rekening dari berkas ${fileName}`
+          }
+          regionLabel={
+            hasAccount
+              ? `Tabel mutasi ${name} ${statement.currency}`
+              : `Tabel mutasi rekening dari berkas ${fileName}`
+          }
         />
       )}
-    </div>
+      <WarningList warnings={blockWarnings} />
+    </section>
   );
 }
 
@@ -442,9 +490,9 @@ export function ResultCard({
   const verdict = classifyResult(result);
   const meta = VERDICT_META[verdict];
   const statementsWithRows = result.statements.filter((statement) => statement.rows.length > 0);
-  const validation = verdict === 'rejected' ? null : validationSummary(result.warnings);
   const reason = verdict === 'rejected' ? rejectionReason(result) : null;
   const showHint = statementsWithRows.length > 0;
+  const currencyCount = new Set(result.statements.map((statement) => statement.currency)).size;
 
   return (
     <article
@@ -471,6 +519,11 @@ export function ResultCard({
               </p>
             )
           )}
+          {showHint && currencyCount > 1 && (
+            <p className="file-note">
+              {currencyCount} mata uang ditampilkan di blok terpisah dan tidak dijumlahkan.
+            </p>
+          )}
         </div>
         <div className="result-status">
           <StatusBadge verdict={verdict} />
@@ -490,20 +543,16 @@ export function ResultCard({
       </header>
 
       {statementsWithRows.length > 0 ? (
-        <>
-          {statementsWithRows.map((statement, index) => (
-            <StatementBlock
-              key={`${statement.provider}-${statement.variant}-${index}`}
-              statement={statement}
-              fileName={result.fileName}
-              validation={index === 0 ? validation : null}
-              entryKey={entry.key}
-              locked={locked}
-              onOpenPage={onOpenPage}
-            />
-          ))}
-          <WarningList warnings={result.warnings} />
-        </>
+        statementsWithRows.map((statement, index) => (
+          <StatementBlock
+            key={`${statement.provider}-${statement.variant}-${statement.account ?? ''}-${statement.currency}-${index}`}
+            statement={statement}
+            fileName={result.fileName}
+            entryKey={entry.key}
+            locked={locked}
+            onOpenPage={onOpenPage}
+          />
+        ))
       ) : (
         <div className="result-body">
           <div
@@ -1084,9 +1133,9 @@ export default function App() {
               <em>langsung dari PDF.</em>
             </h1>
             <p className="hero-lead">
-              Pilih laporan rekening BCA atau SeaBank berformat teks. Rekon menampilkan tanggal,
-              keterangan, jenis mutasi, debit atau kredit, nominal presisi, dan saldo, lengkap
-              dengan halaman sumbernya.
+              Pilih laporan rekening BCA, SeaBank, atau Jenius berformat teks. Rekon menampilkan
+              tanggal, keterangan, jenis mutasi, debit atau kredit, nominal presisi, dan saldo,
+              lengkap dengan halaman sumbernya.
             </p>
             <ul className="hero-points">
               <li>
@@ -1137,7 +1186,7 @@ export default function App() {
               <span className="dropzone-sub">
                 {busy
                   ? 'Tunggu sebentar, teks dan saldo sedang diperiksa.'
-                  : 'Laporan rekening BCA atau SeaBank berformat teks, bisa beberapa berkas sekaligus'}
+                  : 'Laporan rekening BCA, SeaBank, atau Jenius berformat teks, bisa beberapa berkas sekaligus'}
               </span>
               {!busy && (
                 <span className="btn-primary">
@@ -1231,8 +1280,8 @@ export default function App() {
                 </div>
               </div>
               <p className="info-note">
-                Saat ini Rekon mengenali laporan rekening BCA dan SeaBank berformat teks. PDF
-                pindai, terkunci, rusak, atau format lain akan diberi keterangan tanpa angka
+                Saat ini Rekon mengenali laporan rekening BCA, SeaBank, dan Jenius berformat teks.
+                PDF pindai, terkunci, rusak, atau format lain akan diberi keterangan tanpa angka
                 tebakan.
               </p>
             </section>

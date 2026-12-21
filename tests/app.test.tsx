@@ -16,6 +16,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
+  buildJeniusStatementPdf,
   buildSeaBankStatementPdf,
   buildTahapanStatementPdf,
 } from './support/pdf-fixture.mjs';
@@ -217,6 +218,142 @@ describe('BatchResults', () => {
     expect(html).toContain('bertentangan dengan periode utama laporan');
     expect(html).toContain('NOVEMBER 2027');
     expect(html).not.toContain('2027-11-06');
+  });
+
+  it('menampilkan satu blok per (subrekening × mata uang) untuk Jenius format baru', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildJeniusStatementPdf({ format: 'baru' }), 'contoh-jenius-rekening-nov-2026.pdf'),
+    ]);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
+
+    expect(html).toContain(
+      'Jenius · Rekening · Format baru · 3 subrekening · 2 mata uang · Periode November 2026 · 13 transaksi · 4 halaman',
+    );
+    expect(html).not.toContain('Bank baru');
+    expect(html).toContain('Status berkas: Terverifikasi');
+    expect(html).toContain('2 mata uang ditampilkan di blok terpisah dan tidak dijumlahkan.');
+    expect((html.match(/class="statement statement-block"/g) ?? []).length).toBe(4);
+
+    const names = [...html.matchAll(/class="statement-name">([^<]+)</g)].map((match) => match[1]);
+    expect(names).toEqual(['Rekening Utama', 'Saver', 'e-Card', 'Rekening Utama']);
+    const chips = [...html.matchAll(/class="currency-chip">([^<]+)</g)].map((match) => match[1]);
+    expect(chips).toEqual(['IDR', 'IDR', 'IDR', 'USD']);
+    expect((html.match(/class="validation validation-ok"/g) ?? []).length).toBe(4);
+    expect((html.match(/class="balance-facts"/g) ?? []).length).toBe(4);
+
+    expect(html).toContain(
+      'Mutasi Rekening Utama (IDR) dari berkas contoh-jenius-rekening-nov-2026.pdf',
+    );
+    expect(html).toContain('Mutasi Saver (IDR) dari berkas contoh-jenius-rekening-nov-2026.pdf');
+    expect(html).toContain('Mutasi e-Card (IDR) dari berkas contoh-jenius-rekening-nov-2026.pdf');
+    expect(html).toContain(
+      'Mutasi Rekening Utama (USD) dari berkas contoh-jenius-rekening-nov-2026.pdf',
+    );
+    for (const region of [
+      'Tabel mutasi Rekening Utama IDR',
+      'Tabel mutasi Saver IDR',
+      'Tabel mutasi e-Card IDR',
+      'Tabel mutasi Rekening Utama USD',
+    ]) {
+      expect(html).toContain(`role="region" aria-label="${region}" tabindex="0"`);
+    }
+
+    const utamaStart = html.indexOf('aria-label="Mutasi Rekening Utama IDR"');
+    expect(utamaStart).toBeGreaterThanOrEqual(0);
+    const utamaHtml = html.slice(utamaStart, html.indexOf('</section>', utamaStart));
+    expect(utamaHtml).toContain('Rp12.500.000,00');
+    expect(utamaHtml).toContain('Rp9.840.000,00');
+    expect(utamaHtml).toContain('TRANSFER KE SAVER SINTETIS LANJUTAN LINTAS HALAMAN');
+    expect(utamaHtml).not.toContain('USD');
+    expect(utamaHtml).not.toContain('SETORAN DARI REKENING UTAMA');
+
+    const usdStart = html.indexOf('aria-label="Mutasi Rekening Utama USD"');
+    expect(usdStart).toBeGreaterThanOrEqual(0);
+    const usdHtml = html.slice(usdStart, html.indexOf('</section>', usdStart));
+    expect(usdHtml).toContain('USD 100,00');
+    expect(usdHtml).toContain('USD 85,00');
+    expect(usdHtml).toContain('USD 25,00');
+    expect(usdHtml).toContain('BIAYA LAYANAN USD');
+    expect(usdHtml).not.toContain('Rp');
+    expect(usdHtml).not.toContain('KOPI SINTETIS');
+  });
+
+  it('menampilkan label Format lama dan ringkasan blok yang sama untuk Jenius susunan lama', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildJeniusStatementPdf({ format: 'lama' }), 'contoh-jenius-lama.pdf'),
+    ]);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
+
+    expect(html).toContain(
+      'Jenius · Rekening · Format lama · 3 subrekening · 2 mata uang · Periode November 2026 · 13 transaksi · 4 halaman',
+    );
+    expect(html).not.toContain('Format baru');
+    expect(html).not.toContain('Bank baru');
+    expect(html).toContain('2 mata uang ditampilkan di blok terpisah dan tidak dijumlahkan.');
+    expect((html.match(/class="statement statement-block"/g) ?? []).length).toBe(4);
+    expect((html.match(/class="validation validation-ok"/g) ?? []).length).toBe(4);
+    const names = [...html.matchAll(/class="statement-name">([^<]+)</g)].map((match) => match[1]);
+    expect(names).toEqual(['Rekening Utama', 'Saver', 'e-Card', 'Rekening Utama']);
+  });
+
+  it('menandai validasi dan peringatan hanya pada blok Jenius yang saldonya selisih', async () => {
+    const [result] = await readBatch([
+      pdfFile(
+        buildJeniusStatementPdf({
+          format: 'baru',
+          mismatch: { account: 'Saver', currency: 'IDR', closing: '4,999,000.00' },
+        }),
+        'jenius-saver-selisih.pdf',
+      ),
+    ]);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
+
+    expect(html).toContain('Status berkas: Perlu ditinjau');
+    expect(html).toContain('aria-label="Selisih: 1 berkas"');
+    expect(html).toContain('Diharapkan Rp4.250.000,00');
+    expect(html).toContain('Tercatat Rp4.999.000,00');
+    expect((html.match(/class="validation validation-ok"/g) ?? []).length).toBe(3);
+    expect((html.match(/class="validation validation-danger"/g) ?? []).length).toBe(1);
+
+    const saverStart = html.indexOf('aria-label="Mutasi Saver IDR"');
+    expect(saverStart).toBeGreaterThanOrEqual(0);
+    const saverHtml = html.slice(saverStart, html.indexOf('</section>', saverStart));
+    expect(saverHtml).toContain('Saldo tidak cocok');
+    expect(saverHtml).toContain('class="warnings"');
+    expect(saverHtml).toContain('Rp4.250.000,00');
+    expect(saverHtml).toContain('Rp4.999.000,00');
+
+    const utamaStart = html.indexOf('aria-label="Mutasi Rekening Utama IDR"');
+    const utamaHtml = html.slice(utamaStart, html.indexOf('</section>', utamaStart));
+    expect(utamaHtml).toContain('Saldo cocok');
+    expect(utamaHtml).not.toContain('class="warnings"');
+
+    const usdStart = html.indexOf('aria-label="Mutasi Rekening Utama USD"');
+    const usdHtml = html.slice(usdStart, html.indexOf('</section>', usdStart));
+    expect(usdHtml).toContain('Saldo cocok');
+    expect(usdHtml).not.toContain('class="warnings"');
+  });
+
+  it('mempertahankan tampilan satu blok untuk BCA dengan chip mata uang dan caption lama', async () => {
+    const [bca] = await readBatch([pdfFile(buildBcaStatementPdf(), 'laporan-valid.pdf')]);
+    const bcaHtml = renderToStaticMarkup(
+      <BatchResults entries={bca ? displayEntries([bca]) : []} />,
+    );
+    expect(bcaHtml).toContain('class="statement-name">Rekening Tahapan<');
+    expect(bcaHtml).toContain('class="currency-chip">IDR<');
+    expect(bcaHtml).toContain(
+      'role="region" aria-label="Tabel mutasi rekening dari berkas laporan-valid.pdf" tabindex="0"',
+    );
+    expect(bcaHtml).toContain('Mutasi rekening dari berkas laporan-valid.pdf');
+    expect(bcaHtml).not.toContain('class="file-note"');
+    expect(bcaHtml).not.toContain('subrekening');
+    expect(bcaHtml).not.toContain('mata uang ditampilkan di blok terpisah');
   });
 
   it('menampilkan penyedia SeaBank, varian, dan label jenis mutasi secara natural', async () => {

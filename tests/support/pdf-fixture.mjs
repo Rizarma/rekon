@@ -626,3 +626,271 @@ export function buildOverflowStatementPdf() {
     },
   ]);
 }
+
+const JENIUS_OLD = {
+  date: 40,
+  description: 95,
+  debit: 292,
+  credit: 392,
+  saldo: 492,
+  debitRight: 372,
+  creditRight: 472,
+  saldoRight: 585,
+};
+
+const JENIUS_NEW = {
+  date: 40,
+  description: 95,
+  nominal: 392,
+  saldo: 492,
+  nominalRight: 472,
+  saldoRight: 585,
+};
+
+/**
+ * Laporan rekening Jenius sintetis empat blok (Rekening Utama IDR, Saver IDR,
+ * e-Card IDR, Rekening Utama USD) dalam dua susunan setara:
+ * - `lama`: header akun dan `Mata Uang : XXX` terpisah, kolom Debit/Kredit, ringkasan portofolio di awal.
+ * - `baru`: header gabungan `Akun · XXX`, kolom Nominal bertanda (+/-), ringkasan portofolio di akhir.
+ * Keduanya memuat header berulang lintas halaman, baris lanjutan lintas halaman,
+ * ringkasan portofolio dan saldo kartu tertaut yang harus diabaikan. Tidak memakai data nyata.
+ * @param {{
+ *   format?: 'lama' | 'baru',
+ *   mismatch?: { account: string, currency: string, closing: string } | null,
+ *   ambiguous?: boolean,
+ *   includeSgd?: boolean,
+ * }} [options]
+ * @returns {Uint8Array}
+ */
+export function buildJeniusStatementPdf(options = {}) {
+  const isOld = options.format === 'lama';
+  const includeSgd = options.includeSgd === true;
+  const mismatch = options.mismatch ?? null;
+  const pages = [];
+  let current = null;
+  let y = 110;
+
+  const add = (run, step = 16) => {
+    current.runs.push(run);
+    y += step;
+  };
+  const addText = (text, x = 40, size = 9, step = 16) => add(textRun(text, x, y, size), step);
+
+  const startPage = () => {
+    current = { runs: [] };
+    pages.push(current);
+    current.runs.push(
+      textRun('JENIUS', 40, 36, 11),
+      textRun('LAPORAN REKENING', 40, 52, 10),
+      textRun('Periode : 01/11/2026 - 30/11/2026', 40, 68, 9),
+      textRun('Nama : NASABAH CONTOH', 40, 82, 9),
+    );
+    y = 110;
+  };
+
+  const finishPage = (pageNumber) => {
+    current.runs.push(textRun(`Halaman ${pageNumber} dari 4`, 470, 36, 9));
+    current.runs.push(textRun('Dicetak tanggal 30/11/2026', 40, 812, 8));
+  };
+
+  const addColumnHeader = () => {
+    if (isOld) {
+      current.runs.push(
+        textRun('Tanggal', JENIUS_OLD.date, y, 8),
+        textRun('Keterangan', JENIUS_OLD.description, y, 8),
+        textRun('Debit', JENIUS_OLD.debit, y, 8),
+        textRun('Kredit', JENIUS_OLD.credit, y, 8),
+        textRun('Saldo', JENIUS_OLD.saldo, y, 8),
+      );
+    } else {
+      current.runs.push(
+        textRun('Tanggal', JENIUS_NEW.date, y, 8),
+        textRun('Keterangan', JENIUS_NEW.description, y, 8),
+        textRun('Nominal', JENIUS_NEW.nominal, y, 8),
+        textRun('Saldo', JENIUS_NEW.saldo, y, 8),
+      );
+    }
+    y += 20;
+  };
+
+  const addBlockHeader = (account, currency) => {
+    if (isOld) {
+      addText(account, 40, 10, 18);
+      addText(`Mata Uang : ${currency}`, 40, 9, 18);
+    } else {
+      addText(`${account} · ${currency}`, 40, 10, 22);
+    }
+    addColumnHeader();
+  };
+
+  const addSaldo = (label, value) => addText(`${label} : ${value}`, 40, 9, 16);
+
+  const amountRuns = (amounts) => {
+    const runs = [];
+    if (isOld) {
+      if (amounts.debit) runs.push(rightRun(amounts.debit, JENIUS_OLD.debitRight, y, 9));
+      if (amounts.credit) runs.push(rightRun(amounts.credit, JENIUS_OLD.creditRight, y, 9));
+      if (amounts.balance) runs.push(rightRun(amounts.balance, JENIUS_OLD.saldoRight, y, 9));
+    } else {
+      if (amounts.debit) runs.push(rightRun(`-${amounts.debit}`, JENIUS_NEW.nominalRight, y, 9));
+      if (amounts.credit) runs.push(rightRun(`+${amounts.credit}`, JENIUS_NEW.nominalRight, y, 9));
+      if (amounts.balance) runs.push(rightRun(amounts.balance, JENIUS_NEW.saldoRight, y, 9));
+    }
+    return runs;
+  };
+
+  const addRow = (date, description, amounts = {}) => {
+    current.runs.push(
+      textRun(date, 40, y, 9),
+      textRun(description, 95, y, 9),
+      ...amountRuns(amounts),
+    );
+    y += 16;
+  };
+
+  const addContinuation = (description, amounts = {}) => {
+    const runs = [];
+    if (description) runs.push(textRun(description, 95, y, 9));
+    runs.push(...amountRuns(amounts));
+    if (runs.length > 0) current.runs.push(...runs);
+    y += 16;
+  };
+
+  const addSummary = () => {
+    addText('Ringkasan Portofolio', 40, 10, 18);
+    const lines = [
+      'Rekening Utama IDR 9,840,000.00',
+      'Saver IDR 4,250,000.00',
+      'e-Card IDR 712,500.00',
+      'Rekening Utama USD 85.00',
+      ...(includeSgd ? ['Saver SGD 550.00'] : []),
+      'Kartu Kredit Tertaut IDR 3,500,000.00',
+    ];
+    for (const line of lines) addText(line, 40, 9, 14);
+    y += 8;
+  };
+
+  const closingFor = (account, currency, value) =>
+    mismatch && mismatch.account === account && mismatch.currency === currency
+      ? mismatch.closing
+      : value;
+
+  // Halaman 1: ringkasan portofolio (format lama) dan awal blok Rekening Utama IDR.
+  startPage();
+  if (isOld) addSummary();
+  addBlockHeader('Rekening Utama', 'IDR');
+  addSaldo('Saldo Awal', '12,500,000.00');
+  addRow('02/11/2026', 'TRANSFER KE REKENING LAIN', {
+    debit: '250,000.00',
+    balance: '12,250,000.00',
+  });
+  addContinuation('A/N NASABAH CONTOH');
+  addRow('03/11/2026', 'PEMBAYARAN BELANJA ONLINE', {
+    debit: '125,000.00',
+    balance: '12,125,000.00',
+  });
+  addContinuation('TOKO SINTETIS CONTOH');
+  addRow('05/11/2026', 'TERIMA TRANSFER DARI REKENING LAIN', {
+    credit: '1,000,000.00',
+    balance: '13,125,000.00',
+  });
+  addRow('07/11/2026', 'TRANSFER KE SAVER SINTETIS');
+  if (options.ambiguous) {
+    if (isOld) {
+      current.runs.push(
+        textRun('Tanggal', JENIUS_NEW.date, y, 8),
+        textRun('Keterangan', JENIUS_NEW.description, y, 8),
+        textRun('Nominal', JENIUS_NEW.nominal, y, 8),
+        textRun('Saldo', JENIUS_NEW.saldo, y, 8),
+      );
+    } else {
+      current.runs.push(
+        textRun('Tanggal', JENIUS_OLD.date, y, 8),
+        textRun('Keterangan', JENIUS_OLD.description, y, 8),
+        textRun('Debit', JENIUS_OLD.debit, y, 8),
+        textRun('Kredit', JENIUS_OLD.credit, y, 8),
+        textRun('Saldo', JENIUS_OLD.saldo, y, 8),
+      );
+    }
+    y += 16;
+  }
+  finishPage(1);
+
+  // Halaman 2: lanjutan baris lintas halaman, Saver IDR, dan awal e-Card IDR.
+  startPage();
+  addBlockHeader('Rekening Utama', 'IDR');
+  addContinuation('LANJUTAN LINTAS HALAMAN', {
+    debit: '2,000,000.00',
+    balance: '11,125,000.00',
+  });
+  addRow('20/11/2026', 'PEMBAYARAN TAGIHAN KARTU', {
+    debit: '1,285,000.00',
+    balance: '9,840,000.00',
+  });
+  addSaldo('Saldo Akhir', closingFor('Rekening Utama', 'IDR', '9,840,000.00'));
+  addBlockHeader('Saver', 'IDR');
+  addSaldo('Saldo Awal', '4,000,000.00');
+  addRow('07/11/2026', 'SETORAN DARI REKENING UTAMA', {
+    credit: '350,000.00',
+    balance: '4,350,000.00',
+  });
+  addRow('18/11/2026', 'PENARIKAN KE REKENING UTAMA', {
+    debit: '100,000.00',
+    balance: '4,250,000.00',
+  });
+  addSaldo('Saldo Akhir', closingFor('Saver', 'IDR', '4,250,000.00'));
+  addBlockHeader('e-Card', 'IDR');
+  addSaldo('Saldo Awal', '750,000.00');
+  addRow('04/11/2026', 'PEMBELIAN KOPI SINTETIS', {
+    debit: '50,000.00',
+    balance: '700,000.00',
+  });
+  addRow('09/11/2026', 'PEMBELIAN TRANSPORTASI', {
+    debit: '25,000.00',
+    balance: '675,000.00',
+  });
+  finishPage(2);
+
+  // Halaman 3: penutup e-Card IDR dan awal Rekening Utama USD.
+  startPage();
+  addBlockHeader('e-Card', 'IDR');
+  addRow('12/11/2026', 'REFUND SINTETIS', {
+    credit: '37,500.00',
+    balance: '712,500.00',
+  });
+  addSaldo('Saldo Akhir', closingFor('e-Card', 'IDR', '712,500.00'));
+  addBlockHeader('Rekening Utama', 'USD');
+  addSaldo('Saldo Awal', '100.00');
+  addRow('06/11/2026', 'PEMBELIAN LUAR NEGERI', {
+    debit: '25.00',
+    balance: '75.00',
+  });
+  addRow('08/11/2026', 'TERIMA TRANSFER USD', {
+    credit: '30.00',
+    balance: '105.00',
+  });
+  finishPage(3);
+
+  // Halaman 4: penutup Rekening Utama USD, blok SGD opsional, dan ringkasan portofolio (format baru).
+  startPage();
+  addBlockHeader('Rekening Utama', 'USD');
+  addRow('21/11/2026', 'BIAYA LAYANAN USD', {
+    debit: '20.00',
+    balance: '85.00',
+  });
+  addSaldo('Saldo Akhir', closingFor('Rekening Utama', 'USD', '85.00'));
+  if (includeSgd) {
+    addBlockHeader('Saver', 'SGD');
+    addSaldo('Saldo Awal', '500.00');
+    addRow('10/11/2026', 'SETORAN SGD SINTETIS', {
+      credit: '50.00',
+      balance: '550.00',
+    });
+    addSaldo('Saldo Akhir', closingFor('Saver', 'SGD', '550.00'));
+  }
+  if (!isOld) addSummary();
+  finishPage(4);
+
+  if (y >= 790) throw new Error('Tata letak fixture Jenius melewati batas halaman.');
+  return buildPdf(pages, options.encrypt ? { encrypt: options.encrypt } : {});
+}

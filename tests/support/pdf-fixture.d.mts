@@ -66,6 +66,19 @@ export interface FixtureSeaBankOptions {
   footer?: FixtureSeaBankFooter;
 }
 
+export interface FixtureJeniusMismatch {
+  account: string;
+  currency: string;
+  closing: string;
+}
+
+export interface FixtureJeniusOptions {
+  format?: 'lama' | 'baru';
+  mismatch?: FixtureJeniusMismatch | null;
+  ambiguous?: boolean;
+  includeSgd?: boolean;
+}
+
 export function buildPdf(pages: FixturePage[], options?: FixturePdfOptions): Uint8Array;
 export function buildBcaStatementPdf(options?: FixtureBcaOptions): Uint8Array;
 export function buildTahapanStatementPdf(options?: FixtureTahapanOptions): Uint8Array;
@@ -74,3 +87,4 @@ export function buildAmbiguousBankPdf(): Uint8Array;
 export function buildForeignBankPdf(): Uint8Array;
 export function buildImageOnlyPdf(): Uint8Array;
 export function buildOverflowStatementPdf(): Uint8Array;
+export function buildJeniusStatementPdf(options?: FixtureJeniusOptions): Uint8Array;

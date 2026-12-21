@@ -33,7 +33,21 @@ export function selectAdapter(
   const matched = adapters.filter((adapter) => adapter.matches(pages));
   if (matched.length === 0) return { status: 'none' };
   if (matched.length > 1) {
-    return { status: 'ambiguous', labels: matched.map((adapter) => adapter.label), variants: [] };
+    const labels = [...new Set(matched.map((adapter) => adapter.label))];
+    if (labels.length === 1) {
+      // Beberapa adapter dengan penyedia sama mewakili varian berbeda: kumpulkan nama variannya.
+      const variants = new Set<string>();
+      for (const adapter of matched) {
+        const detection = adapter.detectVariant(pages);
+        if (detection.status === 'ambiguous') {
+          for (const variant of detection.variants) variants.add(variant);
+        } else {
+          variants.add(detection.variant);
+        }
+      }
+      return { status: 'ambiguous', labels, variants: [...variants] };
+    }
+    return { status: 'ambiguous', labels, variants: [] };
   }
   const adapter = matched[0];
   if (!adapter) return { status: 'none' };

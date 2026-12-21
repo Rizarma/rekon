@@ -8,6 +8,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
+  buildJeniusStatementPdf,
   buildOverflowStatementPdf,
   buildPdf,
   buildSeaBankStatementPdf,
@@ -549,6 +550,52 @@ describe('readBatch', () => {
     expect(rejected?.warnings[0]?.message).toMatch(/tidak dapat dipastikan/i);
     expect(rejected?.warnings[0]?.message).not.toMatch(/\d{2,}/);
     expect(results[1]?.statements[0]?.rows).toHaveLength(8);
+  });
+
+  it('mengimpor gabungan BCA, SeaBank, dan dua varian Jenius dengan nama berkas tertukar', async () => {
+    const files = [
+      pdfFile(buildJeniusStatementPdf({ format: 'lama' }), 'seabank-januari-2026.pdf'),
+      pdfFile(buildJeniusStatementPdf({ format: 'baru' }), 'laporan-bca-januari-2026.pdf'),
+      pdfFile(buildBcaStatementPdf(), 'jenius-format-lama-2026.pdf'),
+      pdfFile(buildSeaBankStatementPdf(), 'jenius-format-baru-2026.pdf'),
+    ];
+
+    const results = await readBatch(files);
+
+    expect(results.map((result) => result.status)).toEqual(['ok', 'ok', 'ok', 'ok']);
+    expect(results.map((result) => result.statements[0]?.provider)).toEqual([
+      'Jenius',
+      'Jenius',
+      'BCA',
+      'SeaBank',
+    ]);
+    expect(results.map((result) => result.statements[0]?.variant)).toEqual([
+      'format-lama',
+      'format-baru',
+      'rekening-tahapan',
+      'rekening-tabungan',
+    ]);
+    expect(
+      results[0]?.statements.map((statement) => [
+        statement.account,
+        statement.currency,
+        statement.rows.length,
+      ]),
+    ).toEqual([
+      ['Rekening Utama', 'IDR', 5],
+      ['Saver', 'IDR', 2],
+      ['e-Card', 'IDR', 3],
+      ['Rekening Utama', 'USD', 3],
+    ]);
+    expect(results[1]?.statements.map((statement) => statement.account)).toEqual([
+      'Rekening Utama',
+      'Saver',
+      'e-Card',
+      'Rekening Utama',
+    ]);
+    expect(results[1]?.statements.flatMap((statement) => statement.rows)).toHaveLength(13);
+    expect(results[0]?.warnings).toEqual([]);
+    expect(results[1]?.warnings).toEqual([]);
   });
 
   it('mengembalikan daftar kosong untuk batch kosong', async () => {
