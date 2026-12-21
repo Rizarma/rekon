@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
 import {
+  analyzeEvents,
+  dedupeDeletionImpact,
+  withDedupeDecision,
+  withoutDedupeDecision,
+} from './analysis/events';
+import {
   DeleteAllDialog,
   DeleteReportDialog,
   QuotaDialog,
@@ -54,9 +60,20 @@ import {
   type CurrencyTotal,
   type Verdict,
 } from './summary';
+import { AppNav, type AppView } from './ui/AppNav';
+import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
+import { TinjauanView } from './views/TinjauanView';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
+type DecisionBusy = { key: string; action: 'merge' | 'separate' | 'undo' };
+
+function readViewFromHash(): AppView {
+  if (typeof window === 'undefined') return 'laporan';
+  return window.location.hash === '#/tinjauan' || window.location.hash.startsWith('#/tinjauan?')
+    ? 'tinjauan'
+    : 'laporan';
+}
 
 type SaveState = 'saving' | 'saved' | 'unsaved' | 'not-persisted';
 
@@ -1165,6 +1182,12 @@ export default function App() {
   const statusRef = useLatestRef(storageStatus);
   const [lastSavedAt, setLastSavedAt] = useState<string | undefined>(undefined);
   const [rules, setRules] = useState<Rules>(emptyRules);
+  const rulesRef = useRef<Rules>(emptyRules());
+  const [view, setView] = useState<AppView>(() => readViewFromHash());
+  const [busyDecision, setBusyDecision] = useState<DecisionBusy | null>(null);
+  const busyDecisionRef = useLatestRef(busyDecision);
+  const [decisionErrors, setDecisionErrors] = useState<Record<string, string | undefined>>({});
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const retryingRef = useLatestRef(retrying);
@@ -1188,8 +1211,14 @@ export default function App() {
   const sessionRef = useRef(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pendingFocusRef = useRef<string | null>(null);
+  const pendingPickerFocusRef = useRef(false);
+  const pendingNavFocusRef = useRef(false);
+  const pendingReviewFocusRef = useRef(false);
+  const firstViewRenderRef = useRef(true);
+  const dropzoneRef = useRef<HTMLButtonElement | null>(null);
   const locked = busy || retrying || deleting || storageStatus === 'loading';
   const lockedRef = useLatestRef(locked);
+  const eventsAnalysis = analyzeEvents(entries, rules);
 
   const updateEntries = (updater: (previous: ReportEntry[]) => ReportEntry[]): ReportEntry[] => {
     const next = updater(entriesRef.current);
@@ -1213,6 +1242,7 @@ export default function App() {
         statusRef.current = 'ready';
         setStorageStatus('ready');
         setLastSavedAt(data.lastSavedAt);
+        rulesRef.current = data.rules;
         setRules(data.rules);
         const loaded: ReportEntry[] = data.reports.map((report) => ({
           key: report.id,
@@ -1241,6 +1271,132 @@ export default function App() {
     pendingFocusRef.current = null;
     document.getElementById(targetId)?.focus();
   }, [entries, locked]);
+
+  // Rute hash sederhana Wave 2; tab yang belum siap tidak ditampilkan.
+  useEffect(() => {
+    const handleHash = (): void => {
+      setView(readViewFromHash());
+      pendingNavFocusRef.current = true;
+      pendingReviewFocusRef.current = false;
+    };
+    window.addEventListener('hashchange', handleHash);
+    return () => window.removeEventListener('hashchange', handleHash);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const initial = firstViewRenderRef.current;
+    firstViewRenderRef.current = false;
+    document.title = view === 'tinjauan' ? 'Tinjauan — Rekon' : 'Laporan & data — Rekon';
+    if (!initial && pendingNavFocusRef.current) {
+      pendingNavFocusRef.current = false;
+      document
+        .getElementById(view === 'tinjauan' ? 'tinjauan-heading' : 'laporan-heading')
+        ?.focus();
+    }
+  }, [view]);
+
+  useEffect(() => {
+    if (view !== 'laporan' || !pendingPickerFocusRef.current || storageStatus === 'loading') return;
+    pendingPickerFocusRef.current = false;
+    dropzoneRef.current?.scrollIntoView({ block: 'center' });
+    dropzoneRef.current?.focus();
+  }, [view, storageStatus]);
+
+  useEffect(() => {
+    if (view !== 'tinjauan' || !pendingReviewFocusRef.current || locked || busyDecision !== null) {
+      return;
+    }
+    pendingReviewFocusRef.current = false;
+    const selector =
+      '.tinjauan-view .review-card .review-primary:not([disabled]), .tinjauan-view .empty-state .btn-primary';
+    document.querySelector<HTMLElement>(selector)?.focus();
+  }, [
+    view,
+    locked,
+    busyDecision,
+    eventsAnalysis.candidates.length,
+    eventsAnalysis.resolved.length,
+  ]);
+
+  const saveRulesChange = async (
+    nextRules: Rules,
+    key: string,
+    action: DecisionBusy['action'],
+  ): Promise<boolean> => {
+    if (busyDecisionRef.current) return false;
+    setBusyDecision({ key, action });
+    setDecisionErrors((previous) => {
+      if (!(key in previous)) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+    try {
+      if (statusRef.current !== 'unavailable') {
+        await store.saveRules(nextRules);
+      }
+    } catch (error) {
+      if (!(error instanceof StoreError) || error.code !== 'unavailable') {
+        const message = 'Keputusan belum tersimpan. Data lama tetap dipakai. Coba lagi.';
+        setDecisionErrors((previous) => ({ ...previous, [key]: message }));
+        setLiveMessage(message);
+        setBusyDecision(null);
+        return false;
+      }
+      updateStorageStatus('unavailable');
+    }
+    rulesRef.current = nextRules;
+    setRules(nextRules);
+    setBusyDecision(null);
+    return true;
+  };
+
+  const undoDedupe = async (key: string): Promise<void> => {
+    if (busyDecisionRef.current) return;
+    const saved = await saveRulesChange(withoutDedupeDecision(rulesRef.current, key), key, 'undo');
+    if (!saved) return;
+    setToast(null);
+    setLiveMessage('Keputusan diurungkan. Item kembali ke Tinjauan.');
+    pendingReviewFocusRef.current = true;
+  };
+
+  const decideDedupe = async (key: string, decision: 'merge' | 'separate'): Promise<void> => {
+    if (busyDecisionRef.current || lockedRef.current) return;
+    const nextRules = withDedupeDecision(rulesRef.current, key, decision, new Date().toISOString());
+    const saved = await saveRulesChange(nextRules, key, decision);
+    if (!saved) return;
+    const message =
+      decision === 'merge'
+        ? 'Transaksi digabungkan. Semua bukti sumber tersedia.'
+        : 'Kedua transaksi tetap terpisah.';
+    setLiveMessage(message);
+    setToast({
+      message,
+      actionLabel: 'Urungkan',
+      onAction: () => {
+        setToast(null);
+        void undoDedupe(key);
+      },
+    });
+    pendingReviewFocusRef.current = true;
+  };
+
+  const goToLaporan = (): void => {
+    if (view === 'laporan') {
+      if (storageStatus !== 'loading') {
+        dropzoneRef.current?.scrollIntoView({ block: 'center' });
+        dropzoneRef.current?.focus();
+      }
+      return;
+    }
+    pendingPickerFocusRef.current = true;
+    if (typeof window !== 'undefined' && window.location.hash !== '#/laporan') {
+      window.location.hash = '#/laporan';
+    } else {
+      setView('laporan');
+    }
+  };
 
   const attemptSave = async (
     entry: ReportEntry,
@@ -1522,7 +1678,11 @@ export default function App() {
       setDragging(false);
       if (inputRef.current) inputRef.current.value = '';
       setLastSavedAt(undefined);
+      rulesRef.current = emptyRules();
       setRules(emptyRules());
+      setBusyDecision(null);
+      setDecisionErrors({});
+      setToast(null);
       setDeleteAllOpen(false);
       setQuota(null);
       setSourceRequest(null);
@@ -1548,6 +1708,12 @@ export default function App() {
   const hasData = entries.length > 0;
   const ledgerEntries = entries.filter((entry) => !isEstimateResult(entry.result));
   const estimateEntries = entries.filter((entry) => isEstimateResult(entry.result));
+  const pendingReviewCount = eventsAnalysis.candidates.length;
+  const deleteImpact = deleteTarget ? dedupeDeletionImpact(eventsAnalysis, deleteTarget.key) : null;
+  const deleteImpactLines =
+    deleteImpact && deleteImpact.keptEvents > 0
+      ? [`${deleteImpact.keptEvents} kejadian tetap disimpan karena masih punya bukti lain.`]
+      : undefined;
 
   return (
     <div className={`page${hasData ? ' page--has-data' : ''}`}>
@@ -1556,204 +1722,234 @@ export default function App() {
           <BrandMark />
           <span className="brand-name">Rekon</span>
         </a>
-        <span className="privacy-pill">
-          <LockIcon />
-          Diproses di browser ini
-        </span>
+        <div className="topbar-actions">
+          <span className="privacy-pill">
+            <LockIcon />
+            Diproses di browser ini
+          </span>
+          <button type="button" className="btn-ghost topbar-add" onClick={goToLaporan}>
+            <span aria-hidden="true">+</span> Tambah laporan
+          </button>
+        </div>
       </header>
+      <AppNav view={view} pendingReview={pendingReviewCount} />
 
-      <main>
-        <section className="hero">
-          <div className="hero-copy">
-            <p className="eyebrow">Pemeriksa mutasi rekening</p>
-            <h1>
-              Periksa mutasi rekening,
-              <br />
-              <em>langsung dari PDF.</em>
-            </h1>
-            <p className="hero-lead">
-              Pilih laporan rekening, dompet digital, atau riwayat pesanan Gojek berformat teks dari
-              BCA, SeaBank, Jenius, GoPay, dan Gojek. Rekon menampilkan tanggal, keterangan, jenis
-              mutasi, debit atau kredit, nominal presisi, dan saldo, lengkap dengan halaman
-              sumbernya.
-            </p>
-            <ul className="hero-points">
-              <li>
-                <CheckIcon /> Dibaca di browser ini
-              </li>
-              <li>
-                <CheckIcon /> Tanpa unggah
-              </li>
-              <li>
-                <CheckIcon /> Tersimpan di browser ini
-              </li>
-            </ul>
-          </div>
-
-          <div className="picker">
-            <input
-              ref={inputRef}
-              id="pdf-input"
-              className="sr-only"
-              type="file"
-              accept=".pdf,application/pdf"
-              multiple
-              onChange={onInputChange}
-              aria-label="Pilih berkas PDF laporan rekening"
-              tabIndex={-1}
-            />
-            <button
-              type="button"
-              className={`dropzone${dragging ? ' is-dragging' : ''}${busy ? ' is-busy' : ''}`}
-              onClick={openPicker}
-              onDragOver={onDragOver}
-              onDragEnter={onDragOver}
-              onDragLeave={() => setDragging(false)}
-              onDrop={onDrop}
-              disabled={locked}
-              aria-describedby="dropzone-hint"
-            >
-              <span className="dropzone-icon">
-                {busy ? <span className="spinner" aria-hidden="true" /> : <UploadIcon />}
-              </span>
-              <span className="dropzone-title">
-                {busy
-                  ? 'Membaca berkas di browser ini…'
-                  : dragging
-                    ? 'Lepas PDF di sini'
-                    : 'Pilih atau taruh PDF di sini'}
-              </span>
-              <span className="dropzone-sub">
-                {busy
-                  ? 'Tunggu sebentar, teks dan saldo sedang diperiksa.'
-                  : 'Laporan BCA, SeaBank, Jenius, GoPay, atau riwayat pesanan Gojek berformat teks, bisa beberapa berkas sekaligus'}
-              </span>
-              {!busy && (
-                <span className="btn-primary">
-                  <UploadIcon />
-                  Pilih berkas PDF
-                </span>
-              )}
-            </button>
-            <p id="dropzone-hint" className="picker-hint">
-              <LockIcon />
-              PDF tidak pernah meninggalkan perangkat ini. Hasil impor tersimpan otomatis di browser
-              ini dan bisa dihapus kapan saja.
-            </p>
-          </div>
-        </section>
-
-        <section className="results" aria-label="Hasil pembacaan">
-          {storageStatus === 'unavailable' && (
-            <div className="notice notice-warning" role="status">
-              <span className="notice-icon">
-                <WarningIcon />
-              </span>
-              <div>
-                <strong>Penyimpanan browser tidak tersedia</strong>
-                <p>
-                  Rekon tetap bisa membaca PDF, tetapi hasil impor hanya bertahan sampai halaman
-                  ditutup dan tidak akan tersimpan di browser ini.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {globalError && (
-            <div className="notice notice-danger" role="alert">
-              <span className="notice-icon">
-                <WarningIcon />
-              </span>
-              <div>
-                <strong>Berkas belum selesai dibaca.</strong>
-                <p>{globalError}</p>
-              </div>
-            </div>
-          )}
-
-          {busy && entries.length === 0 && (
-            <div className="reading-card" role="status" aria-live="polite">
-              <span className="spinner" aria-hidden="true" />
-              <div>
-                <strong>Sedang membaca berkas…</strong>
-                <span>Berkas tetap di perangkat ini.</span>
-              </div>
-            </div>
-          )}
-
-          {ledgerEntries.length > 0 && (
-            <BatchResults
-              entries={ledgerEntries}
-              busy={busy}
-              locked={locked}
-              onRequestDelete={requestDeleteReport}
-              onOpenPage={(entryKey, page) => {
-                if (lockedRef.current) return;
-                setSourceRequest({ entryKey, page });
-              }}
-            />
-          )}
-
-          {estimateEntries.length > 0 && (
-            <EstimatesSection
-              entries={estimateEntries}
-              locked={locked}
-              onRequestDelete={requestDeleteReport}
-            />
-          )}
-
-          {busy && ledgerEntries.length === 0 && estimateEntries.length > 0 && (
-            <div className="reading-inline" role="status" aria-live="polite">
-              <span className="spinner" aria-hidden="true" />
-              Membaca berkas berikutnya…
-            </div>
-          )}
-
-          {!busy && !hasData && !globalError && storageStatus !== 'loading' && (
-            <section className="info-card" aria-label="Yang ditampilkan Rekon">
-              <p className="eyebrow">Yang ditampilkan</p>
-              <div className="info-grid">
-                <div>
-                  <h2>Mutasi terbaca</h2>
-                  <p>
-                    Tanggal, keterangan, jenis mutasi (transfer, pembayaran, bunga, pajak), debit
-                    atau kredit, nominal presisi, dan saldo bila tersedia.
-                  </p>
-                </div>
-                <div>
-                  <h2>Sumber tiap baris</h2>
-                  <p>
-                    Nama berkas dan halaman asal, termasuk keterangan yang berlanjut lintas halaman.
-                  </p>
-                </div>
-                <div>
-                  <h2>Pemeriksaan saldo</h2>
-                  <p>
-                    Saldo awal ditambah mutasi dibandingkan dengan saldo akhir. Selisih ditandai,
-                    tidak ditebak.
-                  </p>
-                </div>
-              </div>
-              <p className="info-note">
-                Saat ini Rekon mengenali laporan BCA, SeaBank, Jenius, GoPay, dan riwayat pesanan
-                Gojek berformat teks. PDF pindai, terkunci, rusak, atau format lain akan diberi
-                keterangan tanpa angka tebakan.
+      {view === 'tinjauan' ? (
+        <main>
+          <TinjauanView
+            hasReports={hasData}
+            eventsAnalysis={eventsAnalysis}
+            storageStatus={storageStatus}
+            locked={locked || busyDecision !== null}
+            busyKey={busyDecision?.key ?? null}
+            {...(busyDecision && busyDecision.action !== 'undo'
+              ? { busyAction: busyDecision.action }
+              : {})}
+            errors={decisionErrors}
+            onDedupeDecision={(key, decision) => void decideDedupe(key, decision)}
+            onUndoDedupe={(key) => void undoDedupe(key)}
+            onOpenPage={(entryKey, page) => {
+              if (lockedRef.current) return;
+              setSourceRequest({ entryKey, page });
+            }}
+          />
+        </main>
+      ) : (
+        <main>
+          <section className="hero">
+            <div className="hero-copy">
+              <p className="eyebrow">Pemeriksa mutasi rekening</p>
+              <h1 id="laporan-heading" tabIndex={-1}>
+                Periksa mutasi rekening,
+                <br />
+                <em>langsung dari PDF.</em>
+              </h1>
+              <p className="hero-lead">
+                Pilih laporan rekening, dompet digital, atau riwayat pesanan Gojek berformat teks
+                dari BCA, SeaBank, Jenius, GoPay, dan Gojek. Rekon menampilkan tanggal, keterangan,
+                jenis mutasi, debit atau kredit, nominal presisi, dan saldo, lengkap dengan halaman
+                sumbernya.
               </p>
-            </section>
-          )}
-        </section>
+              <ul className="hero-points">
+                <li>
+                  <CheckIcon /> Dibaca di browser ini
+                </li>
+                <li>
+                  <CheckIcon /> Tanpa unggah
+                </li>
+                <li>
+                  <CheckIcon /> Tersimpan di browser ini
+                </li>
+              </ul>
+            </div>
 
-        <StoragePanel
-          status={storageStatus}
-          persistedReports={persistedReportCount}
-          persistedTransactions={persistedTransactionCount}
-          unsavedReports={unsavedCount}
-          lastSavedAt={lastSavedAt}
-          hasRules={rulesPresent}
-          busy={locked}
-          onRequestClearAll={requestDeleteAll}
-        />
-      </main>
+            <div className="picker">
+              <input
+                ref={inputRef}
+                id="pdf-input"
+                className="sr-only"
+                type="file"
+                accept=".pdf,application/pdf"
+                multiple
+                onChange={onInputChange}
+                aria-label="Pilih berkas PDF laporan rekening"
+                tabIndex={-1}
+              />
+              <button
+                ref={dropzoneRef}
+                type="button"
+                className={`dropzone${dragging ? ' is-dragging' : ''}${busy ? ' is-busy' : ''}`}
+                onClick={openPicker}
+                onDragOver={onDragOver}
+                onDragEnter={onDragOver}
+                onDragLeave={() => setDragging(false)}
+                onDrop={onDrop}
+                disabled={locked}
+                aria-describedby="dropzone-hint"
+              >
+                <span className="dropzone-icon">
+                  {busy ? <span className="spinner" aria-hidden="true" /> : <UploadIcon />}
+                </span>
+                <span className="dropzone-title">
+                  {busy
+                    ? 'Membaca berkas di browser ini…'
+                    : dragging
+                      ? 'Lepas PDF di sini'
+                      : 'Pilih atau taruh PDF di sini'}
+                </span>
+                <span className="dropzone-sub">
+                  {busy
+                    ? 'Tunggu sebentar, teks dan saldo sedang diperiksa.'
+                    : 'Laporan BCA, SeaBank, Jenius, GoPay, atau riwayat pesanan Gojek berformat teks, bisa beberapa berkas sekaligus'}
+                </span>
+                {!busy && (
+                  <span className="btn-primary">
+                    <UploadIcon />
+                    Pilih berkas PDF
+                  </span>
+                )}
+              </button>
+              <p id="dropzone-hint" className="picker-hint">
+                <LockIcon />
+                PDF tidak pernah meninggalkan perangkat ini. Hasil impor tersimpan otomatis di
+                browser ini dan bisa dihapus kapan saja.
+              </p>
+            </div>
+          </section>
+
+          <section className="results" aria-label="Hasil pembacaan">
+            {storageStatus === 'unavailable' && (
+              <div className="notice notice-warning" role="status">
+                <span className="notice-icon">
+                  <WarningIcon />
+                </span>
+                <div>
+                  <strong>Penyimpanan browser tidak tersedia</strong>
+                  <p>
+                    Rekon tetap bisa membaca PDF, tetapi hasil impor hanya bertahan sampai halaman
+                    ditutup dan tidak akan tersimpan di browser ini.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {globalError && (
+              <div className="notice notice-danger" role="alert">
+                <span className="notice-icon">
+                  <WarningIcon />
+                </span>
+                <div>
+                  <strong>Berkas belum selesai dibaca.</strong>
+                  <p>{globalError}</p>
+                </div>
+              </div>
+            )}
+
+            {busy && entries.length === 0 && (
+              <div className="reading-card" role="status" aria-live="polite">
+                <span className="spinner" aria-hidden="true" />
+                <div>
+                  <strong>Sedang membaca berkas…</strong>
+                  <span>Berkas tetap di perangkat ini.</span>
+                </div>
+              </div>
+            )}
+
+            {ledgerEntries.length > 0 && (
+              <BatchResults
+                entries={ledgerEntries}
+                busy={busy}
+                locked={locked}
+                onRequestDelete={requestDeleteReport}
+                onOpenPage={(entryKey, page) => {
+                  if (lockedRef.current) return;
+                  setSourceRequest({ entryKey, page });
+                }}
+              />
+            )}
+
+            {estimateEntries.length > 0 && (
+              <EstimatesSection
+                entries={estimateEntries}
+                locked={locked}
+                onRequestDelete={requestDeleteReport}
+              />
+            )}
+
+            {busy && ledgerEntries.length === 0 && estimateEntries.length > 0 && (
+              <div className="reading-inline" role="status" aria-live="polite">
+                <span className="spinner" aria-hidden="true" />
+                Membaca berkas berikutnya…
+              </div>
+            )}
+
+            {!busy && !hasData && !globalError && storageStatus !== 'loading' && (
+              <section className="info-card" aria-label="Yang ditampilkan Rekon">
+                <p className="eyebrow">Yang ditampilkan</p>
+                <div className="info-grid">
+                  <div>
+                    <h2>Mutasi terbaca</h2>
+                    <p>
+                      Tanggal, keterangan, jenis mutasi (transfer, pembayaran, bunga, pajak), debit
+                      atau kredit, nominal presisi, dan saldo bila tersedia.
+                    </p>
+                  </div>
+                  <div>
+                    <h2>Sumber tiap baris</h2>
+                    <p>
+                      Nama berkas dan halaman asal, termasuk keterangan yang berlanjut lintas
+                      halaman.
+                    </p>
+                  </div>
+                  <div>
+                    <h2>Pemeriksaan saldo</h2>
+                    <p>
+                      Saldo awal ditambah mutasi dibandingkan dengan saldo akhir. Selisih ditandai,
+                      tidak ditebak.
+                    </p>
+                  </div>
+                </div>
+                <p className="info-note">
+                  Saat ini Rekon mengenali laporan BCA, SeaBank, Jenius, GoPay, dan riwayat pesanan
+                  Gojek berformat teks. PDF pindai, terkunci, rusak, atau format lain akan diberi
+                  keterangan tanpa angka tebakan.
+                </p>
+              </section>
+            )}
+          </section>
+
+          <StoragePanel
+            status={storageStatus}
+            persistedReports={persistedReportCount}
+            persistedTransactions={persistedTransactionCount}
+            unsavedReports={unsavedCount}
+            lastSavedAt={lastSavedAt}
+            hasRules={rulesPresent}
+            busy={locked}
+            onRequestClearAll={requestDeleteAll}
+          />
+        </main>
+      )}
 
       <footer className="footer">
         <span className="footer-brand">Rekon</span>
@@ -1767,11 +1963,14 @@ export default function App() {
         {liveMessage}
       </div>
 
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
+
       <DeleteReportDialog
         open={deleteTarget !== null}
         busy={deleting}
         fileName={deleteTarget?.result.fileName ?? ''}
         meta={deleteTarget ? dialogSubjectMeta(deleteTarget.result) : ''}
+        {...(deleteImpactLines ? { impact: deleteImpactLines } : {})}
         error={deleteError}
         onCancel={cancelDeleteReport}
         onConfirm={() => void confirmDeleteReport()}

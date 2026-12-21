@@ -145,6 +145,7 @@ export interface DeleteReportDialogProps {
   busy?: boolean;
   fileName: string;
   meta: string;
+  impact?: string[];
   error: string | null;
   onCancel: () => void;
   onConfirm: () => void;
@@ -156,6 +157,7 @@ export function DeleteReportDialog({
   busy = false,
   fileName,
   meta,
+  impact,
   error,
   onCancel,
   onConfirm,
@@ -196,6 +198,16 @@ export function DeleteReportDialog({
           Laporan ini dan semua transaksinya akan dihapus dari browser ini. Tindakan ini tidak bisa
           dibatalkan.
         </p>
+        {impact && impact.length > 0 && (
+          <div className="dialog-list">
+            <p className="dialog-list-title">Dampak ke laporan ini</p>
+            <ul>
+              {impact.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <p className="dialog-note">
           Bila ada transaksi yang juga tercatat di laporan lain, transaksi itu tetap dipertahankan
           dan ringkasan dihitung ulang.

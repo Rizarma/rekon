@@ -324,5 +324,65 @@ describe('store lokal Rekon', () => {
     expect(hasAnyRule({ ...emptyRules(), projectTags: { a: 'Proyek' } })).toBe(true);
     expect(hasAnyRule({ ...emptyRules(), ownership: { a: 'sendiri' } })).toBe(true);
     expect(hasAnyRule({ ...emptyRules(), rules: [{ merchant: 'contoh' }] })).toBe(true);
+    expect(
+      hasAnyRule({
+        ...emptyRules(),
+        dedupe: { 'dup:["a","b"]': { decision: 'merge', decidedAt: '2026-12-22T01:00:00.000Z' } },
+      }),
+    ).toBe(true);
+    expect(
+      hasAnyRule({
+        ...emptyRules(),
+        matches: {
+          'match:["a","b"]': { decision: 'confirmed', decidedAt: '2026-12-22T01:00:00.000Z' },
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it('menyimpan keputusan deduplikasi dan pencocokan di Rules lalu memuatnya kembali', async () => {
+    const store = createStore(new IDBFactory());
+    const rules: Rules = {
+      ...emptyRules(),
+      dedupe: {
+        'dup:["kiri","kanan"]': { decision: 'merge', decidedAt: '2026-12-22T01:00:00.000Z' },
+      },
+      matches: {
+        'match:["gopay","gojek"]': {
+          decision: 'confirmed',
+          decidedAt: '2026-12-22T01:05:00.000Z',
+        },
+      },
+    };
+
+    await store.saveRules(rules);
+
+    expect((await store.load()).rules).toEqual(rules);
+  });
+
+  it('memuat Rules versi lama tanpa field dedupe/matches sebagai wadah kosong backward-compatible', async () => {
+    const factory = new IDBFactory();
+    const store = createStore(factory);
+    await store.load();
+    await new Promise<void>((resolve, reject) => {
+      const open = factory.open('rekon');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('rules', 'readwrite');
+        tx.objectStore('rules').put({
+          key: 'default',
+          value: { version: 1, rules: [], ownership: {}, categories: {}, projectTags: {} },
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onabort = () => reject(tx.error);
+      };
+    });
+
+    const loaded = await store.load();
+    expect(loaded.rules).toEqual(emptyRules());
   });
 });

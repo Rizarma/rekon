@@ -7,15 +7,28 @@ const STORE_RULES = 'rules';
 const STORE_META = 'meta';
 const RULES_KEY = 'default';
 const META_KEY = 'meta';
-const RULES_VERSION = 1;
+const RULES_VERSION = 2;
 
-/** Wadah aturan, koreksi, kepemilikan, kategori, dan penanda proyek (siap untuk tiket lanjutan). */
+export type DedupeDecision = 'merge' | 'separate';
+type MatchDecision = 'confirmed' | 'separated';
+
+interface DecisionRecord<Decision extends string> {
+  decision: Decision;
+  decidedAt: string;
+}
+
+type DedupeDecisionRecord = DecisionRecord<DedupeDecision>;
+type MatchDecisionRecord = DecisionRecord<MatchDecision>;
+
+/** Wadah aturan, koreksi, kepemilikan, kategori, penanda proyek, dan keputusan tinjauan. */
 export interface Rules {
   version: number;
   rules: Record<string, unknown>[];
   ownership: Record<string, string>;
   categories: Record<string, string>;
   projectTags: Record<string, string>;
+  dedupe: Record<string, DedupeDecisionRecord>;
+  matches: Record<string, MatchDecisionRecord>;
 }
 
 /** Satu laporan tersimpan: hanya hasil ekstraksi teks + metadata, tanpa byte PDF. */
@@ -58,14 +71,43 @@ export interface RekonStore {
 }
 
 export function emptyRules(): Rules {
-  return { version: RULES_VERSION, rules: [], ownership: {}, categories: {}, projectTags: {} };
+  return {
+    version: RULES_VERSION,
+    rules: [],
+    ownership: {},
+    categories: {},
+    projectTags: {},
+    dedupe: {},
+    matches: {},
+  };
+}
+
+function normalizeDecisions<Decision extends string>(
+  value: unknown,
+  allowed: readonly Decision[],
+): Record<string, DecisionRecord<Decision>> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, DecisionRecord<Decision>> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const raw = entry as { decision?: unknown; decidedAt?: unknown };
+    if (
+      typeof raw.decision === 'string' &&
+      allowed.includes(raw.decision as Decision) &&
+      typeof raw.decidedAt === 'string' &&
+      raw.decidedAt.length > 0
+    ) {
+      out[key] = { decision: raw.decision as Decision, decidedAt: raw.decidedAt };
+    }
+  }
+  return out;
 }
 
 function normalizeRules(value: unknown): Rules {
   if (!value || typeof value !== 'object') return emptyRules();
   const raw = value as Partial<Rules>;
   return {
-    version: typeof raw.version === 'number' ? raw.version : RULES_VERSION,
+    version: RULES_VERSION,
     rules: Array.isArray(raw.rules)
       ? raw.rules.filter(
           (entry): entry is Record<string, unknown> =>
@@ -76,6 +118,8 @@ function normalizeRules(value: unknown): Rules {
     categories: raw.categories && typeof raw.categories === 'object' ? { ...raw.categories } : {},
     projectTags:
       raw.projectTags && typeof raw.projectTags === 'object' ? { ...raw.projectTags } : {},
+    dedupe: normalizeDecisions(raw.dedupe, ['merge', 'separate']),
+    matches: normalizeDecisions(raw.matches, ['confirmed', 'separated']),
   };
 }
 
@@ -84,7 +128,9 @@ export function hasAnyRule(rules: Rules): boolean {
     rules.rules.length > 0 ||
     Object.keys(rules.ownership).length > 0 ||
     Object.keys(rules.categories).length > 0 ||
-    Object.keys(rules.projectTags).length > 0
+    Object.keys(rules.projectTags).length > 0 ||
+    Object.keys(rules.dedupe ?? {}).length > 0 ||
+    Object.keys(rules.matches ?? {}).length > 0
   );
 }
 
