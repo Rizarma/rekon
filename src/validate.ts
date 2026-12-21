@@ -1,35 +1,86 @@
-import { formatMoney, money, type Money, type Row, type Statement, type Warning } from './model';
+import {
+  formatMinor,
+  formatMoney,
+  money,
+  type Money,
+  type Row,
+  type Statement,
+  type Warning,
+} from './model';
 
-function rowMismatch(row: Row, expectedMinor: number, currency: string): Warning {
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
+
+type OverflowNote = () => void;
+
+function magnitude(amount: Money): bigint {
+  const minor = BigInt(amount.minor);
+  return minor < 0n ? -minor : minor;
+}
+
+function safeMoney(minor: bigint, currency: string, noteOverflow: OverflowNote): Money | undefined {
+  if (minor < MIN_SAFE_BIGINT || minor > MAX_SAFE_BIGINT) {
+    noteOverflow();
+    return undefined;
+  }
+  return money(Number(minor), currency);
+}
+
+function overflowWarning(): Warning {
+  return {
+    code: 'amount-overflow',
+    severity: 'warning',
+    message:
+      'Sebagian perhitungan nominal pada laporan ini melebihi batas bilangan bulat aman; rincian yang terlalu besar tidak ditampilkan agar tidak dibulatkan.',
+  };
+}
+
+function rowMismatch(
+  row: Row,
+  expectedMinor: bigint,
+  actualMinor: bigint,
+  currency: string,
+  noteOverflow: OverflowNote,
+): Warning {
   const page = row.pages[0];
+  const expected = safeMoney(expectedMinor, currency, noteOverflow);
+  const actual = safeMoney(actualMinor, currency, noteOverflow);
+  const difference = safeMoney(actualMinor - expectedMinor, currency, noteOverflow);
   return {
     code: 'balance-mismatch',
     severity: 'warning',
-    message: `Saldo pada ${row.date} seharusnya ${formatMoney(money(expectedMinor, currency))}, tercatat ${formatMoney(row.balance ?? money(expectedMinor, currency))}.`,
+    message: `Saldo pada ${row.date} seharusnya ${formatMinor(expectedMinor, currency)}, tercatat ${formatMinor(actualMinor, currency)}.`,
     ...(page !== undefined ? { page } : {}),
+    ...(expected ? { expected } : {}),
+    ...(actual ? { actual } : {}),
+    ...(difference ? { difference } : {}),
   };
 }
 
 function checkBalanceChain(
   rows: Row[],
-  openingMinor: number | undefined,
+  openingMinor: bigint | undefined,
   currency: string,
+  noteOverflow: OverflowNote,
 ): Warning[] {
   const warnings: Warning[] = [];
 
   if (openingMinor === undefined) {
     const startIndex = rows.findIndex((row) => row.balance !== undefined);
-    const startBalance = rows[startIndex]?.balance?.minor;
-    if (startBalance === undefined) return warnings;
+    const startBalance = rows[startIndex]?.balance;
+    if (!startBalance) return warnings;
 
-    let running = startBalance;
+    let running = BigInt(startBalance.minor);
     for (let index = startIndex + 1; index < rows.length; index += 1) {
       const row = rows[index];
       if (!row) continue;
-      const expected: number = running + row.amount.minor;
+      const expected: bigint = running + BigInt(row.amount.minor);
       if (row.balance) {
-        if (row.balance.minor !== expected) warnings.push(rowMismatch(row, expected, currency));
-        running = row.balance.minor;
+        const actual = BigInt(row.balance.minor);
+        if (actual !== expected) {
+          warnings.push(rowMismatch(row, expected, actual, currency, noteOverflow));
+        }
+        running = actual;
       } else {
         running = expected;
       }
@@ -39,10 +90,13 @@ function checkBalanceChain(
 
   let running = openingMinor;
   for (const row of rows) {
-    const expected: number = running + row.amount.minor;
+    const expected: bigint = running + BigInt(row.amount.minor);
     if (row.balance) {
-      if (row.balance.minor !== expected) warnings.push(rowMismatch(row, expected, currency));
-      running = row.balance.minor;
+      const actual = BigInt(row.balance.minor);
+      if (actual !== expected) {
+        warnings.push(rowMismatch(row, expected, actual, currency, noteOverflow));
+      }
+      running = actual;
     } else {
       running = expected;
     }
@@ -59,10 +113,21 @@ function checkBalanceChain(
  * lengkap sekalipun tidak dianggap terverifikasi tanpa saldo awal dan akhir.
  * Bila verifikasi lengkap tidak mungkin dilakukan, hasilnya ditandai
  * balance-unverified kecuali sudah ada balance-mismatch.
+ *
+ * Seluruh aritmetika memakai BigInt agar total di luar Number.MAX_SAFE_INTEGER
+ * tidak melempar RangeError atau dibulatkan diam-diam. Nilai terstruktur yang
+ * tidak muat di Money dihilangkan dan diberi peringatan amount-overflow.
  */
 export function validate(statement: Statement): Warning[] {
   const warnings: Warning[] = [];
   const { rows, currency } = statement;
+  let amountOverflow = false;
+  const noteOverflow: OverflowNote = () => {
+    amountOverflow = true;
+  };
+  const pushOverflowWarning = (): void => {
+    if (amountOverflow) warnings.push(overflowWarning());
+  };
 
   if (rows.length === 0) {
     warnings.push({
@@ -75,36 +140,52 @@ export function validate(statement: Statement): Warning[] {
 
   const opening = statement.openingBalance;
   const closing = statement.closingBalance;
-  const totalDelta = rows.reduce((sum, row) => sum + row.amount.minor, 0);
+  const totalDelta = rows.reduce((sum, row) => sum + BigInt(row.amount.minor), 0n);
   let verified = false;
 
   const declared = statement.totals;
   if (declared) {
     const computedCredit = rows
       .filter((row) => row.kind === 'credit')
-      .reduce((sum, row) => sum + Math.abs(row.amount.minor), 0);
+      .reduce((sum, row) => sum + magnitude(row.amount), 0n);
     const computedDebit = rows
       .filter((row) => row.kind === 'debit')
-      .reduce((sum, row) => sum + Math.abs(row.amount.minor), 0);
+      .reduce((sum, row) => sum + magnitude(row.amount), 0n);
 
     if (
       declared.credit &&
-      (declared.credit.currency !== currency || declared.credit.minor !== computedCredit)
+      (declared.credit.currency !== currency || BigInt(declared.credit.minor) !== computedCredit)
     ) {
+      const expected = safeMoney(computedCredit, currency, noteOverflow);
+      const difference =
+        declared.credit.currency === currency
+          ? safeMoney(BigInt(declared.credit.minor) - computedCredit, currency, noteOverflow)
+          : undefined;
       warnings.push({
         code: 'total-mismatch',
         severity: 'warning',
-        message: `Total mutasi kredit pada ringkasan ${formatMoney(declared.credit)} tidak sama dengan jumlah baris terbaca ${formatMoney(money(computedCredit, currency))}.`,
+        message: `Total mutasi kredit pada ringkasan ${formatMoney(declared.credit)} tidak sama dengan jumlah baris terbaca ${formatMinor(computedCredit, currency)}.`,
+        ...(expected ? { expected } : {}),
+        actual: declared.credit,
+        ...(difference ? { difference } : {}),
       });
     }
     if (
       declared.debit &&
-      (declared.debit.currency !== currency || declared.debit.minor !== computedDebit)
+      (declared.debit.currency !== currency || BigInt(declared.debit.minor) !== computedDebit)
     ) {
+      const expected = safeMoney(computedDebit, currency, noteOverflow);
+      const difference =
+        declared.debit.currency === currency
+          ? safeMoney(BigInt(declared.debit.minor) - computedDebit, currency, noteOverflow)
+          : undefined;
       warnings.push({
         code: 'total-mismatch',
         severity: 'warning',
-        message: `Total mutasi debit pada ringkasan ${formatMoney(declared.debit)} tidak sama dengan jumlah baris terbaca ${formatMoney(money(computedDebit, currency))}.`,
+        message: `Total mutasi debit pada ringkasan ${formatMoney(declared.debit)} tidak sama dengan jumlah baris terbaca ${formatMinor(computedDebit, currency)}.`,
+        ...(expected ? { expected } : {}),
+        actual: declared.debit,
+        ...(difference ? { difference } : {}),
       });
     }
     if (declared.transactionCount !== undefined && declared.transactionCount !== rows.length) {
@@ -133,34 +214,51 @@ export function validate(statement: Statement): Warning[] {
   }
 
   if (opening && closing) {
-    const expected = opening.minor + totalDelta;
-    if (expected !== closing.minor) {
+    const closingMinor = BigInt(closing.minor);
+    const expectedMinor = BigInt(opening.minor) + totalDelta;
+    if (expectedMinor !== closingMinor) {
+      const expected = safeMoney(expectedMinor, currency, noteOverflow);
+      const differenceMinor = closingMinor - expectedMinor;
+      const difference = safeMoney(differenceMinor, currency, noteOverflow);
       warnings.push({
         code: 'balance-mismatch',
         severity: 'warning',
-        message: `Saldo awal ditambah seluruh mutasi menghasilkan ${formatMoney(money(expected, currency))}, sedangkan saldo akhir tercatat ${formatMoney(closing)}. Selisih ${formatMoney(money(closing.minor - expected, currency))}.`,
+        message: `Saldo awal ditambah seluruh mutasi menghasilkan ${formatMinor(expectedMinor, currency)}, sedangkan saldo akhir tercatat ${formatMoney(closing)}. Selisih ${formatMinor(differenceMinor, currency)}.`,
+        ...(expected ? { expected } : {}),
+        actual: closing,
+        ...(difference ? { difference } : {}),
       });
+      pushOverflowWarning();
       return warnings;
     }
     verified = true;
   }
 
-  warnings.push(...checkBalanceChain(rows, opening?.minor, currency));
+  warnings.push(
+    ...checkBalanceChain(rows, opening ? BigInt(opening.minor) : undefined, currency, noteOverflow),
+  );
 
   if (!opening && closing) {
     const startIndex = rows.findIndex((row) => row.balance !== undefined);
-    const startBalance: Money | undefined = rows[startIndex]?.balance;
+    const startBalance = rows[startIndex]?.balance;
     if (startBalance) {
-      let expected = startBalance.minor;
+      const closingMinor = BigInt(closing.minor);
+      let expectedMinor = BigInt(startBalance.minor);
       for (let index = startIndex + 1; index < rows.length; index += 1) {
         const row = rows[index];
-        if (row) expected += row.amount.minor;
+        if (row) expectedMinor += BigInt(row.amount.minor);
       }
-      if (expected !== closing.minor) {
+      if (expectedMinor !== closingMinor) {
+        const expected = safeMoney(expectedMinor, currency, noteOverflow);
+        const differenceMinor = closingMinor - expectedMinor;
+        const difference = safeMoney(differenceMinor, currency, noteOverflow);
         warnings.push({
           code: 'balance-mismatch',
           severity: 'warning',
-          message: `Saldo baris pertama ditambah mutasi berikutnya menghasilkan ${formatMoney(money(expected, currency))}, sedangkan saldo akhir tercatat ${formatMoney(closing)}.`,
+          message: `Saldo baris pertama ditambah mutasi berikutnya menghasilkan ${formatMinor(expectedMinor, currency)}, sedangkan saldo akhir tercatat ${formatMoney(closing)}.`,
+          ...(expected ? { expected } : {}),
+          actual: closing,
+          ...(difference ? { difference } : {}),
         });
       }
     }
@@ -175,5 +273,6 @@ export function validate(statement: Statement): Warning[] {
     });
   }
 
+  pushOverflowWarning();
   return warnings;
 }

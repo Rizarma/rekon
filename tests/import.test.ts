@@ -5,6 +5,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
+  buildOverflowStatementPdf,
   buildPdf,
   buildTahapanStatementPdf,
 } from './support/pdf-fixture.mjs';
@@ -232,6 +233,129 @@ describe('readBatch', () => {
 
     expect(results.map((result) => result.status)).toEqual(['invalid', 'unknown', 'ok']);
     expect(results[2]?.fileName).toBe('laporan.txt');
+  });
+
+  it('menolak varian laporan yang ambigu dari isi tanpa menebak, lalu melanjutkan berkas lain', async () => {
+    const ambiguous = pdfFile(
+      buildTahapanStatementPdf({ ambiguousVariant: true }),
+      'isi-campur-sintetis.pdf',
+    );
+    const valid = pdfFile(buildBcaStatementPdf(), 'valid-setelah-ambigu.pdf');
+
+    const results = await readBatch([ambiguous, valid]);
+
+    expect(results.map((result) => result.status)).toEqual(['warning', 'ok']);
+    const rejected = results[0];
+    expect(rejected?.statements).toEqual([]);
+    expect(rejected?.pageCount).toBe(2);
+    expect(rejected?.warnings).toHaveLength(1);
+    expect(rejected?.warnings[0]?.code).toBe('ambiguous-variant');
+    expect(rejected?.warnings[0]?.message).toMatch(/varian/i);
+    expect(rejected?.warnings[0]?.message).toMatch(/tidak dapat dipastikan/i);
+    expect(rejected?.warnings[0]?.message).not.toMatch(/\d{2,}/);
+    expect(results[1]?.statements[0]?.rows).toHaveLength(5);
+  });
+
+  it('tetap membaca laporan sebagai varian benar saat keterangan lanjutan menyebut nama varian lain', async () => {
+    const file = pdfFile(
+      buildTahapanStatementPdf({ continuationText: 'BIAYA CETAK REKENING KORAN' }),
+      'keterangan-lanjutan-sintetis.pdf',
+    );
+
+    const [result] = await readBatch([file]);
+
+    expect(result?.status).toBe('ok');
+    expect(result?.warnings).toEqual([]);
+    expect(result?.statements).toHaveLength(1);
+    const statement = result?.statements[0];
+    expect(statement?.provider).toBe('BCA');
+    expect(statement?.variant).toBe('rekening-tahapan');
+    expect(statement?.rows).toHaveLength(6);
+    expect(statement?.rows[0]?.description).toContain('BIAYA CETAK REKENING KORAN');
+  });
+
+  it('tetap membaca berkas lain saat validasi satu berkas melebihi batas bilangan aman', async () => {
+    const overflow = pdfFile(buildOverflowStatementPdf(), 'nominal-raksasa-sintetis.pdf');
+    const valid = pdfFile(buildBcaStatementPdf(), 'valid-setelah-overflow.pdf');
+
+    const results = await readBatch([overflow, valid]);
+
+    expect(results.map((result) => result.status)).toEqual(['warning', 'ok']);
+    const first = results[0];
+    expect(first?.statements[0]?.rows).toHaveLength(2);
+    expect(first?.statements[0]?.rows[0]?.amount.minor).toBe(Number.MAX_SAFE_INTEGER);
+    const codes = first?.warnings.map((warning) => warning.code) ?? [];
+    expect(codes).toContain('balance-mismatch');
+    expect(codes).toContain('amount-overflow');
+    const mismatch = first?.warnings.find((warning) => warning.code === 'balance-mismatch');
+    expect(mismatch?.message).toContain('Rp180.143.985.094.819,82');
+    expect(mismatch?.message).toContain('Rp0,00');
+    expect(mismatch?.expected).toBeUndefined();
+    expect(mismatch?.difference).toBeUndefined();
+    expect(results[1]?.statements[0]?.rows).toHaveLength(5);
+  });
+
+  it('menandai konflik periode halaman kedua sebagai peringatan dan tetap membaca berkas lain di batch', async () => {
+    const conflict = pdfFile(
+      buildTahapanStatementPdf({ periodPage2: 'NOVEMBER 2027' }),
+      'konflik-periode-sintetis.pdf',
+    );
+    const valid = pdfFile(buildBcaStatementPdf(), 'valid-setelah-konflik.pdf');
+
+    const results = await readBatch([conflict, valid]);
+
+    expect(results.map((result) => result.status)).toEqual(['warning', 'ok']);
+    const first = results[0];
+    const statement = first?.statements[0];
+    expect(statement?.period).toEqual({ months: ['2026-11'], raw: 'NOVEMBER 2026' });
+    expect(statement?.rows).toHaveLength(4);
+    expect(statement?.rows.every((row) => !row.date.startsWith('2027-'))).toBe(true);
+    const conflictWarning = first?.warnings.find((warning) => warning.code === 'period-mismatch');
+    expect(conflictWarning).toBeDefined();
+    expect(conflictWarning?.page).toBe(2);
+    expect(conflictWarning?.message).toContain('NOVEMBER 2027');
+    expect(conflictWarning?.message).toContain('NOVEMBER 2026');
+    expect(results[1]?.statements[0]?.rows).toHaveLength(5);
+  });
+
+  it('mengisolasi overflow dan konflik periode dalam satu batch tanpa menahan berkas valid berikutnya', async () => {
+    const overflow = pdfFile(buildOverflowStatementPdf(), 'overflow-sintetis.pdf');
+    const conflict = pdfFile(
+      buildTahapanStatementPdf({ periodPage2: 'NOVEMBER 2027' }),
+      'periode-konflik-sintetis.pdf',
+    );
+    const valid = pdfFile(buildBcaStatementPdf(), 'valid-terakhir.pdf');
+
+    const results = await readBatch([overflow, conflict, valid]);
+
+    expect(results.map((result) => result.status)).toEqual(['warning', 'warning', 'ok']);
+    expect(results[0]?.statements[0]?.rows).toHaveLength(2);
+    expect(results[0]?.warnings.map((warning) => warning.code)).toContain('amount-overflow');
+    expect(results[1]?.statements[0]?.rows).toHaveLength(4);
+    expect(results[1]?.warnings.map((warning) => warning.code)).toContain('period-mismatch');
+    expect(results[2]?.statements[0]?.rows).toHaveLength(5);
+    expect(results[2]?.fileName).toBe('valid-terakhir.pdf');
+  });
+
+  it('menentukan penyedia, varian, dan periode dari isi walau nama berkas ditukar', async () => {
+    const classic = pdfFile(buildBcaStatementPdf(), 'tahapan-november-2026.pdf');
+    const tahapan = pdfFile(buildTahapanStatementPdf(), 'laporan-bca-januari.pdf');
+
+    const results = await readBatch([classic, tahapan]);
+
+    expect(results.map((result) => result.status)).toEqual(['ok', 'ok']);
+    const first = results[0]?.statements[0];
+    const second = results[1]?.statements[0];
+    expect(first?.provider).toBe('BCA');
+    expect(first?.period).toEqual({
+      months: ['2026-01'],
+      raw: '01/01/2026 - 31/01/2026',
+    });
+    expect(first?.rows[0]?.date).toBe('2026-01-02');
+    expect(second?.provider).toBe('BCA');
+    expect(second?.variant).toBe('rekening-tahapan');
+    expect(second?.period).toEqual({ months: ['2026-11'], raw: 'NOVEMBER 2026' });
+    expect(second?.rows[0]?.date).toBe('2026-11-02');
   });
 
   it('menandai selisih saldo sebagai peringatan tanpa membuang transaksi yang terbaca', async () => {

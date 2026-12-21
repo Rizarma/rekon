@@ -141,26 +141,32 @@ function groupThousands(digits: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-function formatMagnitude(value: Money): string {
-  const digits = minorDigits(value.currency);
-  const raw = String(Math.abs(value.minor)).padStart(digits + 1, '0');
+/**
+ * Memformat satuan terkecil bilangan bulat besar tanpa kehilangan presisi,
+ * termasuk total di luar Number.MAX_SAFE_INTEGER.
+ */
+export function formatMinor(minor: bigint, currency: CurrencyCode): string {
+  const code = currency.trim().toUpperCase();
+  const digits = minorDigits(code);
+  const negative = minor < 0n;
+  const raw = (negative ? -minor : minor).toString().padStart(digits + 1, '0');
   const integer = groupThousands(raw.slice(0, raw.length - digits));
   const fraction = digits > 0 ? raw.slice(raw.length - digits) : '';
   const number = fraction ? `${integer},${fraction}` : integer;
-  return value.currency === 'IDR' ? `Rp${number}` : `${value.currency} ${number}`;
+  const magnitude = code === 'IDR' ? `Rp${number}` : `${code} ${number}`;
+  return negative && minor !== 0n ? `-${magnitude}` : magnitude;
 }
 
 export function formatMoney(value: Money): string {
-  const magnitude = formatMagnitude(value);
-  return value.minor < 0 ? `-${magnitude}` : magnitude;
+  return formatMinor(BigInt(value.minor), value.currency);
 }
 
 export function formatUnsignedMoney(value: Money): string {
-  return formatMagnitude(money(Math.abs(value.minor), value.currency));
+  return formatMinor(BigInt(Math.abs(value.minor)), value.currency);
 }
 
 export function formatSignedMoney(value: Money): string {
-  if (value.minor > 0) return `+${formatMagnitude(value)}`;
+  if (value.minor > 0) return `+${formatMinor(BigInt(value.minor), value.currency)}`;
   return formatMoney(value);
 }
 
@@ -169,12 +175,15 @@ export type WarningCode =
   | 'encrypted-pdf'
   | 'scanned-pdf'
   | 'unknown-format'
+  | 'ambiguous-variant'
+  | 'amount-overflow'
   | 'no-transactions'
   | 'unparsed-line'
   | 'invalid-date'
   | 'invalid-amount'
   | 'missing-amount'
   | 'period-missing'
+  | 'period-mismatch'
   | 'balance-mismatch'
   | 'balance-unverified'
   | 'total-mismatch'
@@ -185,6 +194,12 @@ export interface Warning {
   message: string;
   severity: 'warning' | 'error';
   page?: number;
+  /** Nilai yang diharapkan menurut perhitungan, bila peringatan berupa selisih. */
+  expected?: Money;
+  /** Nilai yang tercatat di laporan, bila peringatan berupa selisih. */
+  actual?: Money;
+  /** actual dikurangi expected dalam mata uang yang sama, bila dapat dihitung. */
+  difference?: Money;
 }
 
 export type MutationKind = 'debit' | 'credit';
@@ -199,6 +214,13 @@ export interface Row {
   balance?: Money;
   /** Nomor halaman sumber (1-based), bisa lebih dari satu untuk baris lintas halaman. */
   pages: number[];
+}
+
+export interface StatementPeriod {
+  /** Bulan yang dicakup periode, urut, dalam format YYYY-MM. */
+  months: string[];
+  /** Teks PERIODE seperti tercantum di laporan. */
+  raw?: string;
 }
 
 /** Ringkasan total yang dicantumkan footer laporan, bila ada. */
@@ -218,6 +240,7 @@ export interface Statement {
   provider: string;
   variant: string;
   currency: CurrencyCode;
+  period?: StatementPeriod;
   openingBalance?: Money;
   closingBalance?: Money;
   totals?: StatementTotals;

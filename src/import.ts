@@ -1,4 +1,4 @@
-import { isBcaStatement, parseBca } from './adapters/bca';
+import { detectBcaVariant, isBcaStatement, parseBca } from './adapters/bca';
 import { PdfReadError, extractPdfPages } from './pdf';
 import { validate } from './validate';
 import type { ImportResult, ImportStatus, Statement, Warning, WarningCode } from './model';
@@ -9,12 +9,13 @@ function problem(
   code: WarningCode,
   message: string,
   pageCount?: number,
+  severity: Warning['severity'] = 'error',
 ): ImportResult {
   return {
     fileName,
     status,
     statements: [],
-    warnings: [{ code, message, severity: 'error' }],
+    warnings: [{ code, message, severity }],
     ...(pageCount === undefined ? {} : { pageCount }),
   };
 }
@@ -22,6 +23,9 @@ function problem(
 function warningForStatement(statement: Statement): Warning[] {
   return [...statement.warnings, ...validate(statement)];
 }
+
+const OVERFLOW_MESSAGE =
+  'Perhitungan nominal berkas ini melebihi batas bilangan bulat aman. Berkas dilewati tanpa menampilkan angka yang dibulatkan; berkas lain tetap dibaca.';
 
 async function readOneFile(file: File): Promise<ImportResult> {
   const fileName = file.name || 'Tanpa nama.pdf';
@@ -93,8 +97,43 @@ async function readOneFile(file: File): Promise<ImportResult> {
     );
   }
 
-  const statements = parseBca(pages);
-  const warnings = statements.flatMap(warningForStatement);
+  const variantDetection = detectBcaVariant(pages);
+  if (variantDetection.status === 'ambiguous') {
+    return problem(
+      fileName,
+      'warning',
+      'ambiguous-variant',
+      `Varian laporan BCA tidak dapat dipastikan dari isi berkas karena penanda ${variantDetection.variants.join(' dan ')} ditemukan sekaligus. Berkas dilewati tanpa menebak varian atau angkanya.`,
+      pageCount,
+      'warning',
+    );
+  }
+
+  let statements: Statement[];
+  let warnings: Warning[];
+  try {
+    statements = parseBca(pages);
+    warnings = statements.flatMap(warningForStatement);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return problem(
+        fileName,
+        'warning',
+        'amount-overflow',
+        OVERFLOW_MESSAGE,
+        pageCount,
+        'warning',
+      );
+    }
+    return problem(
+      fileName,
+      'invalid',
+      'invalid-pdf',
+      'Terjadi kendala saat membaca isi berkas ini. Tidak ada transaksi yang diambil dari berkas ini.',
+      pageCount,
+      'error',
+    );
+  }
 
   return {
     fileName,
@@ -114,7 +153,23 @@ export async function readBatch(files: ArrayLike<File>): Promise<ImportResult[]>
   for (let index = 0; index < files.length; index += 1) {
     const file = files[index];
     if (!file) continue;
-    results.push(await readOneFile(file));
+    try {
+      results.push(await readOneFile(file));
+    } catch (error) {
+      const fileName = file.name || 'Tanpa nama.pdf';
+      results.push(
+        error instanceof RangeError
+          ? problem(fileName, 'warning', 'amount-overflow', OVERFLOW_MESSAGE, undefined, 'warning')
+          : problem(
+              fileName,
+              'invalid',
+              'invalid-pdf',
+              'Terjadi kendala saat membaca berkas ini. Tidak ada transaksi yang diambil dari berkas ini.',
+              undefined,
+              'error',
+            ),
+      );
+    }
   }
   return results;
 }

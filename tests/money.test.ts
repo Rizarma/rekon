@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addMoney,
+  formatMinor,
   formatMoney,
   formatSignedMoney,
   formatUnsignedMoney,
@@ -74,6 +75,20 @@ describe('Money', () => {
   it('menjumlahkan hanya untuk mata uang yang sama', () => {
     expect(addMoney(money(1000), money(-250))).toEqual({ minor: 750, currency: 'IDR' });
     expect(() => addMoney(money(1, 'IDR'), money(1, 'USD'))).toThrow();
+  });
+
+  it('memformat nominal BigInt dengan pemisah Indonesia', () => {
+    expect(formatMinor(123450n, 'IDR')).toBe('Rp1.234,50');
+    expect(formatMinor(-123450n, 'IDR')).toBe('-Rp1.234,50');
+    expect(formatMinor(123450n, 'USD')).toBe('USD 1.234,50');
+    expect(formatMinor(1234n, 'JPY')).toBe('JPY 1.234');
+  });
+
+  it('memformat nominal BigInt di luar batas bilangan aman tanpa pembulatan', () => {
+    expect(formatMinor(18014398509481982n, 'IDR')).toBe('Rp180.143.985.094.819,82');
+    expect(formatMinor(-18014398509481982n, 'IDR')).toBe('-Rp180.143.985.094.819,82');
+    expect(formatMinor(9007199254740991n, 'IDR')).toBe('Rp90.071.992.547.409,91');
+    expect(formatMinor(12345678901234567890n, 'USD')).toBe('USD 123.456.789.012.345.678,90');
   });
 
   it('memformat nominal dengan pemisah Indonesia', () => {

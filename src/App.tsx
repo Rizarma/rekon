@@ -2,25 +2,48 @@ import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
 import { readBatch } from './import';
 import {
+  formatMinor,
   formatMoney,
   formatSignedMoney,
   formatUnsignedMoney,
   type ImportResult,
-  type ImportStatus,
   type Row,
   type Statement,
+  type StatementPeriod,
   type Warning,
 } from './model';
+import {
+  classifyResult,
+  formatPeriod,
+  summarizeBatch,
+  type BatchSummary,
+  type CurrencyTotal,
+  type Verdict,
+} from './summary';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
 
-const STATUS_META: Record<ImportStatus, { label: string; tone: StatusTone }> = {
-  ok: { label: 'Selesai', tone: 'ok' },
-  warning: { label: 'Perlu ditinjau', tone: 'warning' },
-  locked: { label: 'Terkunci', tone: 'danger' },
-  scan: { label: 'Tanpa teks', tone: 'muted' },
-  invalid: { label: 'Tidak terbaca', tone: 'danger' },
-  unknown: { label: 'Format tak dikenal', tone: 'muted' },
+const VERDICT_META: Record<Verdict, { label: string; tone: StatusTone }> = {
+  verified: { label: 'Terverifikasi', tone: 'ok' },
+  mismatch: { label: 'Perlu ditinjau', tone: 'warning' },
+  unverified: { label: 'Perlu ditinjau', tone: 'warning' },
+  rejected: { label: 'Ditolak', tone: 'danger' },
+};
+
+const SUMMARY_BUCKETS: { verdict: Verdict; title: string; tone: StatusTone }[] = [
+  { verdict: 'verified', title: 'Terverifikasi', tone: 'ok' },
+  { verdict: 'mismatch', title: 'Selisih', tone: 'danger' },
+  { verdict: 'unverified', title: 'Belum terverifikasi', tone: 'warning' },
+  { verdict: 'rejected', title: 'Ditolak', tone: 'muted' },
+];
+
+const REJECTION_REASONS: Partial<Record<Warning['code'], string>> = {
+  'ambiguous-variant': 'Varian laporan ambigu',
+  'encrypted-pdf': 'Terkunci kata sandi',
+  'scanned-pdf': 'PDF pindai tanpa teks',
+  'unknown-format': 'Format laporan tidak dikenal',
+  'invalid-pdf': 'Berkas rusak atau bukan PDF',
+  'amount-overflow': 'Nominal melebihi batas hitung aman',
 };
 
 interface ValidationSummary {
@@ -63,17 +86,41 @@ function validationSummary(warnings: Warning[]): ValidationSummary | null {
   return { tone: 'ok', label: 'Saldo cocok' };
 }
 
+function periodPhrase(period: StatementPeriod | undefined): string {
+  const formatted = formatPeriod(period);
+  return formatted === 'Tidak tersedia' ? 'Periode tidak tersedia' : `Periode ${formatted}`;
+}
+
 function metaLine(result: ImportResult): string {
   const parts: string[] = [];
-  const statement = result.statements[0];
-  if (statement) {
-    parts.push(`${statement.provider} · ${variantLabel(statement.variant)}`);
+  const statements = result.statements;
+  if (statements.length === 0) {
+    parts.push('Tidak ada transaksi terbaca');
+    parts.push('Periode tidak tersedia');
+  } else {
+    const providers = [...new Set(statements.map((statement) => statement.provider))].join(', ');
+    const variants = [
+      ...new Set(statements.map((statement) => variantLabel(statement.variant))),
+    ].join(', ');
+    parts.push(`${providers} · ${variants}`);
+    const periods = [...new Set(statements.map((statement) => periodPhrase(statement.period)))];
+    parts.push(periods.join(', '));
+    parts.push(`${countTransactions(result)} transaksi`);
   }
-  const transactions = countTransactions(result);
-  if (transactions > 0) parts.push(`${transactions} transaksi`);
   if (result.pageCount !== undefined) parts.push(`${result.pageCount} halaman`);
-  if (parts.length === 0) parts.push('Tidak ada transaksi terbaca');
   return parts.join(' · ');
+}
+
+function rejectionReason(result: ImportResult): string {
+  for (const warning of result.warnings) {
+    const reason = REJECTION_REASONS[warning.code];
+    if (reason) return reason;
+  }
+  if (result.status === 'locked') return 'Terkunci kata sandi';
+  if (result.status === 'scan') return 'PDF pindai tanpa teks';
+  if (result.status === 'unknown') return 'Format laporan tidak dikenal';
+  if (result.status === 'invalid') return 'Berkas rusak atau bukan PDF';
+  return 'Tidak dapat dibaca';
 }
 
 function BrandMark() {
@@ -217,10 +264,13 @@ function TrashIcon() {
   );
 }
 
-function StatusBadge({ status }: { status: ImportStatus }) {
-  const meta = STATUS_META[status];
+function StatusBadge({ verdict }: { verdict: Verdict }) {
+  const meta = VERDICT_META[verdict];
   return (
-    <span className={`status-badge status-${meta.tone}`}>
+    <span
+      className={`status-badge status-${meta.tone}`}
+      aria-label={`Status berkas: ${meta.label}`}
+    >
       <span className="status-dot" aria-hidden="true" />
       {meta.label}
     </span>
@@ -364,12 +414,18 @@ function WarningList({ warnings }: { warnings: Warning[] }) {
 }
 
 function ResultCard({ result }: { result: ImportResult }) {
-  const meta = STATUS_META[result.status];
+  const verdict = classifyResult(result);
+  const meta = VERDICT_META[verdict];
   const statementsWithRows = result.statements.filter((statement) => statement.rows.length > 0);
-  const validation = validationSummary(result.warnings);
+  const validation = verdict === 'rejected' ? null : validationSummary(result.warnings);
+  const reason = verdict === 'rejected' ? rejectionReason(result) : null;
 
   return (
-    <article className="result-card" aria-label={`Hasil untuk ${result.fileName}`}>
+    <article
+      className="result-card"
+      aria-label={`Hasil untuk ${result.fileName}`}
+      data-verdict={verdict}
+    >
       <header className="result-head">
         <span className="file-mark" aria-hidden="true">
           <FileIcon />
@@ -378,7 +434,10 @@ function ResultCard({ result }: { result: ImportResult }) {
           <h3>{result.fileName}</h3>
           <p className="file-meta">{metaLine(result)}</p>
         </div>
-        <StatusBadge status={result.status} />
+        <div className="result-status">
+          <StatusBadge verdict={verdict} />
+          {reason && <span className="status-reason">{reason}</span>}
+        </div>
       </header>
 
       {statementsWithRows.length > 0 ? (
@@ -397,7 +456,7 @@ function ResultCard({ result }: { result: ImportResult }) {
         <div className="result-body">
           <div
             className={`notice notice-${meta.tone}`}
-            role={result.status === 'locked' || result.status === 'invalid' ? 'alert' : 'status'}
+            role={verdict === 'rejected' ? 'alert' : 'status'}
           >
             <span className="notice-icon">
               {meta.tone === 'ok' ? <CheckIcon /> : <WarningIcon />}
@@ -412,6 +471,117 @@ function ResultCard({ result }: { result: ImportResult }) {
         </div>
       )}
     </article>
+  );
+}
+
+function CurrencyLines({ totals }: { totals: CurrencyTotal[] }) {
+  if (totals.length === 0) return null;
+  return (
+    <ul className="summary-currencies">
+      {totals.map((total) => (
+        <li key={total.currency}>
+          <span className="summary-currency-code">{total.currency}</span>
+          <span>{total.transactions} transaksi</span>
+          <span>Masuk {formatMinor(total.creditMinor, total.currency)}</span>
+          <span>Keluar {formatMinor(total.debitMinor, total.currency)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function BatchSummaryPanel({ summary }: { summary: BatchSummary }) {
+  return (
+    <section className="batch-summary" aria-label="Ringkasan mutu hasil impor">
+      {SUMMARY_BUCKETS.map(({ verdict, title, tone }) => {
+        const bucket = summary[verdict];
+        return (
+          <article
+            key={verdict}
+            className={`summary-bucket summary-bucket-${tone}`}
+            aria-label={`${title}: ${bucket.files} berkas`}
+          >
+            <header className="summary-bucket-head">
+              <h3>{title}</h3>
+              <span className="summary-files">{bucket.files} berkas</span>
+            </header>
+            {verdict === 'rejected' ? (
+              <p className="summary-note">
+                {bucket.files > 0
+                  ? 'Tidak ada transaksi dari berkas ini yang dipakai.'
+                  : 'Tidak ada berkas yang ditolak.'}
+              </p>
+            ) : (
+              <>
+                <p className="summary-note">{bucket.transactions} transaksi</p>
+                <CurrencyLines totals={bucket.currencies} />
+              </>
+            )}
+            {verdict === 'mismatch' && summary.discrepancies.length > 0 && (
+              <ul className="summary-discrepancies" aria-label="Rincian selisih">
+                {summary.discrepancies.map((discrepancy, index) => (
+                  <li key={`${discrepancy.fileName}-${discrepancy.code}-${index}`}>
+                    <strong>{discrepancy.fileName}</strong>
+                    <span>Diharapkan {formatMoney(discrepancy.expected)}</span>
+                    <span>Tercatat {formatMoney(discrepancy.actual)}</span>
+                    {discrepancy.difference && (
+                      <span>Selisih {formatSignedMoney(discrepancy.difference)}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+export interface BatchResultsProps {
+  results: ImportResult[];
+  busy?: boolean;
+  onClear?: () => void;
+}
+
+export function BatchResults({ results, busy = false, onClear }: BatchResultsProps) {
+  const summary = summarizeBatch(results);
+  const summaryParts = [
+    `${summary.files} berkas`,
+    ...(summary.pages > 0 ? [`${summary.pages} halaman`] : []),
+  ];
+
+  return (
+    <>
+      <div className="results-head">
+        <div>
+          <p className="eyebrow">Hasil pembacaan</p>
+          <h2>Mutasi dari berkas Anda</h2>
+          <p className="results-count" aria-live="polite">
+            {summaryParts.join(' · ')}
+          </p>
+        </div>
+        <button type="button" className="btn-ghost" onClick={onClear}>
+          <TrashIcon />
+          Bersihkan hasil
+        </button>
+      </div>
+
+      <BatchSummaryPanel summary={summary} />
+
+      <div className="result-list">
+        {results.map((result, index) => (
+          <ResultCard key={`${index}-${result.fileName}`} result={result} />
+        ))}
+      </div>
+
+      {busy && (
+        <div className="reading-inline" role="status" aria-live="polite">
+          <span className="spinner" aria-hidden="true" />
+          Membaca berkas berikutnya…
+        </div>
+      )}
+    </>
   );
 }
 
@@ -479,14 +649,6 @@ export default function App() {
     setDragging(false);
     if (inputRef.current) inputRef.current.value = '';
   };
-
-  const totalTransactions = results.reduce((sum, result) => sum + countTransactions(result), 0);
-  const totalPages = results.reduce((sum, result) => sum + (result.pageCount ?? 0), 0);
-  const summaryParts = [
-    `${results.length} berkas`,
-    `${totalTransactions} transaksi`,
-    ...(totalPages > 0 ? [`${totalPages} halaman`] : []),
-  ];
 
   return (
     <div className="page">
@@ -604,34 +766,7 @@ export default function App() {
           )}
 
           {results.length > 0 && (
-            <>
-              <div className="results-head">
-                <div>
-                  <p className="eyebrow">Hasil pembacaan</p>
-                  <h2>Mutasi dari berkas Anda</h2>
-                  <p className="results-count" aria-live="polite">
-                    {summaryParts.join(' · ')}
-                  </p>
-                </div>
-                <button type="button" className="btn-ghost" onClick={clearResults}>
-                  <TrashIcon />
-                  Bersihkan hasil
-                </button>
-              </div>
-
-              <div className="result-list">
-                {results.map((result, index) => (
-                  <ResultCard key={`${index}-${result.fileName}`} result={result} />
-                ))}
-              </div>
-
-              {busy && (
-                <div className="reading-inline" role="status" aria-live="polite">
-                  <span className="spinner" aria-hidden="true" />
-                  Membaca berkas berikutnya…
-                </div>
-              )}
-            </>
+            <BatchResults results={results} busy={busy} onClear={clearResults} />
           )}
 
           {!busy && results.length === 0 && !globalError && (

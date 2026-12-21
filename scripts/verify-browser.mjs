@@ -11,6 +11,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
+  buildOverflowStatementPdf,
   buildTahapanStatementPdf,
 } from '../tests/support/pdf-fixture.mjs';
 
@@ -78,6 +79,9 @@ async function main() {
     ['bank-lain-sintetis.pdf', buildForeignBankPdf()],
     ['rusak-sintetis.pdf', new TextEncoder().encode('ini bukan PDF, hanya teks sintetis')],
     ['tahapan-november-2026-sintetis.pdf', buildTahapanStatementPdf()],
+    ['tahapan-usd-sintetis.pdf', buildTahapanStatementPdf({ currency: 'USD' })],
+    ['varian-ambigu-sintetis.pdf', buildTahapanStatementPdf({ ambiguousVariant: true })],
+    ['nominal-raksasa-sintetis.pdf', buildOverflowStatementPdf()],
   ]);
   for (const [name, bytes] of fixtures) {
     writeFileSync(path.join(workDir, name), bytes);
@@ -128,9 +132,13 @@ async function main() {
     await page
       .locator('#pdf-input')
       .setInputFiles([...fixtures.keys()].map((name) => path.join(workDir, name)));
-    await page.waitForFunction(() => document.querySelectorAll('.result-card').length === 8, null, {
-      timeout: 45000,
-    });
+    await page.waitForFunction(
+      () => document.querySelectorAll('.result-card').length === 11,
+      null,
+      {
+        timeout: 45000,
+      },
+    );
     await page.waitForFunction(
       () => document.querySelector('.dropzone')?.disabled === false,
       null,
@@ -139,25 +147,65 @@ async function main() {
 
     assert.equal(
       normalize(await page.locator('.results-count').innerText()),
-      '8 berkas · 19 transaksi · 10 halaman',
+      '11 berkas · 15 halaman',
     );
     const cards = page.locator('.result-card');
     assert.deepEqual(await textList(cards.locator('.status-badge')), [
-      'Selesai',
+      'Terverifikasi',
       'Perlu ditinjau',
       'Perlu ditinjau',
-      'Terkunci',
-      'Tanpa teks',
-      'Format tak dikenal',
-      'Tidak terbaca',
-      'Selesai',
+      'Ditolak',
+      'Ditolak',
+      'Ditolak',
+      'Ditolak',
+      'Terverifikasi',
+      'Terverifikasi',
+      'Ditolak',
+      'Perlu ditinjau',
     ]);
+
+    const summaryPanel = page.locator('.batch-summary');
+    const verifiedText = normalize(await summaryPanel.locator('.summary-bucket-ok').innerText());
+    assert.match(verifiedText, /Terverifikasi/);
+    assert.match(verifiedText, /3 berkas/);
+    assert.match(verifiedText, /17 transaksi/);
+    assert.match(verifiedText, /IDR.*11 transaksi.*Masuk Rp1\.350\.000,00.*Keluar Rp776\.000,00/);
+    assert.match(verifiedText, /USD.*6 transaksi.*Masuk USD 600\.000,00.*Keluar USD 350\.500,00/);
+    assert.doesNotMatch(verifiedText, /selisih-saldo-sintetis\.pdf/);
+
+    const mismatchText = normalize(
+      await summaryPanel.locator('.summary-bucket-danger').innerText(),
+    );
+    assert.match(mismatchText, /Selisih/);
+    assert.match(mismatchText, /2 berkas/);
+    assert.match(mismatchText, /7 transaksi/);
+    assert.match(mismatchText, /IDR.*7 transaksi.*Masuk Rp180\.143\.985\.844\.819,82/);
+    assert.match(mismatchText, /Keluar Rp425\.500,00/);
+    assert.match(mismatchText, /Diharapkan Rp1\.324\.500,00/);
+    assert.match(mismatchText, /Tercatat Rp9\.999\.999,00/);
+    assert.match(mismatchText, /Selisih \+Rp8\.675\.499,00/);
+
+    const unverifiedText = normalize(
+      await summaryPanel.locator('.summary-bucket-warning').innerText(),
+    );
+    assert.match(unverifiedText, /Belum terverifikasi/);
+    assert.match(unverifiedText, /1 berkas/);
+    assert.match(unverifiedText, /3 transaksi/);
+    assert.match(unverifiedText, /Masuk Rp750\.000,00/);
+    assert.match(unverifiedText, /Keluar Rp250\.000,00/);
+    assert.doesNotMatch(unverifiedText, /Rp425\.500,00/);
+
+    const rejectedText = normalize(await summaryPanel.locator('.summary-bucket-muted').innerText());
+    assert.match(rejectedText, /Ditolak/);
+    assert.match(rejectedText, /5 berkas/);
+    assert.match(rejectedText, /Tidak ada transaksi dari berkas ini yang dipakai/);
+    assert.doesNotMatch(rejectedText, /Rp/);
 
     const validCard = cards.nth(0);
     assert.equal(normalize(await validCard.locator('h3').innerText()), 'laporan-bca-sintetis.pdf');
     assert.equal(
       normalize(await validCard.locator('.file-meta').innerText()),
-      'BCA · Rekening Tahapan · 5 transaksi · 2 halaman',
+      'BCA · Rekening Tahapan · Periode Januari 2026 · 5 transaksi · 2 halaman',
     );
     assert.equal(await validCard.locator('tbody tr').count(), 5);
     assert.deepEqual(await rowCells(validCard, 0), [
@@ -242,6 +290,13 @@ async function main() {
     assert.match(normalize(await cards.nth(5).innerText()), /Format laporan belum dikenali/);
     assert.match(normalize(await cards.nth(6).innerText()), /rusak atau bukan PDF/);
     assert.equal(await cards.nth(3).locator('table').count(), 0);
+    assert.deepEqual(await textList(cards.locator('.status-reason')), [
+      'Terkunci kata sandi',
+      'PDF pindai tanpa teks',
+      'Format laporan tidak dikenal',
+      'Berkas rusak atau bukan PDF',
+      'Varian laporan ambigu',
+    ]);
 
     const tahapanCard = cards.nth(7);
     assert.equal(
@@ -250,7 +305,7 @@ async function main() {
     );
     assert.equal(
       normalize(await tahapanCard.locator('.file-meta').innerText()),
-      'BCA · Rekening Tahapan · 6 transaksi · 2 halaman',
+      'BCA · Rekening Tahapan · Periode November 2026 · 6 transaksi · 2 halaman',
     );
     assert.equal(await tahapanCard.locator('tbody tr').count(), 6);
     assert.deepEqual(await rowCells(tahapanCard, 0), [
@@ -291,6 +346,59 @@ async function main() {
       /Rp1\.000\.000,00.*Rp1\.249\.500,00/,
     );
 
+    const tahapanUsdCard = cards.nth(8);
+    assert.equal(
+      normalize(await tahapanUsdCard.locator('h3').innerText()),
+      'tahapan-usd-sintetis.pdf',
+    );
+    assert.equal(
+      normalize(await tahapanUsdCard.locator('.file-meta').innerText()),
+      'BCA · Rekening Tahapan · Periode November 2026 · 6 transaksi · 2 halaman',
+    );
+    assert.deepEqual(await rowCells(tahapanUsdCard, 0), [
+      '02/11/2026',
+      'TRSF E-BANKING DB 0201/WS0001 REF 123456',
+      'USD 250.000,00',
+      '—',
+      '-USD 250.000,00',
+      'USD 750.000,00',
+      'tahapan-usd-sintetis.pdfHalaman 1',
+    ]);
+    assert.match(normalize(await tahapanUsdCard.locator('.validation').innerText()), /Saldo cocok/);
+
+    const ambiguousCard = cards.nth(9);
+    assert.equal(
+      normalize(await ambiguousCard.locator('.file-meta').innerText()),
+      'Tidak ada transaksi terbaca · Periode tidak tersedia · 2 halaman',
+    );
+    assert.match(normalize(await ambiguousCard.innerText()), /Varian laporan ambigu/);
+    assert.match(normalize(await ambiguousCard.innerText()), /tidak dapat dipastikan/);
+    assert.equal(await ambiguousCard.locator('table').count(), 0);
+
+    const overflowCard = cards.nth(10);
+    assert.equal(
+      normalize(await overflowCard.locator('h3').innerText()),
+      'nominal-raksasa-sintetis.pdf',
+    );
+    assert.equal(
+      normalize(await overflowCard.locator('.file-meta').innerText()),
+      'BCA · Rekening Tahapan · Periode Januari 2026 · 2 transaksi · 1 halaman',
+    );
+    assert.equal(await overflowCard.locator('tbody tr').count(), 2);
+    assert.deepEqual(await rowCells(overflowCard, 0), [
+      '02/01/2026',
+      'KREDIT BESAR SINTETIS SATU',
+      '—',
+      'Rp90.071.992.547.409,91',
+      '+Rp90.071.992.547.409,91',
+      'Tidak tersedia',
+      'nominal-raksasa-sintetis.pdfHalaman 1',
+    ]);
+    const overflowText = normalize(await overflowCard.innerText());
+    assert.match(overflowText, /Rp180\.143\.985\.094\.819,82/);
+    assert.match(overflowText, /melebihi batas bilangan bulat aman/);
+    assert.match(overflowText, /Saldo tidak cocok/);
+
     const storage = await page.evaluate(async () => ({
       localStorage: localStorage.length,
       sessionStorage: sessionStorage.length,
@@ -327,6 +435,10 @@ async function main() {
       'laporan-bca-sintetis.pdf',
     );
     assert.equal(await cards.nth(0).locator('tbody tr').count(), 5);
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '1 berkas · 2 halaman',
+    );
     const storageAfterReimport = await page.evaluate(async () => ({
       localStorage: localStorage.length,
       sessionStorage: sessionStorage.length,

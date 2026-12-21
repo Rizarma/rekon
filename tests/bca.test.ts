@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseBca } from '../src/adapters/bca';
+import type { Page } from '../src/model';
 import { validate } from '../src/validate';
 import {
   bcaHeader,
@@ -50,6 +51,110 @@ describe('parseBca', () => {
     expect(statements[0]?.currency).toBe('IDR');
     expect(parseBca([otherBank])).toEqual([]);
     expect(parseBca([])).toEqual([]);
+  });
+
+  it('menyimpan periode laporan yang terbaca dari isi untuk ditampilkan per berkas', () => {
+    const januari = bcaPageTotal([
+      bcaRow(686, '01/01/2026', 'SALDO AWAL', { balance: '1,000,000.00' }),
+      bcaRow(672, '02/01/2026', 'SETORAN TUNAI', { credit: '50,000.00', balance: '1,050,000.00' }),
+      bcaRow(658, '31/01/2026', 'SALDO AKHIR', { balance: '1,050,000.00' }),
+    ]);
+    const [classic] = parseBca([januari]);
+    expect(classic?.period).toEqual({ months: ['2026-01'], raw: '01/01/2026 - 31/01/2026' });
+
+    const [tahapan] = parseBca(novemberTahapanPages());
+    expect(tahapan?.period).toEqual({ months: ['2026-11'], raw: 'NOVEMBER 2026' });
+
+    const [tanpaPeriode] = parseBca(novemberTahapanPages({ period: null }));
+    expect(tanpaPeriode?.period).toBeUndefined();
+  });
+
+  it('menandai konflik PERIODE antarhalaman dan tidak menebak tahun transaksi halaman yang bertentangan', () => {
+    const [statement] = parseBca(novemberTahapanPages({ periodPage2: 'NOVEMBER 2027' }));
+
+    expect(statement).toBeDefined();
+    expect(statement?.period).toEqual({ months: ['2026-11'], raw: 'NOVEMBER 2026' });
+    expect(statement?.rows.map((row) => row.date)).toEqual([
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+      '2026-11-05',
+    ]);
+    expect(statement?.rows.some((row) => row.date.startsWith('2027-'))).toBe(false);
+    const conflictWarnings =
+      statement?.warnings.filter((warning) => warning.code === 'period-mismatch') ?? [];
+    expect(conflictWarnings.length).toBeGreaterThanOrEqual(1);
+    expect(conflictWarnings[0]?.page).toBe(2);
+    expect(conflictWarnings[0]?.message).toContain('NOVEMBER 2027');
+    expect(conflictWarnings[0]?.message).toContain('NOVEMBER 2026');
+    expect(conflictWarnings[0]?.message).toMatch(/tidak menebak|tanpa menebak/i);
+    expect(validate(statement!).some((warning) => warning.code === 'balance-mismatch')).toBe(true);
+  });
+
+  it('menerima periode halaman berurutan lintas tahun dan memakai periode tiap halaman', () => {
+    const [decemberPage, januaryPage] = novemberTahapanPages({
+      period: 'DESEMBER 2026',
+      periodPage2: 'JANUARI 2027',
+    });
+    const pages = [
+      pageWithTextReplacements(decemberPage!, '/11', '/12'),
+      pageWithTextReplacements(januaryPage!, '/11', '/01'),
+    ];
+
+    const [statement] = parseBca(pages);
+
+    expect(statement).toBeDefined();
+    expect(statement?.period).toEqual({ months: ['2026-12'], raw: 'DESEMBER 2026' });
+    expect(statement?.warnings).toEqual([]);
+    expect(statement?.rows.map((row) => row.date)).toEqual([
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+      '2027-01-06',
+      '2027-01-07',
+    ]);
+    expect(statement?.rows).toHaveLength(6);
+    expect(validate(statement!)).toEqual([]);
+  });
+
+  it('menolak varian yang isinya memuat penanda dua varian sekaligus tanpa menebak', () => {
+    const [page1, page2] = novemberTahapanPages();
+    const marker = {
+      y: 780,
+      text: 'LAPORAN REKENING KORAN',
+      runs: [{ text: 'LAPORAN REKENING KORAN', x: 40, width: 90 }],
+    };
+    const conflicting = { ...page1!, lines: [...page1!.lines, marker] };
+
+    expect(parseBca([conflicting, page2!])).toEqual([]);
+  });
+
+  it('tidak menganggap baris lanjutan yang menyebut nama varian lain sebagai judul varian', () => {
+    const page = bcaPageTotal([
+      bcaRow(686, '01/01/2026', 'SALDO AWAL', { balance: '1,000,000.00' }),
+      bcaRow(672, '02/01/2026', 'TRSF E-BANKING DB 0201/WS0001', {
+        debit: '250,000.00',
+        balance: '750,000.00',
+      }),
+      { y: 660, runs: [run('BIAYA CETAK REKENING KORAN', 95)] },
+      bcaRow(646, '03/01/2026', 'SETORAN TUNAI', {
+        credit: '50,000.00',
+        balance: '800,000.00',
+      }),
+      bcaRow(632, '31/01/2026', 'SALDO AKHIR', { balance: '800,000.00' }),
+    ]);
+
+    const [statement] = parseBca([page]);
+
+    expect(statement).toBeDefined();
+    expect(statement?.variant).toBe('rekening-tahapan');
+    expect(statement?.rows).toHaveLength(2);
+    expect(statement?.rows[0]?.description).toBe(
+      'TRSF E-BANKING DB 0201/WS0001 BIAYA CETAK REKENING KORAN',
+    );
+    expect(statement?.warnings).toEqual([]);
+    expect(validate(statement!)).toEqual([]);
   });
 
   it('membaca tanggal, keterangan, jenis, nominal presisi, saldo, dan halaman sumber', () => {
@@ -106,11 +211,13 @@ describe('parseBca', () => {
     expect(idr?.currency).toBe('IDR');
     expect(idr?.rows.map((row) => row.amount.minor)).toEqual([-123450, -123450]);
     expect(idr?.rows.every((row) => row.amount.currency === 'IDR')).toBe(true);
+    expect(validate(idr!)).toEqual([]);
 
     const [usd] = parseBca([usdPage]);
     expect(usd?.currency).toBe('USD');
     expect(usd?.rows[0]?.amount).toEqual({ minor: -1234, currency: 'USD' });
     expect(usd?.rows[0]?.balance).toEqual({ minor: 8766, currency: 'USD' });
+    expect(validate(usd!)).toEqual([]);
   });
 
   it('mengabaikan header, footer, dan halaman berulang tanpa menjadi transaksi', () => {
@@ -356,8 +463,20 @@ function tahapanSummary(yStart: number, entries: { label: string; value: string 
 interface NovemberOptions {
   footer?: Partial<Record<'opening' | 'credit' | 'debit' | 'closing' | 'count', string>>;
   period?: string | null;
+  periodPage2?: string | null;
   note?: string | null;
   title?: string | null;
+}
+
+function pageWithTextReplacements(page: Page, from: string, to: string): Page {
+  return {
+    ...page,
+    lines: page.lines.map((line) => ({
+      ...line,
+      text: line.text.replaceAll(from, to),
+      runs: line.runs.map((entry) => ({ ...entry, text: entry.text.replaceAll(from, to) })),
+    })),
+  };
 }
 
 function novemberTahapanPages(options: NovemberOptions = {}) {
@@ -397,7 +516,10 @@ function novemberTahapanPages(options: NovemberOptions = {}) {
     { y: 60, runs: [run('Dicetak tanggal 30/11/2026', 40)] },
   ]);
   const page2 = makePage(2, [
-    ...tahapanHeader(2, 2, options),
+    ...tahapanHeader(2, 2, {
+      ...options,
+      period: options.periodPage2 === undefined ? options.period : options.periodPage2,
+    }),
     tahapanText(686, 'TANGGAL :06/11'),
     tahapanText(670, 'KETERANGAN LANJUTAN LINTAS HALAMAN'),
     tahapanRow(654, '06/11', 'SETORAN TUNAI', {

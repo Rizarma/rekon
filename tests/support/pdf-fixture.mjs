@@ -313,7 +313,7 @@ const TAHAPAN_NOTE =
  * dari PERIODE, kolom CBG dan MUTASI tunggal (DB = debit, tanpa DB = kredit),
  * catatan BCA berulang, keterangan multibaris lintas halaman, dan footer ringkasan.
  * Tidak memakai data nyata.
- * @param {{ currency?: string, period?: string | null, omitBalances?: boolean, footer?: { opening?: string, credit?: string, debit?: string, closing?: string, count?: number }, encrypt?: { userPassword: string, ownerPassword?: string } }} [options]
+ * @param {{ currency?: string, period?: string | null, periodPage2?: string | null, omitBalances?: boolean, ambiguousVariant?: boolean, continuationText?: string, footer?: { opening?: string, credit?: string, debit?: string, closing?: string, count?: number }, encrypt?: { userPassword: string, ownerPassword?: string } }} [options]
  * @returns {Uint8Array}
  */
 export function buildTahapanStatementPdf(options = {}) {
@@ -328,18 +328,23 @@ export function buildTahapanStatementPdf(options = {}) {
     count: options.footer?.count ?? 6,
   };
 
-  const headerRuns = (pageNumber) => [
-    textRun(TAHAPAN_NOTE, 40, 34),
-    textRun(`Halaman ${pageNumber} dari 2`, 480, 52),
-    textRun('REKENING TAHAPAN', 40, 68),
-    ...(period !== null ? [textRun(`PERIODE : ${period}`, 40, 82)] : []),
-    textRun(`MATA UANG : ${currency}`, 40, 96),
-    textRun('TANGGAL', TAHAPAN.date, 122),
-    textRun('KETERANGAN', TAHAPAN.description, 122),
-    textRun('CBG', TAHAPAN.cbg, 122),
-    textRun('MUTASI', TAHAPAN.mutasi, 122),
-    textRun('SALDO', TAHAPAN.saldo, 122),
-  ];
+  const headerRuns = (pageNumber) => {
+    const pagePeriod =
+      pageNumber === 2 && options.periodPage2 !== undefined ? options.periodPage2 : period;
+    return [
+      textRun(TAHAPAN_NOTE, 40, 34),
+      textRun(`Halaman ${pageNumber} dari 2`, 480, 52),
+      ...(options.ambiguousVariant ? [textRun('LAPORAN REKENING KORAN', 40, 60)] : []),
+      textRun('REKENING TAHAPAN', 40, 68),
+      ...(pagePeriod !== null ? [textRun(`PERIODE : ${pagePeriod}`, 40, 82)] : []),
+      textRun(`MATA UANG : ${currency}`, 40, 96),
+      textRun('TANGGAL', TAHAPAN.date, 122),
+      textRun('KETERANGAN', TAHAPAN.description, 122),
+      textRun('CBG', TAHAPAN.cbg, 122),
+      textRun('MUTASI', TAHAPAN.mutasi, 122),
+      textRun('SALDO', TAHAPAN.saldo, 122),
+    ];
+  };
 
   const rowRuns = (y, date, description, entries = {}) => {
     const runs = [textRun(date, TAHAPAN.date, y), textRun(description, TAHAPAN.description, y)];
@@ -367,6 +372,9 @@ export function buildTahapanStatementPdf(options = {}) {
       mutation: '250,000.00 DB',
       balance: '750,000.00',
     }),
+    ...(options.continuationText
+      ? [textRun(options.continuationText, TAHAPAN.description, 176)]
+      : []),
     ...rowRuns(184, '03/11', 'BIAYA ADMINISTRASI', {
       cbg: '0000',
       mutation: '15,000.00',
@@ -450,4 +458,24 @@ export function buildForeignBankPdf() {
 /** PDF tanpa teks (meniru hasil pindai/gambar). */
 export function buildImageOnlyPdf() {
   return buildPdf([{ runs: [] }]);
+}
+
+/**
+ * Laporan BCA sintetis dengan dua kredit masing-masing di batas bilangan aman.
+ * Jumlah keduanya melebihi Number.MAX_SAFE_INTEGER dan dipakai untuk menguji
+ * penanganan overflow tanpa angka terbulatkan. Tidak memakai data nyata.
+ */
+export function buildOverflowStatementPdf() {
+  const maxText = '90.071.992.547.409,91';
+  return buildPdf([
+    {
+      runs: [
+        ...headerRuns(1, 1, 'IDR'),
+        ...rowRuns(170, '01/01/2026', 'SALDO AWAL', { balance: '0.00' }),
+        ...rowRuns(186, '02/01/2026', 'KREDIT BESAR SINTETIS SATU', { credit: maxText }),
+        ...rowRuns(200, '03/01/2026', 'KREDIT BESAR SINTETIS DUA', { credit: maxText }),
+        ...rowRuns(214, '31/01/2026', 'SALDO AKHIR', { balance: '0.00' }),
+      ],
+    },
+  ]);
 }

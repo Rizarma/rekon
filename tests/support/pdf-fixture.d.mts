@@ -38,9 +38,15 @@ export interface FixtureTahapanFooter {
 export interface FixtureTahapanOptions {
   currency?: string;
   period?: string | null;
+  /** Periode khusus halaman kedua; jika tidak diisi memakai period. */
+  periodPage2?: string | null;
   omitBalances?: boolean;
   footer?: FixtureTahapanFooter;
   encrypt?: FixtureEncryptOptions;
+  /** Menambahkan penanda varian lain agar isi tidak menunjuk satu varian pasti. */
+  ambiguousVariant?: boolean;
+  /** Menambahkan baris lanjutan keterangan transaksi pada halaman pertama. */
+  continuationText?: string;
 }
 
 export function buildPdf(pages: FixturePage[], options?: FixturePdfOptions): Uint8Array;
@@ -48,3 +54,4 @@ export function buildBcaStatementPdf(options?: FixtureBcaOptions): Uint8Array;
 export function buildTahapanStatementPdf(options?: FixtureTahapanOptions): Uint8Array;
 export function buildForeignBankPdf(): Uint8Array;
 export function buildImageOnlyPdf(): Uint8Array;
+export function buildOverflowStatementPdf(): Uint8Array;

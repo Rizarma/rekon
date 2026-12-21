@@ -8,6 +8,7 @@ import {
   type Page,
   type Row,
   type Statement,
+  type StatementPeriod,
   type StatementTotals,
   type TextLine,
   type Warning,
@@ -274,10 +275,35 @@ function detectCurrency(text: string): CurrencyCode {
   return match?.[1]?.toUpperCase() ?? 'IDR';
 }
 
-function detectVariant(text: string): string {
-  if (/REKENING\s+TAHAPAN/i.test(text)) return 'rekening-tahapan';
-  if (/REKENING\s+KORAN/i.test(text)) return 'rekening-koran';
-  return 'rekening';
+export type BcaVariantDetection =
+  { status: 'variant'; variant: string } | { status: 'ambiguous'; variants: string[] };
+
+const TAHAPAN_TITLE_PATTERN =
+  /^\s*(?:(?:LAPORAN|MUTASI)\s+(?:TRANSAKSI\s+)?)?REKENING\s+TAHAPAN\b/i;
+const KORAN_TITLE_PATTERN = /^\s*(?:(?:LAPORAN|MUTASI)\s+(?:TRANSAKSI\s+)?)?REKENING\s+KORAN\b/i;
+
+/**
+ * Menentukan varian dari judul di area atas laporan (sebelum header tabel
+ * pertama di halaman itu), bukan nama berkas atau teks bebas di baris
+ * lanjutan transaksi. Bila dua judul varian muncul, hasilnya ambigu.
+ */
+export function detectBcaVariant(pages: Page[]): BcaVariantDetection {
+  const found = new Set<string>();
+  for (const page of pages) {
+    const headerLines = page.lines.filter((line) => isColumnHeader(line));
+    if (headerLines.length === 0) continue;
+    const tableTop = Math.max(...headerLines.map((line) => line.y));
+    for (const line of page.lines) {
+      if (line.y <= tableTop) continue;
+      const trimmed = line.text.trim();
+      if (!trimmed) continue;
+      if (TAHAPAN_TITLE_PATTERN.test(trimmed)) found.add('rekening-tahapan');
+      if (KORAN_TITLE_PATTERN.test(trimmed)) found.add('rekening-koran');
+    }
+  }
+  const variants = [...found];
+  if (variants.length > 1) return { status: 'ambiguous', variants };
+  return { status: 'variant', variant: variants[0] ?? 'rekening' };
 }
 
 function parseYearToken(token: string): number | null {
@@ -365,6 +391,45 @@ function parsePeriod(text: string): PeriodContext {
     if (months.length > 0) return { raw, months };
   }
   return { raw: firstRaw, months: [] };
+}
+
+function statementPeriodOf(period: PeriodContext): StatementPeriod | undefined {
+  if (period.months.length === 0) return undefined;
+  const months = period.months.map(
+    (entry) => `${entry.year}-${String(entry.month).padStart(2, '0')}`,
+  );
+  return period.raw === null ? { months } : { months, raw: period.raw };
+}
+
+function pageHeaderText(page: Page): string | null {
+  const headerLines = page.lines.filter((line) => isColumnHeader(line));
+  if (headerLines.length === 0) return null;
+  const tableTop = Math.max(...headerLines.map((line) => line.y));
+  return page.lines
+    .filter((line) => line.y > tableTop)
+    .sort((a, b) => b.y - a.y)
+    .map((line) => line.text)
+    .join('\n');
+}
+
+function declaredPagePeriod(page: Page): PeriodContext | null {
+  const headerText = pageHeaderText(page);
+  if (headerText === null) return null;
+  const parsed = parsePeriod(headerText);
+  return parsed.raw === null ? null : parsed;
+}
+
+function periodKey(entry: MonthYear): number {
+  return entry.year * 12 + entry.month;
+}
+
+function monthsAreContiguous(monthLists: MonthYear[][]): boolean {
+  const keys = new Set<number>();
+  for (const months of monthLists) {
+    for (const entry of months) keys.add(periodKey(entry));
+  }
+  const ordered = [...keys].sort((a, b) => a - b);
+  return ordered.every((key, index) => index === 0 || key === (ordered[index - 1] ?? NaN) + 1);
 }
 
 function resolveShortDate(
@@ -848,9 +913,24 @@ export function parseBca(pages: Page[]): Statement[] {
   if (!isBcaStatement(pages)) return [];
 
   const text = allText(pages);
+  const detection = detectBcaVariant(pages);
+  if (detection.status === 'ambiguous') return [];
+  const variant = detection.variant;
   const currency = detectCurrency(text);
-  const variant = detectVariant(text);
-  const period = parsePeriod(text);
+  const pageDeclarations = pages.map((page) => ({
+    pageNumber: page.number,
+    period: declaredPagePeriod(page),
+  }));
+  const validDeclarations = pageDeclarations.filter(
+    (entry): entry is { pageNumber: number; period: PeriodContext } =>
+      entry.period !== null && entry.period.months.length > 0,
+  );
+  const primaryDeclaration = validDeclarations[0];
+  const period = primaryDeclaration?.period ?? parsePeriod(text);
+  const periodInfo = statementPeriodOf(period);
+  const conflictOverall =
+    validDeclarations.length > 1 &&
+    !monthsAreContiguous(validDeclarations.map((entry) => entry.period.months));
   const repeatedLineTexts = findRepeatedLineTexts(pages);
   const warnings: Warning[] = [];
   const rows: Row[] = [];
@@ -867,6 +947,18 @@ export function parseBca(pages: Page[]): Statement[] {
         : { code, message, severity: 'warning', page },
     );
   };
+
+  if (conflictOverall) {
+    const primaryPage = primaryDeclaration?.pageNumber;
+    for (const entry of validDeclarations) {
+      if (monthsAreContiguous([period.months, entry.period.months])) continue;
+      warn(
+        'period-mismatch',
+        `PERIODE pada halaman ${entry.pageNumber} ("${entry.period.raw ?? ''}") bertentangan dengan periode utama laporan${primaryPage === undefined ? '' : ` pada halaman ${primaryPage}`} ("${period.raw ?? ''}"). Baris bertanggal pendek pada halaman ${entry.pageNumber} dilewati tanpa menebak tahun.`,
+        entry.pageNumber,
+      );
+    }
+  }
 
   const finalize = (): void => {
     if (!current) return;
@@ -1071,7 +1163,14 @@ export function parseBca(pages: Page[]): Statement[] {
     }
   };
 
-  pages.forEach((page) => {
+  pages.forEach((page, pageIndex) => {
+    const declaration = pageDeclarations[pageIndex]?.period ?? null;
+    const pagePeriod = declaration ?? period;
+    const pagePeriodConflicted =
+      declaration !== null &&
+      declaration.months.length > 0 &&
+      conflictOverall &&
+      !monthsAreContiguous([period.months, declaration.months]);
     const pageHasColumnHeader = page.lines.some((line) => isColumnHeader(line));
     let pastPageHeader = !pageHasColumnHeader;
     for (const line of page.lines) {
@@ -1108,13 +1207,21 @@ export function parseBca(pages: Page[]): Statement[] {
           }
         } else if (shortMatch) {
           prefixLength = shortMatch[0].length;
-          parsedDate = resolveShortDate(
-            shortMatch[1] ?? '',
-            shortMatch[2] ?? '',
-            period,
-            page.number,
-            warn,
-          );
+          if (pagePeriodConflicted) {
+            warn(
+              'period-mismatch',
+              `Tanggal "${shortMatch[1] ?? ''}/${shortMatch[2] ?? ''}" pada halaman ${page.number} dilewati karena PERIODE halaman ini bertentangan dengan periode utama laporan; tahun tidak ditebak.`,
+              page.number,
+            );
+          } else {
+            parsedDate = resolveShortDate(
+              shortMatch[1] ?? '',
+              shortMatch[2] ?? '',
+              pagePeriod,
+              page.number,
+              warn,
+            );
+          }
         }
 
         if (!parsedDate) {
@@ -1266,6 +1373,7 @@ export function parseBca(pages: Page[]): Statement[] {
       provider: 'BCA',
       variant,
       currency,
+      ...(periodInfo ? { period: periodInfo } : {}),
       ...(opening ? { openingBalance: opening } : {}),
       ...(closing ? { closingBalance: closing } : {}),
       ...(hasTotals ? { totals } : {}),
