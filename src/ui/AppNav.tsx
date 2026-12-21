@@ -1,4 +1,4 @@
-export type AppView = 'laporan' | 'tinjauan' | 'transaksi';
+export type AppView = 'laporan' | 'tinjauan' | 'transaksi' | 'ringkasan';
 
 export interface AppNavProps {
   view: AppView;
@@ -10,6 +10,13 @@ export function AppNav({ view, pendingReview }: AppNavProps) {
   const badgeText = pendingReview > 99 ? '99+' : String(pendingReview);
   return (
     <nav className="app-nav" aria-label="Navigasi utama">
+      <a
+        className={`nav-tab${view === 'ringkasan' ? ' is-active' : ''}`}
+        href="#/ringkasan"
+        aria-current={view === 'ringkasan' ? 'page' : undefined}
+      >
+        Ringkasan bulanan
+      </a>
       <a
         className={`nav-tab${view === 'tinjauan' ? ' is-active' : ''}`}
         href="#/tinjauan"

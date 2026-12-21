@@ -18,7 +18,7 @@ import { FilterBar } from '../ui/FilterBar';
 import type { FilterOptions, FilterState } from '../ui/filters';
 import { formatDisplayDate } from '../ui/format';
 
-type KindFilter =
+export type KindFilter =
   | 'semua'
   | 'pengeluaran'
   | 'pemasukan'
@@ -44,6 +44,8 @@ export interface TransaksiViewProps {
   filters: FilterState;
   filterOptions: FilterOptions;
   locked?: boolean;
+  kindFilter?: KindFilter;
+  onKindFilterChange?: (next: KindFilter) => void;
   onFiltersChange: (next: FilterState) => void;
   onClearProjectFilter: () => void;
   onSaveCategoryCorrection: (eventId: string, categoryId: string) => Promise<boolean>;
@@ -98,6 +100,8 @@ export function TransaksiView({
   filters,
   filterOptions,
   locked = false,
+  kindFilter: controlledKindFilter,
+  onKindFilterChange,
   onFiltersChange,
   onClearProjectFilter,
   onSaveCategoryCorrection,
@@ -106,7 +110,12 @@ export function TransaksiView({
   onSaveProjectTag,
   onOpenPage,
 }: TransaksiViewProps) {
-  const [kindFilter, setKindFilter] = useState<KindFilter>('semua');
+  const [localKindFilter, setLocalKindFilter] = useState<KindFilter>('semua');
+  const kindFilter = controlledKindFilter ?? localKindFilter;
+  const setKindFilter = (next: KindFilter): void => {
+    setLocalKindFilter(next);
+    onKindFilterChange?.(next);
+  };
   const [visibleCount, setVisibleCount] = useState(50);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<{ type: 'category' | 'tag'; eventId: string } | null>(null);

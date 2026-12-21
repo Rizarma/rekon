@@ -72,6 +72,16 @@ async function waitForIdle(page) {
   });
 }
 
+async function openLaporanTab(page) {
+  if ((await page.locator('#laporan-heading').count()) === 0) {
+    await page.evaluate(() => {
+      window.location.hash = '#/laporan';
+    });
+    await page.waitForSelector('#laporan-heading', { timeout: 10000 });
+  }
+  await waitForIdle(page);
+}
+
 function readStoreDump(page) {
   return page.evaluate(
     () =>
@@ -679,8 +689,8 @@ async function main() {
 
     /* ---------- 4. Muat ulang: 7 laporan tersimpan kembali ---------- */
     await page.reload({ waitUntil: 'networkidle' });
+    await openLaporanTab(page);
     await waitForCards(page, 7);
-    await waitForIdle(page);
     const afterReloadCount = requests.length;
     assert.equal(
       normalize(await page.locator('.results-count').innerText()),
@@ -773,8 +783,8 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'results-heading');
 
     await page.reload({ waitUntil: 'networkidle' });
+    await openLaporanTab(page);
     await waitForCards(page, 6);
-    await waitForIdle(page);
     assert.equal(await cardByFile(page, 'laporan-bca-sintetis.pdf').count(), 0);
     assert.equal(
       normalize(await page.locator('.results-count').innerText()),
@@ -955,7 +965,7 @@ async function main() {
     assert.equal(await quotaCard.getAttribute('data-save-state'), 'unsaved');
     assert.equal((await readStoreDump(page)).reports.length, 6);
 
-    // Hapus satu laporan lama �?' ruang bebas �?' simpan ulang otomatis untuk laporan tertunda.
+    // Hapus satu laporan lama, ruang bebas, simpan ulang otomatis untuk laporan tertunda.
     const tanpaSaldoReloaded = cardByFile(page, 'tanpa-saldo-sintetis.pdf');
     await tanpaSaldoReloaded.locator('.card-delete').click();
     await deleteDialog.waitFor({ state: 'visible' });

@@ -156,7 +156,8 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('aria-label="Tinjauan, 2 perlu ditinjau"');
     expect(html).toContain('class="nav-badge"');
-    expect(html).not.toContain('Ringkasan bulanan');
+    expect(html).toContain('href="#/ringkasan"');
+    expect(html).toContain('Ringkasan bulanan');
     expect(html).not.toContain('Peta aliran dana');
     expect(html).toContain('href="#/transaksi"');
     expect(html).toContain('Transaksi');

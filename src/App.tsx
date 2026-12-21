@@ -28,6 +28,7 @@ import {
   type EstimateOrder,
   type MatchingAnalysis,
 } from './analysis/matching';
+import { analyzeMonthly } from './analysis/monthly';
 import {
   analyzeOwnership,
   withRememberedAccount,
@@ -102,9 +103,10 @@ import {
 } from './ui/filters';
 import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
+import { RingkasanView, type RingkasanTransactionKind } from './views/RingkasanView';
 import { StoredRulesPanel } from './views/StoredRulesPanel';
 import { TinjauanView } from './views/TinjauanView';
-import { TransaksiView } from './views/TransaksiView';
+import { TransaksiView, type KindFilter } from './views/TransaksiView';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
 type DecisionBusy = {
@@ -122,12 +124,14 @@ type DecisionBusy = {
     | 'undo';
 };
 
-function readViewFromHash(): AppView {
-  if (typeof window === 'undefined') return 'laporan';
+function readViewFromHash(): AppView | null {
+  if (typeof window === 'undefined') return null;
   const hash = window.location.hash;
   if (hash === '#/tinjauan' || hash.startsWith('#/tinjauan?')) return 'tinjauan';
   if (hash === '#/transaksi' || hash.startsWith('#/transaksi?')) return 'transaksi';
-  return 'laporan';
+  if (hash === '#/ringkasan' || hash.startsWith('#/ringkasan?')) return 'ringkasan';
+  if (hash === '#/laporan' || hash.startsWith('#/laporan?')) return 'laporan';
+  return null;
 }
 
 type SaveState = 'saving' | 'saved' | 'unsaved' | 'not-persisted';
@@ -1335,8 +1339,11 @@ export default function App() {
   const [lastSavedAt, setLastSavedAt] = useState<string | undefined>(undefined);
   const [rules, setRules] = useState<Rules>(emptyRules);
   const rulesRef = useRef<Rules>(emptyRules());
-  const [view, setView] = useState<AppView>(() => readViewFromHash());
+  const [view, setView] = useState<AppView>(() => readViewFromHash() ?? 'laporan');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [txKindFilter, setTxKindFilter] = useState<KindFilter>('semua');
+  const keepTxKindRef = useRef(false);
+  const defaultViewAppliedRef = useRef(false);
   const [busyDecision, setBusyDecision] = useState<DecisionBusy | null>(null);
   const busyDecisionRef = useLatestRef(busyDecision);
   const [decisionErrors, setDecisionErrors] = useState<Record<string, string | undefined>>({});
@@ -1432,10 +1439,15 @@ export default function App() {
     document.getElementById(targetId)?.focus();
   }, [entries, locked]);
 
-  // Rute hash sederhana Wave 2; tab yang belum siap tidak ditampilkan.
+  // Rute hash Wave 2; tab yang belum siap tidak ditampilkan.
   useEffect(() => {
     const handleHash = (): void => {
-      setView(readViewFromHash());
+      const next = readViewFromHash();
+      if (next) {
+        setView(next);
+        if (next === 'transaksi' && !keepTxKindRef.current) setTxKindFilter('semua');
+      }
+      keepTxKindRef.current = false;
       pendingNavFocusRef.current = true;
       pendingReviewFocusRef.current = false;
     };
@@ -1443,25 +1455,38 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, []);
 
+  // Bila hash kosong setelah data selesai dimuat: Ringkasan bulanan untuk data ada, selain itu Laporan & data.
+  useEffect(() => {
+    if (storageStatus === 'loading' || defaultViewAppliedRef.current) return;
+    defaultViewAppliedRef.current = true;
+    if (readViewFromHash() === null) {
+      setView(entriesRef.current.length > 0 ? 'ringkasan' : 'laporan');
+    }
+  }, [storageStatus]);
+
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const initial = firstViewRenderRef.current;
     firstViewRenderRef.current = false;
     document.title =
-      view === 'tinjauan'
-        ? 'Tinjauan - Rekon'
-        : view === 'transaksi'
-          ? 'Daftar transaksi - Rekon'
-          : 'Laporan & data - Rekon';
+      view === 'ringkasan'
+        ? 'Ringkasan bulanan - Rekon'
+        : view === 'tinjauan'
+          ? 'Tinjauan - Rekon'
+          : view === 'transaksi'
+            ? 'Daftar transaksi - Rekon'
+            : 'Laporan & data - Rekon';
     if (!initial && pendingNavFocusRef.current) {
       pendingNavFocusRef.current = false;
       document
         .getElementById(
-          view === 'tinjauan'
-            ? 'tinjauan-heading'
-            : view === 'transaksi'
-              ? 'transaksi-heading'
-              : 'laporan-heading',
+          view === 'ringkasan'
+            ? 'ringkasan-heading'
+            : view === 'tinjauan'
+              ? 'tinjauan-heading'
+              : view === 'transaksi'
+                ? 'transaksi-heading'
+                : 'laporan-heading',
         )
         ?.focus();
     }
@@ -2143,6 +2168,8 @@ export default function App() {
       setRuleDeleteTargetId(null);
       setRuleDeleteError(null);
       setFilters(DEFAULT_FILTERS);
+      setTxKindFilter('semua');
+      setView('laporan');
       setDeleteAllOpen(false);
       setQuota(null);
       setSourceRequest(null);
@@ -2174,6 +2201,22 @@ export default function App() {
     ownershipAnalysis.candidates.length;
   const filterOptions = buildFilterOptions(canonicalEvents, rules, ownershipAnalysis);
   const effectiveFilters = normalizeFilters(filters, filterOptions);
+  const monthlySummary = analyzeMonthly({
+    events: canonicalEvents,
+    rules,
+    ownership: ownershipAnalysis,
+    reports: entries,
+    month: effectiveFilters.month ?? '',
+    currency: effectiveFilters.currency,
+    project: effectiveFilters.project,
+    duplicates: eventsAnalysis.candidates,
+    matches: matchingAnalysis.candidates,
+    pendingReviewTotal: pendingReviewCount,
+  });
+  const goToTransaksiWithKind = (kind: RingkasanTransactionKind): void => {
+    keepTxKindRef.current = true;
+    setTxKindFilter(kind);
+  };
   const reviewBusyAction =
     busyDecision &&
     (busyDecision.action === 'merge' ||
@@ -2222,7 +2265,23 @@ export default function App() {
       </header>
       <AppNav view={view} pendingReview={pendingReviewCount} />
 
-      {view === 'tinjauan' ? (
+      {view === 'ringkasan' ? (
+        <main>
+          <RingkasanView
+            hasReports={hasData}
+            summary={monthlySummary}
+            filters={effectiveFilters}
+            filterOptions={filterOptions}
+            locked={locked || busyDecision !== null}
+            storageUnavailable={storageStatus === 'unavailable'}
+            onFiltersChange={setFilters}
+            onClearProjectFilter={() =>
+              setFilters((previous) => ({ ...previous, project: 'semua' }))
+            }
+            onTransactionLink={goToTransaksiWithKind}
+          />
+        </main>
+      ) : view === 'tinjauan' ? (
         <main>
           <TinjauanView
             hasReports={hasData}
@@ -2256,6 +2315,8 @@ export default function App() {
             filters={effectiveFilters}
             filterOptions={filterOptions}
             locked={locked || busyDecision !== null}
+            kindFilter={txKindFilter}
+            onKindFilterChange={setTxKindFilter}
             onFiltersChange={setFilters}
             onClearProjectFilter={() =>
               setFilters((previous) => ({ ...previous, project: 'semua' }))
@@ -2353,6 +2414,34 @@ export default function App() {
               </p>
             </div>
           </section>
+
+          {hasData && (
+            <section className="next-step-strip" aria-label="Langkah berikutnya">
+              <p>
+                <strong>{persistedReportCount} laporan tersimpan</strong> · {pendingReviewCount}{' '}
+                perlu ditinjau
+              </p>
+              <div className="next-step-actions">
+                <a className="btn-ghost" href="#/ringkasan">
+                  Lihat ringkasan
+                </a>
+                {pendingReviewCount > 0 ? (
+                  <a className="btn-ghost" href="#/tinjauan">
+                    Tinjauan ({pendingReviewCount})
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    disabled
+                    title="Tidak ada yang perlu ditinjau."
+                  >
+                    Tinjauan (0)
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
 
           <section className="results" aria-label="Hasil pembacaan">
             {storageStatus === 'unavailable' && (

@@ -146,12 +146,12 @@ function renderTransaksi(filters: FilterState = baseFilters()) {
 }
 
 describe('Transaksi, filter bersama, dan Kategori #12', () => {
-  it('mengaktifkan tab Transaksi di navigasi tanpa menampilkan tab tahap berikutnya', () => {
+  it('mengaktifkan tab Transaksi di navigasi bersama tab Ringkasan tanpa menampilkan Peta yang belum siap', () => {
     const html = renderToStaticMarkup(<AppNav view="transaksi" pendingReview={0} />);
     expect(html).toContain('href="#/transaksi"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('>Transaksi<');
-    expect(html).not.toContain('Ringkasan bulanan');
+    expect(html).toContain('Ringkasan bulanan');
     expect(html).not.toContain('Peta aliran dana');
   });
 
