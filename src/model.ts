@@ -262,6 +262,10 @@ export interface ImportResult {
   statements: Statement[];
   warnings: Warning[];
   pageCount?: number;
+  /** SHA-256 heksadesimal dari byte berkas asli (sidik isi untuk impor ulang). */
+  fingerprint?: string;
+  /** SHA-256 heksadesimal dari teks terekstrak tiap halaman (untuk memeriksa kecocokan PDF pilihan ulang). */
+  pageFingerprints?: string[];
 }
 
 export interface TextRun {

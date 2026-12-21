@@ -50,6 +50,63 @@ async function rowCells(card, rowIndex) {
   return cells.map(normalize);
 }
 
+function cardByFile(page, fileName) {
+  return page.locator('.result-card').filter({ has: page.locator('h3', { hasText: fileName }) });
+}
+
+async function waitForCards(page, count) {
+  await page.waitForFunction(
+    (expected) => document.querySelectorAll('.result-card').length === expected,
+    count,
+    { timeout: 45000 },
+  );
+}
+
+async function waitForIdle(page) {
+  await page.waitForFunction(() => document.querySelector('.dropzone')?.disabled === false, null, {
+    timeout: 45000,
+  });
+}
+
+function readStoreDump(page) {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('rekon');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const names = ['reports', 'rules', 'meta'];
+          const tx = db.transaction(names, 'readonly');
+          const out = {};
+          tx.oncomplete = () => {
+            db.close();
+            resolve(out);
+          };
+          tx.onabort = () => reject(tx.error);
+          for (const name of names) {
+            const request = tx.objectStore(name).getAll();
+            request.onsuccess = () => {
+              out[name] = request.result;
+            };
+          }
+        };
+      }),
+  );
+}
+
+function assertNoPdfBytesInDump(dump) {
+  const serialized = JSON.stringify(dump);
+  assert.ok(!serialized.includes('%PDF'), 'Byte PDF tidak boleh tersimpan di IndexedDB.');
+  assert.ok(!serialized.includes('JVBERi0'), 'Byte PDF base64 tidak boleh tersimpan.');
+  assert.ok(!serialized.includes('"arrayBuffer"'), 'Tidak boleh ada buffer biner tersimpan.');
+  assert.ok(!serialized.includes('"buffer"'), 'Tidak boleh ada buffer biner tersimpan.');
+}
+
+async function activeText(page) {
+  return page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+}
+
 async function main() {
   assert.ok(
     existsSync(distIndex),
@@ -69,6 +126,8 @@ async function main() {
   rmSync(workDir, { recursive: true, force: true });
   mkdirSync(workDir, { recursive: true });
 
+  const tahapanBytes = buildTahapanStatementPdf();
+  const seaBankBytes = buildSeaBankStatementPdf();
   const fixtures = new Map([
     ['laporan-bca-sintetis.pdf', buildBcaStatementPdf()],
     ['selisih-saldo-sintetis.pdf', buildBcaStatementPdf({ closingBalance: '9,999,999.00' })],
@@ -80,18 +139,34 @@ async function main() {
     ['pindai-sintetis.pdf', buildImageOnlyPdf()],
     ['bank-lain-sintetis.pdf', buildForeignBankPdf()],
     ['rusak-sintetis.pdf', new TextEncoder().encode('ini bukan PDF, hanya teks sintetis')],
-    ['tahapan-november-2026-sintetis.pdf', buildTahapanStatementPdf()],
+    ['tahapan-november-2026-sintetis.pdf', tahapanBytes],
     ['tahapan-usd-sintetis.pdf', buildTahapanStatementPdf({ currency: 'USD' })],
     ['varian-ambigu-sintetis.pdf', buildTahapanStatementPdf({ ambiguousVariant: true })],
     ['nominal-raksasa-sintetis.pdf', buildOverflowStatementPdf()],
-    ['seabank-januari-sintetis.pdf', buildSeaBankStatementPdf()],
+    ['seabank-januari-sintetis.pdf', seaBankBytes],
     ['varian-campur-seabank-bca-sintetis.pdf', buildAmbiguousBankPdf()],
   ]);
   for (const [name, bytes] of fixtures) {
     writeFileSync(path.join(workDir, name), bytes);
   }
+  // Berkas tambahan untuk menguji pilih ulang PDF dan kuota penuh (semua sintetis).
+  writeFileSync(path.join(workDir, 'nama-baru-tahapan.pdf'), tahapanBytes);
+  mkdirSync(path.join(workDir, 'nama-sama'), { recursive: true });
+  writeFileSync(
+    path.join(workDir, 'nama-sama', 'tahapan-november-2026-sintetis.pdf'),
+    seaBankBytes,
+  );
+  writeFileSync(
+    path.join(workDir, 'tambahan-sintetis.pdf'),
+    buildTahapanStatementPdf({ currency: 'SGD' }),
+  );
+  writeFileSync(
+    path.join(workDir, 'tambahan-kedua-sintetis.pdf'),
+    buildTahapanStatementPdf({ currency: 'EUR' }),
+  );
 
   const screenshotPath = path.join(workDir, 'rekon-import.png');
+  const detailScreenshotPath = path.join(workDir, 'rekon-data-tersimpan.png');
   let server;
   let browser;
 
@@ -124,30 +199,42 @@ async function main() {
     });
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
+    /* ---------- 1. Halaman baru: copy penyimpanan & panel kosong ---------- */
     await page.goto(url, { waitUntil: 'networkidle' });
+    await waitForIdle(page);
     assert.match(normalize(await page.locator('h1').innerText()), /Periksa mutasi rekening/);
     assert.match(normalize(await page.locator('.dropzone').innerText()), /Pilih berkas PDF/);
+    const initialText = normalize(await page.locator('body').innerText());
+    assert.match(initialText, /Tersimpan di browser ini/);
+    assert.match(initialText, /Data tersimpan di browser ini/);
+    assert.match(
+      initialText,
+      /Hasil impor tersimpan otomatis di browser ini dan bisa dihapus kapan saja\./,
+    );
+    assert.match(initialText, /Data tersimpan di browser ini sampai Anda menghapusnya\./);
+    assert.doesNotMatch(initialText, /Bersihkan hasil/);
+    assert.doesNotMatch(initialText, /Tanpa data tersimpan/);
+    assert.doesNotMatch(initialText, /menghapus hasil/);
+    assert.equal(
+      normalize(await page.locator('.storage-counts').innerText()),
+      'Belum ada data tersimpan. Hasil impor akan tersimpan otomatis di browser ini.',
+    );
+    assert.equal(await page.locator('.storage-action').isDisabled(), true);
+    assert.equal(await page.locator('.page.page--has-data').count(), 0);
+    assert.equal(await page.locator('.result-card').count(), 0);
+    assert.match(normalize(await page.locator('.info-card').innerText()), /Mutasi terbaca/);
     const beforeUploadRequests = requests.length;
     assert.ok(
       requests.every((request) => new URL(request.url).origin === origin),
       'Halaman awal memuat sumber di luar origin lokal.',
     );
 
+    /* ---------- 2. Impor batch campuran: 13 kartu, 7 tersimpan, 6 tidak ---------- */
     await page
       .locator('#pdf-input')
       .setInputFiles([...fixtures.keys()].map((name) => path.join(workDir, name)));
-    await page.waitForFunction(
-      () => document.querySelectorAll('.result-card').length === 13,
-      null,
-      {
-        timeout: 45000,
-      },
-    );
-    await page.waitForFunction(
-      () => document.querySelector('.dropzone')?.disabled === false,
-      null,
-      { timeout: 45000 },
-    );
+    await waitForCards(page, 13);
+    await waitForIdle(page);
 
     assert.equal(
       normalize(await page.locator('.results-count').innerText()),
@@ -169,6 +256,27 @@ async function main() {
       'Terverifikasi',
       'Ditolak',
     ]);
+    assert.deepEqual(await textList(cards.locator('.save-state')), [
+      'Tersimpan',
+      'Tersimpan',
+      'Tersimpan',
+      'Tidak disimpan',
+      'Tidak disimpan',
+      'Tidak disimpan',
+      'Tidak disimpan',
+      'Tersimpan',
+      'Tersimpan',
+      'Tidak disimpan',
+      'Tersimpan',
+      'Tersimpan',
+      'Tidak disimpan',
+    ]);
+    assert.equal(
+      normalize(await page.locator('.storage-counts').innerText()).startsWith(
+        '7 laporan · 35 transaksi',
+      ),
+      true,
+    );
 
     const summaryPanel = page.locator('.batch-summary');
     const verifiedText = normalize(await summaryPanel.locator('.summary-bucket-ok').innerText());
@@ -216,16 +324,21 @@ async function main() {
       normalize(await validCard.locator('.file-meta').innerText()),
       'BCA · Rekening Tahapan · Periode Januari 2026 · 5 transaksi · 2 halaman',
     );
+    assert.equal(
+      normalize(await validCard.locator('.card-hint').innerText()),
+      'Halaman sumber bisa dibuka dengan memilih ulang PDF aslinya.',
+    );
     assert.equal(await validCard.locator('tbody tr').count(), 5);
-    assert.deepEqual(await rowCells(validCard, 0), [
+    const validRow0 = await rowCells(validCard, 0);
+    assert.deepEqual(validRow0.slice(0, 6), [
       '02/01/2026',
       'TRSF E-BANKING DB 0201/WS0001',
       'Rp250.000,00',
       '—',
       '-Rp250.000,00',
       'Rp750.000,00',
-      'laporan-bca-sintetis.pdfHalaman 1',
     ]);
+    assert.match(validRow0[6] ?? '', /laporan-bca-sintetis\.pdf\s*Halaman 1$/);
     const lintasHalaman = await rowCells(validCard, 3);
     assert.equal(lintasHalaman[0], '05/01/2026');
     assert.equal(
@@ -235,16 +348,21 @@ async function main() {
     assert.equal(lintasHalaman[2], 'Rp75.500,00');
     assert.equal(lintasHalaman[4], '-Rp75.500,00');
     assert.equal(lintasHalaman[5], 'Rp1.074.500,00');
-    assert.match(lintasHalaman[6] ?? '', /laporan-bca-sintetis\.pdf\s*Halaman 1, 2$/);
-    assert.deepEqual(await rowCells(validCard, 4), [
+    assert.match(lintasHalaman[6] ?? '', /laporan-bca-sintetis\.pdf\s*Halaman 1\s*Halaman 2$/);
+    await validCard
+      .locator('button[aria-label="Buka halaman 2 dari laporan-bca-sintetis.pdf"]')
+      .first()
+      .waitFor();
+    const validRow4 = await rowCells(validCard, 4);
+    assert.deepEqual(validRow4.slice(0, 6), [
       '06/01/2026',
       'SETORAN TUNAI',
       '—',
       'Rp250.000,00',
       '+Rp250.000,00',
       'Rp1.324.500,00',
-      'laporan-bca-sintetis.pdfHalaman 2',
     ]);
+    assert.match(validRow4[6] ?? '', /laporan-bca-sintetis\.pdf\s*Halaman 2$/);
     assert.match(
       normalize(await validCard.locator('.balance-facts').innerText()),
       /Rp1\.000\.000,00/,
@@ -272,15 +390,16 @@ async function main() {
       'tanpa-saldo-sintetis.pdf',
     );
     assert.equal(await tanpaSaldoCard.locator('tbody tr').count(), 3);
-    assert.deepEqual(await rowCells(tanpaSaldoCard, 0), [
+    const tanpaSaldoRow0 = await rowCells(tanpaSaldoCard, 0);
+    assert.deepEqual(tanpaSaldoRow0.slice(0, 6), [
       '02/01/2026',
       'TRSF E-BANKING DB 0201/WS0001',
       'Rp250.000,00',
       '—',
       '-Rp250.000,00',
       'Tidak tersedia',
-      'tanpa-saldo-sintetis.pdfHalaman 1',
     ]);
+    assert.match(tanpaSaldoRow0[6] ?? '', /tanpa-saldo-sintetis\.pdf\s*Halaman 1$/);
     assert.match(
       normalize(await tanpaSaldoCard.locator('.balance-facts').innerText()),
       /saldo awal Tidak tersedia.*saldo akhir Tidak tersedia/i,
@@ -318,15 +437,16 @@ async function main() {
       'BCA · Rekening Tahapan · Periode November 2026 · 6 transaksi · 2 halaman',
     );
     assert.equal(await tahapanCard.locator('tbody tr').count(), 6);
-    assert.deepEqual(await rowCells(tahapanCard, 0), [
+    const tahapanRow0 = await rowCells(tahapanCard, 0);
+    assert.deepEqual(tahapanRow0.slice(0, 6), [
       '02/11/2026',
       'TRSF E-BANKING DB 0201/WS0001 REF 123456',
       'Rp250.000,00',
       '—',
       '-Rp250.000,00',
       'Rp750.000,00',
-      'tahapan-november-2026-sintetis.pdfHalaman 1',
     ]);
+    assert.match(tahapanRow0[6] ?? '', /tahapan-november-2026-sintetis\.pdf\s*Halaman 1$/);
     const tahapanBiaya = await rowCells(tahapanCard, 1);
     assert.equal(tahapanBiaya[2], 'Rp15.000,00');
     assert.equal(tahapanBiaya[4], '-Rp15.000,00');
@@ -340,16 +460,20 @@ async function main() {
     assert.equal(tahapanLintas[2], 'Rp75.500,00');
     assert.equal(tahapanLintas[4], '-Rp75.500,00');
     assert.equal(tahapanLintas[5], 'Rp1.159.500,00');
-    assert.match(tahapanLintas[6] ?? '', /tahapan-november-2026-sintetis\.pdf\s*Halaman 1, 2$/);
-    assert.deepEqual(await rowCells(tahapanCard, 4), [
+    assert.match(
+      tahapanLintas[6] ?? '',
+      /tahapan-november-2026-sintetis\.pdf\s*Halaman 1\s*Halaman 2$/,
+    );
+    const tahapanRow4 = await rowCells(tahapanCard, 4);
+    assert.deepEqual(tahapanRow4.slice(0, 6), [
       '06/11/2026',
       'SETORAN TUNAI',
       '—',
       'Rp100.000,00',
       '+Rp100.000,00',
       'Rp1.259.500,00',
-      'tahapan-november-2026-sintetis.pdfHalaman 2',
     ]);
+    assert.match(tahapanRow4[6] ?? '', /tahapan-november-2026-sintetis\.pdf\s*Halaman 2$/);
     assert.match(normalize(await tahapanCard.locator('.validation').innerText()), /Saldo cocok/);
     assert.match(
       normalize(await tahapanCard.locator('.balance-facts').innerText()),
@@ -358,22 +482,19 @@ async function main() {
 
     const tahapanUsdCard = cards.nth(8);
     assert.equal(
-      normalize(await tahapanUsdCard.locator('h3').innerText()),
-      'tahapan-usd-sintetis.pdf',
-    );
-    assert.equal(
       normalize(await tahapanUsdCard.locator('.file-meta').innerText()),
       'BCA · Rekening Tahapan · Periode November 2026 · 6 transaksi · 2 halaman',
     );
-    assert.deepEqual(await rowCells(tahapanUsdCard, 0), [
+    const tahapanUsdRow0 = await rowCells(tahapanUsdCard, 0);
+    assert.deepEqual(tahapanUsdRow0.slice(0, 6), [
       '02/11/2026',
       'TRSF E-BANKING DB 0201/WS0001 REF 123456',
       'USD 250.000,00',
       '—',
       '-USD 250.000,00',
       'USD 750.000,00',
-      'tahapan-usd-sintetis.pdfHalaman 1',
     ]);
+    assert.match(tahapanUsdRow0[6] ?? '', /tahapan-usd-sintetis\.pdf\s*Halaman 1$/);
     assert.match(normalize(await tahapanUsdCard.locator('.validation').innerText()), /Saldo cocok/);
 
     const ambiguousCard = cards.nth(9);
@@ -395,15 +516,16 @@ async function main() {
       'BCA · Rekening Tahapan · Periode Januari 2026 · 2 transaksi · 1 halaman',
     );
     assert.equal(await overflowCard.locator('tbody tr').count(), 2);
-    assert.deepEqual(await rowCells(overflowCard, 0), [
+    const overflowRow0 = await rowCells(overflowCard, 0);
+    assert.deepEqual(overflowRow0.slice(0, 6), [
       '02/01/2026',
       'KREDIT BESAR SINTETIS SATU',
       '—',
       'Rp90.071.992.547.409,91',
       '+Rp90.071.992.547.409,91',
       'Tidak tersedia',
-      'nominal-raksasa-sintetis.pdfHalaman 1',
     ]);
+    assert.match(overflowRow0[6] ?? '', /nominal-raksasa-sintetis\.pdf\s*Halaman 1$/);
     const overflowText = normalize(await overflowCard.innerText());
     assert.match(overflowText, /Rp180\.143\.985\.094\.819,82/);
     assert.match(overflowText, /melebihi batas bilangan bulat aman/);
@@ -429,31 +551,33 @@ async function main() {
       'Bunga',
       'Pajak',
     ]);
-    assert.deepEqual(await rowCells(seaBankCard, 0), [
+    const seaBankRow0 = await rowCells(seaBankCard, 0);
+    assert.deepEqual(seaBankRow0.slice(0, 6), [
       '02/01/2026',
       'Transfer TRANSFER KE REKENING TABUNGAN LAIN A/N NASABAH CONTOH',
       'Rp250.000,00',
       '—',
       '-Rp250.000,00',
       'Rp750.000,00',
-      'seabank-januari-sintetis.pdfHalaman 1',
     ]);
+    assert.match(seaBankRow0[6] ?? '', /seabank-januari-sintetis\.pdf\s*Halaman 1$/);
     const seaBankLintas = await rowCells(seaBankCard, 5);
     assert.equal(seaBankLintas[0], '07/01/2026');
     assert.equal(seaBankLintas[1], 'Pembayaran PEMBAYARAN BELANJA ONLINE TOKO SINTETIS CONTOH');
     assert.equal(seaBankLintas[2], 'Rp75.500,00');
     assert.equal(seaBankLintas[4], '-Rp75.500,00');
     assert.equal(seaBankLintas[5], 'Rp1.059.500,00');
-    assert.match(seaBankLintas[6] ?? '', /seabank-januari-sintetis\.pdf\s*Halaman 1, 2$/);
-    assert.deepEqual(await rowCells(seaBankCard, 6), [
+    assert.match(seaBankLintas[6] ?? '', /seabank-januari-sintetis\.pdf\s*Halaman 1\s*Halaman 2$/);
+    const seaBankRow6 = await rowCells(seaBankCard, 6);
+    assert.deepEqual(seaBankRow6.slice(0, 6), [
       '08/01/2026',
       'Bunga BUNGA TABUNGAN',
       '—',
       'Rp3.000,00',
       '+Rp3.000,00',
       'Rp1.062.500,00',
-      'seabank-januari-sintetis.pdfHalaman 2',
     ]);
+    assert.match(seaBankRow6[6] ?? '', /seabank-januari-sintetis\.pdf\s*Halaman 2$/);
     assert.match(normalize(await seaBankCard.locator('.validation').innerText()), /Saldo cocok/);
     assert.match(
       normalize(await seaBankCard.locator('.balance-facts').innerText()),
@@ -469,42 +593,456 @@ async function main() {
     assert.match(normalize(await campurCard.innerText()), /tidak dapat dipastikan/);
     assert.equal(await campurCard.locator('table').count(), 0);
 
-    const storage = await page.evaluate(async () => ({
+    /* ---------- 3. Isi IndexedDB: hanya hasil ekstraksi, tanpa byte PDF ---------- */
+    let dump = await readStoreDump(page);
+    assert.equal(dump.reports.length, 7);
+    assert.equal(dump.rules.length, 1);
+    assert.equal(dump.rules[0].key, 'default');
+    assert.deepEqual(dump.rules[0].value, {
+      version: 1,
+      rules: [],
+      ownership: {},
+      categories: {},
+      projectTags: {},
+    });
+    assert.equal(dump.meta.length, 1);
+    assert.equal(typeof dump.meta[0].lastSavedAt, 'string');
+    const savedIds = dump.reports.map((report) => report.id);
+    assert.equal(new Set(savedIds).size, 7);
+    assert.ok(dump.reports.every((report) => /^[0-9a-f]{64}$/.test(report.fingerprint)));
+    assert.ok(dump.reports.every((report) => Array.isArray(report.pageFingerprints)));
+    assertNoPdfBytesInDump(dump);
+
+    const browserStorage = await page.evaluate(async () => ({
       localStorage: localStorage.length,
       sessionStorage: sessionStorage.length,
-      indexedDb: (await indexedDB.databases()).length,
+      databases: (await indexedDB.databases()).map((entry) => entry.name),
       caches: typeof caches === 'undefined' ? 0 : (await caches.keys()).length,
     }));
-    assert.deepEqual(storage, { localStorage: 0, sessionStorage: 0, indexedDb: 0, caches: 0 });
-
-    const uploadRequests = requests.slice(beforeUploadRequests);
-    assert.deepEqual(uploadRequests, [], 'Membaca PDF tidak boleh memicu permintaan jaringan.');
-    assert.deepEqual(failedResponses, [], 'Ada sumber daya lokal yang gagal dimuat.');
-    assert.deepEqual(consoleErrors, [], 'Ada error di konsol browser.');
-    assert.equal(pageErrors.length, 0, `Kesalahan halaman: ${pageErrors.join(' | ')}`);
-
+    assert.deepEqual(browserStorage, {
+      localStorage: 0,
+      sessionStorage: 0,
+      databases: ['rekon'],
+      caches: 0,
+    });
+    assert.equal(
+      requests.length,
+      beforeUploadRequests,
+      'Impor tidak boleh memicu permintaan jaringan.',
+    );
     await page.screenshot({ path: screenshotPath, fullPage: true });
 
-    await page.locator('.btn-ghost').click();
-    await page.waitForFunction(() => document.querySelectorAll('.result-card').length === 0);
-    assert.match(normalize(await page.locator('.results').innerText()), /Mutasi terbaca/);
+    /* ---------- 4. Muat ulang: 7 laporan tersimpan kembali ---------- */
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitForCards(page, 7);
+    await waitForIdle(page);
+    const afterReloadCount = requests.length;
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '7 berkas · 13 halaman',
+    );
+    assert.equal(await page.locator('.page.page--has-data').count(), 1);
+    assert.equal(await page.locator('.hero-lead').isVisible(), false);
+    assert.equal(await page.locator('.hero-points').isVisible(), false);
+    assert.equal(await page.locator('.info-card').count(), 0);
+    const reloadedCards = page.locator('.result-card');
+    assert.deepEqual(await textList(reloadedCards.locator('h3')), [
+      'laporan-bca-sintetis.pdf',
+      'selisih-saldo-sintetis.pdf',
+      'tanpa-saldo-sintetis.pdf',
+      'tahapan-november-2026-sintetis.pdf',
+      'tahapan-usd-sintetis.pdf',
+      'nominal-raksasa-sintetis.pdf',
+      'seabank-januari-sintetis.pdf',
+    ]);
+    assert.deepEqual(await textList(reloadedCards.locator('.status-badge')), [
+      'Terverifikasi',
+      'Perlu ditinjau',
+      'Perlu ditinjau',
+      'Terverifikasi',
+      'Terverifikasi',
+      'Perlu ditinjau',
+      'Terverifikasi',
+    ]);
+    assert.deepEqual(
+      await textList(reloadedCards.locator('.save-state')),
+      Array(7).fill('Tersimpan'),
+    );
+    const reloadedPanel = normalize(await page.locator('.storage-counts').innerText());
+    assert.match(
+      reloadedPanel,
+      /^7 laporan · 35 transaksi\s+Terakhir disimpan \d{2}\/\d{2}\/\d{4}, \d{2}\.\d{2}$/,
+    );
+    assert.equal(await page.locator('.storage-action').isDisabled(), false);
+    assert.equal(requests.length, afterReloadCount);
+    await page.screenshot({ path: detailScreenshotPath, fullPage: true });
 
-    await page.locator('#pdf-input').setInputFiles(path.join(workDir, 'laporan-bca-sintetis.pdf'));
-    await page.waitForFunction(() => document.querySelectorAll('.result-card').length === 1, null, {
-      timeout: 30000,
+    /* ---------- 5. Hapus satu laporan: Batal, konfirmasi, hitung ulang, muat ulang ---------- */
+    let bcaCard = cardByFile(page, 'laporan-bca-sintetis.pdf');
+    await bcaCard.locator('.card-delete').click();
+    const deleteDialog = page.locator('dialog.dialog-danger').filter({
+      has: page.locator('#delete-report-title'),
     });
-    await page.waitForFunction(
-      () => document.querySelector('.dropzone')?.disabled === false,
-      null,
-      {
-        timeout: 30000,
-      },
+    await deleteDialog.waitFor({ state: 'visible' });
+    assert.equal(
+      normalize(await deleteDialog.locator('#delete-report-title').innerText()),
+      'Hapus laporan ini?',
+    );
+    assert.match(
+      normalize(await deleteDialog.locator('.dialog-subject').innerText()),
+      /laporan-bca-sintetis\.pdf\s+BCA · Rekening Tahapan · 5 transaksi/,
+    );
+    assert.equal(await activeText(page), 'Batal');
+    await page.keyboard.press('Escape');
+    await deleteDialog.waitFor({ state: 'hidden' });
+    assert.equal(await reloadedCards.count(), 7);
+    assert.equal(await bcaCard.count(), 1);
+
+    await bcaCard.locator('.card-delete').click();
+    await deleteDialog.waitFor({ state: 'visible' });
+    await deleteDialog.locator('.btn-danger').click();
+    await waitForCards(page, 6);
+    await deleteDialog.waitFor({ state: 'hidden' });
+    assert.equal(await cardByFile(page, 'laporan-bca-sintetis.pdf').count(), 0);
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '6 berkas · 11 halaman',
+    );
+    const verifiedAfterDelete = normalize(
+      await page.locator('.batch-summary .summary-bucket-ok').innerText(),
+    );
+    assert.match(verifiedAfterDelete, /3 berkas/);
+    assert.match(verifiedAfterDelete, /20 transaksi/);
+    assert.match(
+      verifiedAfterDelete,
+      /IDR.*14 transaksi.*Masuk Rp1\.115\.500,00.*Keluar Rp804\.100,00/,
+    );
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^6 laporan · 30 transaksi\s+Terakhir disimpan/,
     );
     assert.equal(
-      normalize(await cards.nth(0).locator('h3').innerText()),
-      'laporan-bca-sintetis.pdf',
+      normalize(await page.locator('#results-live').innerText()),
+      'Laporan laporan-bca-sintetis.pdf dihapus. Tersisa 6 laporan tersimpan.',
     );
-    assert.equal(await cards.nth(0).locator('tbody tr').count(), 5);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'results-heading');
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitForCards(page, 6);
+    await waitForIdle(page);
+    assert.equal(await cardByFile(page, 'laporan-bca-sintetis.pdf').count(), 0);
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '6 berkas · 11 halaman',
+    );
+    const networkBaseline = requests.length;
+
+    /* ---------- 6. Pilih ulang PDF asli: cocok, tidak cocok, gagal baca ---------- */
+    const tahapanReloaded = cardByFile(page, 'tahapan-november-2026-sintetis.pdf');
+    const page2Button = tahapanReloaded
+      .locator('tbody tr')
+      .nth(3)
+      .locator('button[aria-label="Buka halaman 2 dari tahapan-november-2026-sintetis.pdf"]');
+    assert.equal(await page2Button.count(), 1);
+    await page2Button.click();
+    const picker = page.locator('dialog.dialog-picker');
+    await picker.waitFor({ state: 'visible' });
+    assert.equal(
+      normalize(await picker.locator('#picker-title').innerText()),
+      'Pilih ulang PDF asli',
+    );
+    assert.match(
+      normalize(await picker.locator('#picker-body').innerText()),
+      /Halaman sumber tidak ikut tersimpan di browser ini\. Pilih kembali berkas tahapan-november-2026-sintetis\.pdf untuk membuka halaman 2\./,
+    );
+    assert.match(
+      normalize(await picker.locator('.dialog-slot--picker').innerText()),
+      /Berkas hanya dibaca di browser ini dan tidak diunggah\./,
+    );
+    assert.equal(await activeText(page), 'Batal');
+    const pickerInput = picker.locator('input[type=file]');
+    // Nama berkas berbeda, isi sama: tetap cocok karena kecocokan berbasis isi.
+    await pickerInput.setInputFiles(path.join(workDir, 'nama-baru-tahapan.pdf'));
+    const viewer = page.locator('dialog.dialog-viewer');
+    await viewer.waitFor({ state: 'visible' });
+    await picker.waitFor({ state: 'hidden' });
+    assert.equal(
+      normalize(await viewer.locator('#viewer-title').innerText()),
+      'nama-baru-tahapan.pdf',
+    );
+    const viewerStatus = normalize(await viewer.locator('#viewer-status').innerText());
+    assert.match(viewerStatus, /Berkas cocok/);
+    assert.match(viewerStatus, /Halaman 2 dari 2/);
+    await page.waitForFunction(
+      () => {
+        const canvas = document.querySelector('dialog.dialog-viewer canvas.viewer-canvas');
+        if (!canvas || getComputedStyle(canvas).display === 'none') return false;
+        if (canvas.width < 100 || canvas.height < 100) return false;
+        const context = canvas.getContext('2d');
+        if (!context) return false;
+        const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let dark = 0;
+        for (let index = 0; index < data.length; index += 4 * 97) {
+          if (data[index] < 120 && data[index + 1] < 120 && data[index + 2] < 120) dark += 1;
+        }
+        return dark > 5;
+      },
+      null,
+      { timeout: 30000 },
+    );
+    await viewer.locator('.dialog-actions .btn-ghost').click();
+    await viewer.waitFor({ state: 'hidden' });
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+      'Buka halaman 2 dari tahapan-november-2026-sintetis.pdf',
+    );
+    assert.equal(requests.length, networkBaseline, 'Viewer halaman tidak boleh memuat jaringan.');
+    dump = await readStoreDump(page);
+    assertNoPdfBytesInDump(dump);
+
+    // Nama berkas sama, isi berbeda: harus ditolak sebagai tidak cocok.
+    await page2Button.click();
+    await picker.waitFor({ state: 'visible' });
+    await pickerInput.setInputFiles(
+      path.join(workDir, 'nama-sama', 'tahapan-november-2026-sintetis.pdf'),
+    );
+    await picker.locator('.dialog-error').waitFor({ state: 'visible' });
+    assert.match(
+      normalize(await picker.locator('.dialog-error').innerText()),
+      /^Berkas tidak cocok\s+Isi berkas ini tidak sama dengan laporan yang tersimpan, jadi halaman sumbernya tidak dibuka\. Data tersimpan tidak berubah\.$/,
+    );
+    assert.equal(
+      normalize(await picker.locator('.dialog-actions .btn-primary').innerText()),
+      'Pilih berkas lain',
+    );
+    assert.equal(await viewer.isVisible(), false);
+
+    // Berkas terkunci: gagal baca dengan pesan dari pembaca PDF.
+    await pickerInput.setInputFiles(path.join(workDir, 'terkunci-sintetis.pdf'));
+    await page.waitForFunction(
+      () =>
+        document.querySelector('dialog.dialog-picker .dialog-error strong')?.textContent?.trim() ===
+        'Berkas tidak bisa dibaca',
+      null,
+      { timeout: 30000 },
+    );
+    assert.match(
+      normalize(await picker.locator('.dialog-error').innerText()),
+      /^Berkas tidak bisa dibaca\s+PDF terkunci dengan kata sandi\. Buka kuncinya lalu pilih ulang berkas\.$/,
+    );
+    await picker.locator('.dialog-actions .btn-ghost').click();
+    await picker.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('.result-card').count(), 6);
+    assert.equal(requests.length, networkBaseline);
+
+    /* ---------- 7. Impor ulang berkas identik: tanpa kartu kedua + catatan ---------- */
+    await page
+      .locator('#pdf-input')
+      .setInputFiles(path.join(workDir, 'tahapan-november-2026-sintetis.pdf'));
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('.card-hint-duplicate')
+          ?.textContent?.includes('Berkas ini sudah pernah diimpor sebelumnya.') === true,
+      null,
+      { timeout: 30000 },
+    );
+    await waitForIdle(page);
+    assert.equal(await page.locator('.result-card').count(), 6);
+    assert.equal(
+      normalize(await page.locator('.card-hint-duplicate').innerText()),
+      'Berkas ini sudah pernah diimpor sebelumnya.',
+    );
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^6 laporan · 30 transaksi/,
+    );
+    assert.equal(requests.length, networkBaseline);
+
+    /* ---------- 8. Kuota penuh: data lama utuh, tanpa Tersimpan palsu, retry otomatis & manual ---------- */
+    await page.evaluate(() => {
+      const proto = IDBObjectStore.prototype;
+      const original = proto.put;
+      window.__rekonOriginalPut = original;
+      window.__rekonFailNextMeta = false;
+      proto.put = function patched(value, key) {
+        if (this.name === 'meta' && window.__rekonFailNextMeta) {
+          window.__rekonFailNextMeta = false;
+          throw new DOMException('Ruang penyimpanan penuh (simulasi).', 'QuotaExceededError');
+        }
+        return original.call(this, value, key);
+      };
+    });
+    const beforeQuota = await readStoreDump(page);
+    const savedBeforeQuota = beforeQuota.meta[0].lastSavedAt;
+    await page.evaluate(() => {
+      window.__rekonFailNextMeta = true;
+    });
+    await page.locator('#pdf-input').setInputFiles(path.join(workDir, 'tambahan-sintetis.pdf'));
+    const quotaDialog = page.locator('dialog[role="alertdialog"]');
+    await quotaDialog.waitFor({ state: 'visible', timeout: 30000 });
+    assert.match(
+      normalize(await quotaDialog.locator('#quota-title').innerText()),
+      /Ruang penyimpanan browser penuh/,
+    );
+    const quotaBody = normalize(await quotaDialog.locator('#quota-body').innerText());
+    assert.match(
+      quotaBody,
+      /Data yang sudah tersimpan sebelumnya tetap utuh dan tidak berubah\. Hasil yang baru belum tersimpan dan akan hilang bila halaman ditutup\./,
+    );
+    assert.match(quotaBody, /1 laporan belum tersimpan\./);
+    assert.equal(await activeText(page), 'Mengerti');
+    const quotaCard = cardByFile(page, 'tambahan-sintetis.pdf');
+    assert.equal(await quotaCard.count(), 1);
+    assert.equal(await quotaCard.getAttribute('data-save-state'), 'unsaved');
+    assert.equal(normalize(await quotaCard.locator('.save-state').innerText()), 'Belum tersimpan');
+    const duringQuotaPanel = normalize(await page.locator('.storage-counts').innerText());
+    assert.match(duringQuotaPanel, /6 laporan · 30 transaksi/);
+    assert.match(duringQuotaPanel, /1 laporan belum tersimpan/);
+    assert.equal(await page.locator('.result-card').count(), 7);
+    const midQuota = await readStoreDump(page);
+    assert.equal(midQuota.reports.length, 6, 'Data lama harus utuh setelah kuota penuh.');
+    assert.equal(midQuota.meta[0].lastSavedAt, savedBeforeQuota);
+
+    // Tutup dengan Mengerti: chip tetap Belum tersimpan.
+    await quotaDialog.locator('.dialog-actions .btn-ghost').click();
+    await quotaDialog.waitFor({ state: 'hidden' });
+    assert.equal(await quotaCard.getAttribute('data-save-state'), 'unsaved');
+    assert.equal((await readStoreDump(page)).reports.length, 6);
+
+    // Hapus satu laporan lama �?' ruang bebas �?' simpan ulang otomatis untuk laporan tertunda.
+    const tanpaSaldoReloaded = cardByFile(page, 'tanpa-saldo-sintetis.pdf');
+    await tanpaSaldoReloaded.locator('.card-delete').click();
+    await deleteDialog.waitFor({ state: 'visible' });
+    await deleteDialog.locator('.btn-danger').click();
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('.result-card').length === 6 &&
+        document.querySelector('.result-card[data-save-state="saved"] .card-hint')?.textContent !==
+          null,
+      null,
+      { timeout: 30000 },
+    );
+    await page.waitForFunction(
+      () =>
+        Array.from(document.querySelectorAll('.result-card')).some(
+          (card) =>
+            card.querySelector('h3')?.textContent === 'tambahan-sintetis.pdf' &&
+            card.getAttribute('data-save-state') === 'saved',
+        ),
+      null,
+      { timeout: 30000 },
+    );
+    await waitForIdle(page);
+    assert.equal(await cardByFile(page, 'tanpa-saldo-sintetis.pdf').count(), 0);
+    assert.equal(await quotaCard.getAttribute('data-save-state'), 'saved');
+    assert.equal(normalize(await quotaCard.locator('.save-state').innerText()), 'Tersimpan');
+    assert.equal(
+      normalize(await page.locator('#results-live').innerText()),
+      '1 laporan berhasil disimpan di browser ini.',
+    );
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^6 laporan · 33 transaksi\s+Terakhir disimpan/,
+    );
+    const afterAutoRetry = await readStoreDump(page);
+    assert.equal(afterAutoRetry.reports.length, 6);
+    assert.ok(afterAutoRetry.reports.some((report) => report.fileName === 'tambahan-sintetis.pdf'));
+
+    // Retry manual lewat tombol "Coba simpan lagi" di alertdialog.
+    await page.evaluate(() => {
+      window.__rekonFailNextMeta = true;
+    });
+    await page
+      .locator('#pdf-input')
+      .setInputFiles(path.join(workDir, 'tambahan-kedua-sintetis.pdf'));
+    await quotaDialog.waitFor({ state: 'visible', timeout: 30000 });
+    const secondQuotaCard = cardByFile(page, 'tambahan-kedua-sintetis.pdf');
+    assert.equal(await secondQuotaCard.getAttribute('data-save-state'), 'unsaved');
+    assert.match(
+      normalize(await quotaDialog.locator('#quota-body').innerText()),
+      /1 laporan belum tersimpan\./,
+    );
+    await quotaDialog.locator('.dialog-actions .btn-primary').click();
+    await quotaDialog.waitFor({ state: 'hidden', timeout: 30000 });
+    await page.waitForFunction(
+      () =>
+        Array.from(document.querySelectorAll('.result-card')).some(
+          (card) =>
+            card.querySelector('h3')?.textContent === 'tambahan-kedua-sintetis.pdf' &&
+            card.getAttribute('data-save-state') === 'saved',
+        ),
+      null,
+      { timeout: 30000 },
+    );
+    await waitForIdle(page);
+    assert.equal(
+      normalize(await page.locator('#results-live').innerText()),
+      '1 laporan berhasil disimpan di browser ini.',
+    );
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^7 laporan · 39 transaksi\s+Terakhir disimpan/,
+    );
+    assert.equal((await readStoreDump(page)).reports.length, 7);
+    await page.evaluate(() => {
+      if (window.__rekonOriginalPut) IDBObjectStore.prototype.put = window.__rekonOriginalPut;
+    });
+
+    /* ---------- 9. Hapus semua data: wajib centang, kosongkan tampilan & IndexedDB, muat ulang ---------- */
+    await page.locator('.storage-action').click();
+    const deleteAllDialog = page.locator('dialog.dialog-danger').filter({
+      has: page.locator('#delete-all-title'),
+    });
+    await deleteAllDialog.waitFor({ state: 'visible' });
+    assert.equal(
+      normalize(await deleteAllDialog.locator('#delete-all-title').innerText()),
+      'Hapus semua data Rekon?',
+    );
+    const deleteAllBody = normalize(await deleteAllDialog.locator('#delete-all-body').innerText());
+    assert.match(deleteAllBody, /7 laporan berisi 39 transaksi/);
+    assert.match(deleteAllBody, /PDF asli di perangkat Anda tidak ikut terhapus\./);
+    assert.equal(await activeText(page), 'Batal');
+    const confirmDeleteAll = deleteAllDialog.locator('.dialog-actions .btn-danger');
+    assert.equal(await confirmDeleteAll.isDisabled(), true);
+    await deleteAllDialog.locator('.check').click();
+    assert.equal(await confirmDeleteAll.isDisabled(), false);
+    await confirmDeleteAll.click();
+    await waitForCards(page, 0);
+    await deleteAllDialog.waitFor({ state: 'hidden' });
+    await waitForIdle(page);
+    assert.equal(await page.locator('.page.page--has-data').count(), 0);
+    assert.equal(await page.locator('.result-card').count(), 0);
+    assert.match(normalize(await page.locator('.info-card').innerText()), /Mutasi terbaca/);
+    assert.equal(
+      normalize(await page.locator('.storage-counts').innerText()),
+      'Belum ada data tersimpan. Hasil impor akan tersimpan otomatis di browser ini.',
+    );
+    assert.equal(await page.locator('.storage-action').isDisabled(), true);
+    assert.equal(
+      normalize(await page.locator('#results-live').innerText()),
+      'Semua data Rekon sudah dihapus dari browser ini.',
+    );
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'storage-title');
+    const clearedDump = await readStoreDump(page);
+    assert.deepEqual(clearedDump, { reports: [], rules: [], meta: [] });
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitForIdle(page);
+    assert.equal(await page.locator('.result-card').count(), 0);
+    assert.equal(await page.locator('.page.page--has-data').count(), 0);
+    assert.equal(
+      normalize(await page.locator('.storage-counts').innerText()),
+      'Belum ada data tersimpan. Hasil impor akan tersimpan otomatis di browser ini.',
+    );
+    assert.match(normalize(await page.locator('.info-card').innerText()), /Mutasi terbaca/);
+    assert.deepEqual(await readStoreDump(page), { reports: [], rules: [], meta: [] });
+
+    /* ---------- 10. Kesehatan keseluruhan ---------- */
+    await page.locator('#pdf-input').setInputFiles(path.join(workDir, 'laporan-bca-sintetis.pdf'));
+    await waitForCards(page, 1);
+    await waitForIdle(page);
+    assert.equal(await page.locator('.result-card').getAttribute('data-save-state'), 'saved');
     assert.equal(
       normalize(await page.locator('.results-count').innerText()),
       '1 berkas · 2 halaman',
@@ -512,28 +1050,39 @@ async function main() {
     const storageAfterReimport = await page.evaluate(async () => ({
       localStorage: localStorage.length,
       sessionStorage: sessionStorage.length,
-      indexedDb: (await indexedDB.databases()).length,
+      databases: (await indexedDB.databases()).map((entry) => entry.name),
       caches: typeof caches === 'undefined' ? 0 : (await caches.keys()).length,
     }));
     assert.deepEqual(storageAfterReimport, {
       localStorage: 0,
       sessionStorage: 0,
-      indexedDb: 0,
+      databases: ['rekon'],
       caches: 0,
     });
+    assert.ok(
+      requests.every((request) => new URL(request.url).origin === origin),
+      'Semua permintaan harus ke origin lokal.',
+    );
+    assert.deepEqual(failedResponses, [], 'Ada sumber daya lokal yang gagal dimuat.');
+    assert.deepEqual(consoleErrors, [], 'Ada error di konsol browser.');
+    assert.equal(pageErrors.length, 0, `Kesalahan halaman: ${pageErrors.join(' | ')}`);
 
     console.log('Verifikasi browser lulus.');
     console.log(`Browser: ${executablePath}`);
     console.log(`URL: ${url}`);
     console.log(`Permintaan jaringan sebelum unggah: ${beforeUploadRequests}`);
-    console.log(`Permintaan jaringan setelah memilih PDF: ${uploadRequests.length}`);
-    console.log(`Penyimpanan browser setelah impor: ${JSON.stringify(storage)}`);
-    console.log('Error konsol: tidak ada');
+    console.log(
+      `Permintaan jaringan sesudah unggah batch: ${afterReloadCount - beforeUploadRequests}`,
+    );
+    console.log(
+      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB.',
+    );
     console.log(`Tangkapan layar: ${screenshotPath}`);
+    console.log(`Tangkapan layar data tersimpan: ${detailScreenshotPath}`);
   } catch (error) {
     const failurePath = path.join(workDir, 'rekon-import-gagal.png');
     if (browser) {
-      const pages = browser.contexts().flatMap((context) => context.pages());
+      const pages = browser.contexts().flatMap((item) => item.pages());
       const firstPage = pages[0];
       if (firstPage)
         await firstPage.screenshot({ path: failurePath, fullPage: true }).catch(() => {});
@@ -543,8 +1092,10 @@ async function main() {
   } finally {
     if (browser) await browser.close().catch(() => {});
     if (server) await server.close().catch(() => {});
-    for (const name of readdirSync(workDir)) {
-      if (name.toLowerCase().endsWith('.pdf')) rmSync(path.join(workDir, name), { force: true });
+    for (const entry of readdirSync(workDir, { withFileTypes: true })) {
+      const full = path.join(workDir, entry.name);
+      if (entry.isDirectory()) rmSync(full, { recursive: true, force: true });
+      else if (entry.name.toLowerCase().endsWith('.pdf')) rmSync(full, { force: true });
     }
   }
 }

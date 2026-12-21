@@ -1,5 +1,22 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
+import {
+  DeleteAllDialog,
+  DeleteReportDialog,
+  QuotaDialog,
+  StoragePanel,
+  type StorageStatus,
+} from './Data';
+import {
+  BrandMark,
+  CheckIcon,
+  FileIcon,
+  InfoIcon,
+  LockIcon,
+  TrashIcon,
+  UploadIcon,
+  WarningIcon,
+} from './icons';
 import { readBatch } from './import';
 import {
   formatMinor,
@@ -13,6 +30,16 @@ import {
   type StatementPeriod,
   type Warning,
 } from './model';
+import { PdfSourceDialogs } from './PdfViewerDialog';
+import {
+  StoreError,
+  createStore,
+  createStoredReport,
+  emptyRules,
+  hasAnyRule,
+  type RekonStore,
+  type Rules,
+} from './store';
 import {
   classifyResult,
   formatPeriod,
@@ -23,6 +50,17 @@ import {
 } from './summary';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
+
+type SaveState = 'saving' | 'saved' | 'unsaved' | 'not-persisted';
+
+/** Satu kartu laporan di layar: hasil impor sesi ini atau laporan tersimpan yang dimuat ulang. */
+export interface ReportEntry {
+  key: string;
+  id: string;
+  result: ImportResult;
+  saveState: SaveState;
+  duplicate?: boolean;
+}
 
 const VERDICT_META: Record<Verdict, { label: string; tone: StatusTone }> = {
   verified: { label: 'Terverifikasi', tone: 'ok' },
@@ -47,6 +85,20 @@ const REJECTION_REASONS: Partial<Record<Warning['code'], string>> = {
   'amount-overflow': 'Nominal melebihi batas hitung aman',
 };
 
+const ENTRY_TYPE_LABELS: Partial<Record<MutationEntryType, string>> = {
+  transfer: 'Transfer',
+  payment: 'Pembayaran',
+  interest: 'Bunga',
+  tax: 'Pajak',
+};
+
+const SAVE_STATE_TITLES: Record<SaveState, string | undefined> = {
+  saving: undefined,
+  saved: 'Tersimpan di browser ini',
+  unsaved: 'Belum tersimpan di browser ini. Hasil ini akan hilang bila halaman ditutup.',
+  'not-persisted': 'Berkas ini tidak punya transaksi yang bisa disimpan.',
+};
+
 interface ValidationSummary {
   tone: 'ok' | 'warning' | 'danger';
   label: string;
@@ -65,13 +117,6 @@ function variantLabel(variant: string): string {
   return variant;
 }
 
-const ENTRY_TYPE_LABELS: Partial<Record<MutationEntryType, string>> = {
-  transfer: 'Transfer',
-  payment: 'Pembayaran',
-  interest: 'Bunga',
-  tax: 'Pajak',
-};
-
 function EntryTypeTag({ type }: { type?: MutationEntryType }) {
   const label = type ? ENTRY_TYPE_LABELS[type] : undefined;
   if (!type || !label) return null;
@@ -80,6 +125,10 @@ function EntryTypeTag({ type }: { type?: MutationEntryType }) {
 
 function countTransactions(result: ImportResult): number {
   return result.statements.reduce((total, statement) => total + statement.rows.length, 0);
+}
+
+function hasTransactions(result: ImportResult): boolean {
+  return result.statements.some((statement) => statement.rows.length > 0);
 }
 
 function validationSummary(warnings: Warning[]): ValidationSummary | null {
@@ -126,6 +175,17 @@ function metaLine(result: ImportResult): string {
   return parts.join(' · ');
 }
 
+function dialogSubjectMeta(result: ImportResult): string {
+  const statements = result.statements;
+  const total = `${countTransactions(result)} transaksi`;
+  if (statements.length === 0) return total;
+  const providers = [...new Set(statements.map((statement) => statement.provider))].join(', ');
+  const variants = [
+    ...new Set(statements.map((statement) => variantLabel(statement.variant))),
+  ].join(', ');
+  return `${providers} · ${variants} · ${total}`;
+}
+
 function rejectionReason(result: ImportResult): string {
   for (const warning of result.warnings) {
     const reason = REJECTION_REASONS[warning.code];
@@ -136,147 +196,6 @@ function rejectionReason(result: ImportResult): string {
   if (result.status === 'unknown') return 'Format laporan tidak dikenal';
   if (result.status === 'invalid') return 'Berkas rusak atau bukan PDF';
   return 'Tidak dapat dibaca';
-}
-
-function BrandMark() {
-  return (
-    <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
-        <path
-          d="M8 22c3.5-8 7.8-11.2 15-12"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        <circle cx="8" cy="22" r="2.7" fill="currentColor" />
-        <path
-          d="M17.5 21.5c3-1.2 5.6-3.6 7-6.6"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          opacity="0.65"
-        />
-        <circle cx="24.5" cy="15" r="2.3" stroke="currentColor" strokeWidth="2" />
-      </svg>
-    </span>
-  );
-}
-
-function UploadIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 16V5" />
-      <path d="m7.5 9.5 4.5-4.5 4.5 4.5" />
-      <path d="M5 19h14" />
-    </svg>
-  );
-}
-
-function LockIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="15"
-      height="15"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
-      <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="15"
-      height="15"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="m5 12.5 4.3 4.3L19 7" />
-    </svg>
-  );
-}
-
-function WarningIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 4.5 21 19.5H3L12 4.5Z" />
-      <path d="M12 10v4.2" />
-      <circle cx="12" cy="16.8" r="0.6" fill="currentColor" />
-    </svg>
-  );
-}
-
-function FileIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M6.5 3.5h7l4 4v13h-11v-17Z" />
-      <path d="M13.5 3.5v4h4" />
-      <path d="M9.2 12h5.6M9.2 15.4h5.6" />
-    </svg>
-  );
-}
-
-function TrashIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4.5 7h15" />
-      <path d="M9.5 7V4.8h5V7" />
-      <path d="m6.8 7 .8 12h8.8l.8-12" />
-    </svg>
-  );
 }
 
 function StatusBadge({ verdict }: { verdict: Verdict }) {
@@ -292,7 +211,49 @@ function StatusBadge({ verdict }: { verdict: Verdict }) {
   );
 }
 
-function LedgerTable({ rows, fileName }: { rows: Row[]; fileName: string }) {
+function SaveStateChip({ state }: { state: SaveState }) {
+  const title = SAVE_STATE_TITLES[state];
+  if (state === 'saving') {
+    return (
+      <span className="save-state save-state-saving" role="status">
+        <span className="spinner spinner-xs" aria-hidden="true" /> Menyimpan…
+      </span>
+    );
+  }
+  if (state === 'saved') {
+    return (
+      <span className="save-state save-state-saved" title={title}>
+        <CheckIcon size={13} /> Tersimpan
+      </span>
+    );
+  }
+  if (state === 'unsaved') {
+    return (
+      <span className="save-state save-state-unsaved" title={title}>
+        <WarningIcon size={12} /> Belum tersimpan
+      </span>
+    );
+  }
+  return (
+    <span className="save-state save-state-muted" title={title}>
+      Tidak disimpan
+    </span>
+  );
+}
+
+function LedgerTable({
+  rows,
+  fileName,
+  entryKey,
+  locked,
+  onOpenPage,
+}: {
+  rows: Row[];
+  fileName: string;
+  entryKey: string;
+  locked: boolean;
+  onOpenPage?: (entryKey: string, page: number) => void;
+}) {
   return (
     <div className="table-scroll">
       <table className="ledger-table">
@@ -355,9 +316,29 @@ function LedgerTable({ rows, fileName }: { rows: Row[]; fileName: string }) {
               </td>
               <td className="cell-source">
                 <span className="source-file">{fileName}</span>
-                <span className="source-page">
-                  Halaman {row.pages.length > 0 ? row.pages.join(', ') : 'tidak diketahui'}
-                </span>
+                {row.pages.length > 0 ? (
+                  <span className="source-pages">
+                    {row.pages.map((page) => (
+                      <button
+                        key={page}
+                        type="button"
+                        className="source-page source-page-btn"
+                        aria-label={`Buka halaman ${page} dari ${fileName}`}
+                        title={
+                          locked
+                            ? 'Tunggu proses selesai.'
+                            : 'Pilih ulang PDF asli untuk membuka halaman ini'
+                        }
+                        disabled={locked || !onOpenPage}
+                        onClick={() => onOpenPage?.(entryKey, page)}
+                      >
+                        Halaman {page}
+                      </button>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="source-page source-page-static">Halaman tidak diketahui</span>
+                )}
               </td>
             </tr>
           ))}
@@ -371,10 +352,16 @@ function StatementBlock({
   statement,
   fileName,
   validation,
+  entryKey,
+  locked,
+  onOpenPage,
 }: {
   statement: Statement;
   fileName: string;
   validation: ValidationSummary | null;
+  entryKey: string;
+  locked: boolean;
+  onOpenPage?: (entryKey: string, page: number) => void;
 }) {
   return (
     <div className="statement">
@@ -403,7 +390,15 @@ function StatementBlock({
           </span>
         )}
       </div>
-      {statement.rows.length > 0 && <LedgerTable rows={statement.rows} fileName={fileName} />}
+      {statement.rows.length > 0 && (
+        <LedgerTable
+          rows={statement.rows}
+          fileName={fileName}
+          entryKey={entryKey}
+          locked={locked}
+          onOpenPage={onOpenPage}
+        />
+      )}
     </div>
   );
 }
@@ -430,18 +425,33 @@ function WarningList({ warnings }: { warnings: Warning[] }) {
   );
 }
 
-function ResultCard({ result }: { result: ImportResult }) {
+export interface ResultCardProps {
+  entry: ReportEntry;
+  locked?: boolean;
+  onRequestDelete?: (entryKey: string) => void;
+  onOpenPage?: (entryKey: string, page: number) => void;
+}
+
+export function ResultCard({
+  entry,
+  locked = false,
+  onRequestDelete,
+  onOpenPage,
+}: ResultCardProps) {
+  const { result } = entry;
   const verdict = classifyResult(result);
   const meta = VERDICT_META[verdict];
   const statementsWithRows = result.statements.filter((statement) => statement.rows.length > 0);
   const validation = verdict === 'rejected' ? null : validationSummary(result.warnings);
   const reason = verdict === 'rejected' ? rejectionReason(result) : null;
+  const showHint = statementsWithRows.length > 0;
 
   return (
     <article
       className="result-card"
       aria-label={`Hasil untuk ${result.fileName}`}
       data-verdict={verdict}
+      data-save-state={entry.saveState}
     >
       <header className="result-head">
         <span className="file-mark" aria-hidden="true">
@@ -450,11 +460,33 @@ function ResultCard({ result }: { result: ImportResult }) {
         <div className="file-info">
           <h3>{result.fileName}</h3>
           <p className="file-meta">{metaLine(result)}</p>
+          {entry.duplicate ? (
+            <p className="card-hint card-hint-duplicate">
+              <InfoIcon size={13} /> Berkas ini sudah pernah diimpor sebelumnya.
+            </p>
+          ) : (
+            showHint && (
+              <p className="card-hint">
+                <InfoIcon size={13} /> Halaman sumber bisa dibuka dengan memilih ulang PDF aslinya.
+              </p>
+            )
+          )}
         </div>
         <div className="result-status">
           <StatusBadge verdict={verdict} />
           {reason && <span className="status-reason">{reason}</span>}
+          <SaveStateChip state={entry.saveState} />
         </div>
+        <button
+          type="button"
+          className="btn-danger-quiet card-delete"
+          onClick={() => onRequestDelete?.(entry.key)}
+          disabled={locked || !onRequestDelete}
+          title={locked ? 'Tunggu proses selesai.' : undefined}
+        >
+          <TrashIcon size={14} />
+          Hapus laporan
+        </button>
       </header>
 
       {statementsWithRows.length > 0 ? (
@@ -465,6 +497,9 @@ function ResultCard({ result }: { result: ImportResult }) {
               statement={statement}
               fileName={result.fileName}
               validation={index === 0 ? validation : null}
+              entryKey={entry.key}
+              locked={locked}
+              onOpenPage={onOpenPage}
             />
           ))}
           <WarningList warnings={result.warnings} />
@@ -556,12 +591,22 @@ function BatchSummaryPanel({ summary }: { summary: BatchSummary }) {
 }
 
 export interface BatchResultsProps {
-  results: ImportResult[];
+  entries: ReportEntry[];
   busy?: boolean;
-  onClear?: () => void;
+  locked?: boolean;
+  onRequestDelete?: (entryKey: string) => void;
+  onOpenPage?: (entryKey: string, page: number) => void;
 }
 
-export function BatchResults({ results, busy = false, onClear }: BatchResultsProps) {
+/** Daftar kartu laporan mutasi: ringkasan batch dihitung ulang dari entri yang tersisa. */
+export function BatchResults({
+  entries,
+  busy = false,
+  locked = false,
+  onRequestDelete,
+  onOpenPage,
+}: BatchResultsProps) {
+  const results = entries.map((entry) => entry.result);
   const summary = summarizeBatch(results);
   const summaryParts = [
     `${summary.files} berkas`,
@@ -573,22 +618,26 @@ export function BatchResults({ results, busy = false, onClear }: BatchResultsPro
       <div className="results-head">
         <div>
           <p className="eyebrow">Hasil pembacaan</p>
-          <h2>Mutasi dari berkas Anda</h2>
+          <h2 id="results-heading" tabIndex={-1}>
+            Mutasi dari berkas Anda
+          </h2>
           <p className="results-count" aria-live="polite">
             {summaryParts.join(' · ')}
           </p>
         </div>
-        <button type="button" className="btn-ghost" onClick={onClear}>
-          <TrashIcon />
-          Bersihkan hasil
-        </button>
       </div>
 
       <BatchSummaryPanel summary={summary} />
 
       <div className="result-list">
-        {results.map((result, index) => (
-          <ResultCard key={`${index}-${result.fileName}`} result={result} />
+        {entries.map((entry) => (
+          <ResultCard
+            key={entry.key}
+            entry={entry}
+            locked={locked}
+            onRequestDelete={onRequestDelete}
+            onOpenPage={onOpenPage}
+          />
         ))}
       </div>
 
@@ -602,37 +651,277 @@ export function BatchResults({ results, busy = false, onClear }: BatchResultsPro
   );
 }
 
+type FailureVariant = 'quota' | 'other';
+
+function useLatestRef<T>(value: T) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  }, [value]);
+  return ref;
+}
+
 export default function App() {
-  const [results, setResults] = useState<ImportResult[]>([]);
+  const storeRef = useRef<RekonStore | null>(null);
+  if (!storeRef.current) storeRef.current = createStore();
+  const store = storeRef.current;
+
+  const [entries, setEntries] = useState<ReportEntry[]>([]);
+  const entriesRef = useRef<ReportEntry[]>([]);
+  const [storageStatus, setStorageStatus] = useState<StorageStatus>('loading');
+  const statusRef = useLatestRef(storageStatus);
+  const [lastSavedAt, setLastSavedAt] = useState<string | undefined>(undefined);
+  const lastSavedAtRef = useLatestRef(lastSavedAt);
+  const [rules, setRules] = useState<Rules>(emptyRules);
   const [busy, setBusy] = useState(false);
+  const busyRef = useLatestRef(busy);
+  const [retrying, setRetrying] = useState(false);
+  const retryingRef = useLatestRef(retrying);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useLatestRef(deleting);
   const [dragging, setDragging] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [liveMessage, setLiveMessage] = useState('');
+  const [deleteTargetKey, setDeleteTargetKey] = useState<string | null>(null);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [quota, setQuota] = useState<{
+    variant: FailureVariant;
+    unsavedCount: number;
+  } | null>(null);
+  const [sourceRequest, setSourceRequest] = useState<{
+    entryKey: string;
+    page: number;
+  } | null>(null);
+
   const sessionRef = useRef(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const storageTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const pendingFocusRef = useRef<string | null>(null);
+  const locked = busy || retrying || deleting;
+  const lockedRef = useLatestRef(locked);
+
+  const updateEntries = (updater: (previous: ReportEntry[]) => ReportEntry[]): ReportEntry[] => {
+    const next = updater(entriesRef.current);
+    entriesRef.current = next;
+    setEntries(next);
+    return next;
+  };
+
+  const updateStorageStatus = (status: StorageStatus): void => {
+    statusRef.current = status;
+    setStorageStatus(status);
+  };
+
+  // Muat laporan tersimpan saat halaman dibuka.
+  useEffect(() => {
+    let cancelled = false;
+    store
+      .load()
+      .then((data) => {
+        if (cancelled) return;
+        statusRef.current = 'ready';
+        setStorageStatus('ready');
+        lastSavedAtRef.current = data.lastSavedAt;
+        setLastSavedAt(data.lastSavedAt);
+        setRules(data.rules);
+        const loaded: ReportEntry[] = data.reports.map((report) => ({
+          key: report.id,
+          id: report.id,
+          result: report.result,
+          saveState: 'saved',
+        }));
+        entriesRef.current = loaded;
+        setEntries(loaded);
+      })
+      .catch(() => {
+        if (!cancelled) updateStorageStatus('unavailable');
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store]);
+
+  // Pindahkan fokus setelah dialog hapus selesai dan kartu yang dituju sudah hilang.
+  useEffect(() => {
+    const targetId = pendingFocusRef.current;
+    if (!targetId || locked) return;
+    pendingFocusRef.current = null;
+    document.getElementById(targetId)?.focus();
+  }, [entries, locked]);
+
+  const attemptSave = async (
+    entry: ReportEntry,
+  ): Promise<
+    { ok: true; savedAt: string } | { ok: false; variant: FailureVariant | 'unavailable' }
+  > => {
+    const importedAt = new Date().toISOString();
+    try {
+      await store.saveReport(createStoredReport(entry.result, importedAt));
+      return { ok: true, savedAt: importedAt };
+    } catch (error) {
+      if (error instanceof StoreError) {
+        if (error.code === 'unavailable') return { ok: false, variant: 'unavailable' };
+        if (error.code === 'quota') return { ok: false, variant: 'quota' };
+      }
+      return { ok: false, variant: 'other' };
+    }
+  };
+
+  const retryUnsaved = async (): Promise<void> => {
+    if (retryingRef.current) return;
+    const pending = entriesRef.current.filter((entry) => entry.saveState === 'unsaved');
+    if (pending.length === 0) return;
+    retryingRef.current = true;
+    setRetrying(true);
+    let savedCount = 0;
+    let failureVariant: FailureVariant | null = null;
+
+    for (const pendingEntry of pending) {
+      if (!entriesRef.current.some((entry) => entry.key === pendingEntry.key)) continue;
+      updateEntries((previous) =>
+        previous.map((entry) =>
+          entry.key === pendingEntry.key ? { ...entry, saveState: 'saving' } : entry,
+        ),
+      );
+      const outcome = await attemptSave(pendingEntry);
+      if (outcome.ok) {
+        savedCount += 1;
+        lastSavedAtRef.current = outcome.savedAt;
+        setLastSavedAt(outcome.savedAt);
+        updateEntries((previous) =>
+          previous.map((entry) =>
+            entry.key === pendingEntry.key ? { ...entry, saveState: 'saved' } : entry,
+          ),
+        );
+      } else if (outcome.variant === 'unavailable') {
+        updateStorageStatus('unavailable');
+        updateEntries((previous) =>
+          previous.map((entry) =>
+            entry.key === pendingEntry.key ? { ...entry, saveState: 'not-persisted' } : entry,
+          ),
+        );
+      } else {
+        failureVariant = outcome.variant;
+        updateEntries((previous) =>
+          previous.map((entry) =>
+            entry.key === pendingEntry.key ? { ...entry, saveState: 'unsaved' } : entry,
+          ),
+        );
+      }
+    }
+
+    retryingRef.current = false;
+    setRetrying(false);
+    const remaining = entriesRef.current.filter((entry) => entry.saveState === 'unsaved').length;
+    if (remaining > 0 && failureVariant) {
+      setQuota({ variant: failureVariant, unsavedCount: remaining });
+      if (savedCount > 0) {
+        setLiveMessage(`${savedCount} laporan tersimpan, ${remaining} laporan belum tersimpan.`);
+      }
+    } else if (savedCount > 0) {
+      setLiveMessage(`${savedCount} laporan berhasil disimpan di browser ini.`);
+    }
+  };
 
   const handleFiles = async (fileList: FileList | File[] | null): Promise<void> => {
     if (!fileList) return;
     const files = Array.from(fileList);
     if (files.length === 0) return;
+    if (lockedRef.current) return;
 
     const session = sessionRef.current + 1;
     sessionRef.current = session;
-    setResults([]);
     setGlobalError(null);
     setBusy(true);
 
     try {
-      for (const file of files) {
+      let savedInBatch = 0;
+      let duplicateInBatch = 0;
+      let failureVariant: FailureVariant | null = null;
+
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
+        if (!file) continue;
         const [result] = await readBatch([file]);
         if (sessionRef.current !== session) return;
-        if (result) setResults((previous) => [...previous, result]);
+        if (!result) continue;
+
+        const id = result.fingerprint ?? `tanpa-sidik-${index}`;
+        const savable = hasTransactions(result) && Boolean(result.fingerprint);
+        const existing = savable
+          ? entriesRef.current.find((entry) => entry.id === id && hasTransactions(entry.result))
+          : undefined;
+
+        if (existing) {
+          duplicateInBatch += 1;
+          updateEntries((previous) =>
+            previous.map((entry) =>
+              entry.key === existing.key ? { ...entry, duplicate: true } : entry,
+            ),
+          );
+          continue;
+        }
+
+        const storageUnavailable = statusRef.current === 'unavailable';
+        const canSave = savable && !storageUnavailable;
+        const key = canSave ? id : `sesi-${session}-${index}`;
+        const entry: ReportEntry = {
+          key,
+          id,
+          result,
+          saveState: canSave ? 'saving' : 'not-persisted',
+        };
+        updateEntries((previous) => [...previous, entry]);
+        if (!canSave) continue;
+
+        const outcome = await attemptSave(entry);
+        if (sessionRef.current !== session) return;
+        if (outcome.ok) {
+          savedInBatch += 1;
+          lastSavedAtRef.current = outcome.savedAt;
+          setLastSavedAt(outcome.savedAt);
+          if (statusRef.current === 'loading') updateStorageStatus('ready');
+          updateEntries((previous) =>
+            previous.map((item) => (item.key === key ? { ...item, saveState: 'saved' } : item)),
+          );
+        } else if (outcome.variant === 'unavailable') {
+          updateStorageStatus('unavailable');
+          updateEntries((previous) =>
+            previous.map((item) =>
+              item.key === key ? { ...item, saveState: 'not-persisted' } : item,
+            ),
+          );
+        } else {
+          failureVariant = outcome.variant;
+          updateEntries((previous) =>
+            previous.map((item) => (item.key === key ? { ...item, saveState: 'unsaved' } : item)),
+          );
+        }
+      }
+
+      if (sessionRef.current !== session) return;
+      if (failureVariant) {
+        const remaining = entriesRef.current.filter(
+          (entry) => entry.saveState === 'unsaved',
+        ).length;
+        setQuota({ variant: failureVariant, unsavedCount: remaining });
+      }
+      if (savedInBatch > 0) {
+        setLiveMessage(`${savedInBatch} laporan tersimpan di browser ini.`);
+      } else if (duplicateInBatch > 0) {
+        setLiveMessage('Berkas ini sudah pernah diimpor sebelumnya.');
       }
     } catch {
       if (sessionRef.current === session) {
         setGlobalError('Terjadi kendala saat membaca berkas. Coba pilih ulang berkas.');
       }
     } finally {
-      if (sessionRef.current === session) setBusy(false);
+      if (sessionRef.current === session) {
+        busyRef.current = false;
+        setBusy(false);
+      }
     }
   };
 
@@ -643,32 +932,137 @@ export default function App() {
   };
 
   const openPicker = (): void => {
-    if (!busy) inputRef.current?.click();
+    if (!locked) inputRef.current?.click();
   };
 
   const onDragOver = (event: DragEvent<HTMLButtonElement>): void => {
     event.preventDefault();
-    if (!busy) setDragging(true);
+    if (!locked) setDragging(true);
   };
 
   const onDrop = (event: DragEvent<HTMLButtonElement>): void => {
     event.preventDefault();
     setDragging(false);
-    if (busy) return;
+    if (locked) return;
     void handleFiles(event.dataTransfer.files);
   };
 
-  const clearResults = (): void => {
-    sessionRef.current += 1;
-    setResults([]);
-    setBusy(false);
-    setGlobalError(null);
-    setDragging(false);
-    if (inputRef.current) inputRef.current.value = '';
+  const deleteTarget = deleteTargetKey
+    ? (entries.find((entry) => entry.key === deleteTargetKey) ?? null)
+    : null;
+  const sourceEntry = sourceRequest
+    ? (entries.find((entry) => entry.key === sourceRequest.entryKey) ?? null)
+    : null;
+
+  const requestDeleteReport = (entryKey: string): void => {
+    if (lockedRef.current) return;
+    if (!entriesRef.current.some((entry) => entry.key === entryKey)) return;
+    setDeleteError(null);
+    setDeleteTargetKey(entryKey);
   };
 
+  const cancelDeleteReport = (): void => {
+    if (deletingRef.current) return;
+    setDeleteTargetKey(null);
+    setDeleteError(null);
+  };
+
+  const confirmDeleteReport = async (): Promise<void> => {
+    const target = deleteTarget;
+    if (!target || deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    setDeleteError(null);
+    let removedSaved = false;
+    try {
+      if (target.saveState === 'saved') {
+        await store.remove(target.id);
+        removedSaved = true;
+      }
+      updateEntries((previous) => previous.filter((entry) => entry.key !== target.key));
+      setDeleteTargetKey(null);
+      setDeleting(false);
+      deletingRef.current = false;
+      const remainingSaved = entriesRef.current.filter(
+        (entry) => entry.saveState === 'saved',
+      ).length;
+      if (removedSaved) {
+        setLiveMessage(
+          remainingSaved > 0
+            ? `Laporan ${target.result.fileName} dihapus. Tersisa ${remainingSaved} laporan tersimpan.`
+            : `Laporan ${target.result.fileName} dihapus. Belum ada laporan tersimpan.`,
+        );
+      } else {
+        setLiveMessage(`${target.result.fileName} dihapus dari daftar sesi ini.`);
+      }
+      pendingFocusRef.current = entriesRef.current.length > 0 ? 'results-heading' : 'storage-title';
+      if (entriesRef.current.some((entry) => entry.saveState === 'unsaved')) {
+        void retryUnsaved();
+      }
+    } catch {
+      deletingRef.current = false;
+      setDeleting(false);
+      setDeleteError('Laporan belum terhapus. Data tidak berubah. Coba lagi.');
+    }
+  };
+
+  const requestDeleteAll = (): void => {
+    if (lockedRef.current) return;
+    setDeleteError(null);
+    setDeleteAllOpen(true);
+  };
+
+  const cancelDeleteAll = (): void => {
+    if (deletingRef.current) return;
+    setDeleteAllOpen(false);
+    setDeleteError(null);
+  };
+
+  const confirmDeleteAll = async (): Promise<void> => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await store.remove('all');
+      sessionRef.current += 1;
+      entriesRef.current = [];
+      setEntries([]);
+      busyRef.current = false;
+      setBusy(false);
+      setRetrying(false);
+      retryingRef.current = false;
+      setDragging(false);
+      if (inputRef.current) inputRef.current.value = '';
+      lastSavedAtRef.current = undefined;
+      setLastSavedAt(undefined);
+      setRules(emptyRules());
+      setDeleteAllOpen(false);
+      setQuota(null);
+      setSourceRequest(null);
+      deletingRef.current = false;
+      setDeleting(false);
+      pendingFocusRef.current = 'storage-title';
+      setLiveMessage('Semua data Rekon sudah dihapus dari browser ini.');
+    } catch {
+      deletingRef.current = false;
+      setDeleting(false);
+      setDeleteError('Data belum terhapus dan masih utuh. Coba lagi.');
+    }
+  };
+
+  const persistedEntries = entries.filter((entry) => entry.saveState === 'saved');
+  const persistedReportCount = persistedEntries.length;
+  const persistedTransactionCount = persistedEntries.reduce(
+    (total, entry) => total + countTransactions(entry.result),
+    0,
+  );
+  const unsavedCount = entries.filter((entry) => entry.saveState === 'unsaved').length;
+  const rulesPresent = hasAnyRule(rules);
+  const hasData = entries.length > 0;
+
   return (
-    <div className="page">
+    <div className={`page${hasData ? ' page--has-data' : ''}`}>
       <header className="topbar">
         <a className="brand" href="./" aria-label="Rekon, kembali ke awal">
           <BrandMark />
@@ -702,7 +1096,7 @@ export default function App() {
                 <CheckIcon /> Tanpa unggah
               </li>
               <li>
-                <CheckIcon /> Tanpa data tersimpan
+                <CheckIcon /> Tersimpan di browser ini
               </li>
             </ul>
           </div>
@@ -727,7 +1121,7 @@ export default function App() {
               onDragEnter={onDragOver}
               onDragLeave={() => setDragging(false)}
               onDrop={onDrop}
-              disabled={busy}
+              disabled={locked}
               aria-describedby="dropzone-hint"
             >
               <span className="dropzone-icon">
@@ -754,13 +1148,28 @@ export default function App() {
             </button>
             <p id="dropzone-hint" className="picker-hint">
               <LockIcon />
-              PDF tidak pernah meninggalkan perangkat ini. Menutup atau memuat ulang halaman
-              menghapus hasil.
+              PDF tidak pernah meninggalkan perangkat ini. Hasil impor tersimpan otomatis di browser
+              ini dan bisa dihapus kapan saja.
             </p>
           </div>
         </section>
 
         <section className="results" aria-label="Hasil pembacaan">
+          {storageStatus === 'unavailable' && (
+            <div className="notice notice-warning" role="status">
+              <span className="notice-icon">
+                <WarningIcon />
+              </span>
+              <div>
+                <strong>Penyimpanan browser tidak tersedia</strong>
+                <p>
+                  Rekon tetap bisa membaca PDF, tetapi hasil impor hanya bertahan sampai halaman
+                  ditutup dan tidak akan tersimpan di browser ini.
+                </p>
+              </div>
+            </div>
+          )}
+
           {globalError && (
             <div className="notice notice-danger" role="alert">
               <span className="notice-icon">
@@ -773,7 +1182,7 @@ export default function App() {
             </div>
           )}
 
-          {busy && results.length === 0 && (
+          {busy && entries.length === 0 && (
             <div className="reading-card" role="status" aria-live="polite">
               <span className="spinner" aria-hidden="true" />
               <div>
@@ -783,11 +1192,20 @@ export default function App() {
             </div>
           )}
 
-          {results.length > 0 && (
-            <BatchResults results={results} busy={busy} onClear={clearResults} />
+          {hasData && (
+            <BatchResults
+              entries={entries}
+              busy={busy}
+              locked={locked}
+              onRequestDelete={requestDeleteReport}
+              onOpenPage={(entryKey, page) => {
+                if (lockedRef.current) return;
+                setSourceRequest({ entryKey, page });
+              }}
+            />
           )}
 
-          {!busy && results.length === 0 && !globalError && (
+          {!busy && !hasData && !globalError && storageStatus !== 'loading' && (
             <section className="info-card" aria-label="Yang ditampilkan Rekon">
               <p className="eyebrow">Yang ditampilkan</p>
               <div className="info-grid">
@@ -820,14 +1238,70 @@ export default function App() {
             </section>
           )}
         </section>
+
+        <StoragePanel
+          status={storageStatus}
+          persistedReports={persistedReportCount}
+          persistedTransactions={persistedTransactionCount}
+          unsavedReports={unsavedCount}
+          lastSavedAt={lastSavedAt}
+          hasRules={rulesPresent}
+          busy={locked}
+          onRequestClearAll={requestDeleteAll}
+          headingRef={storageTitleRef}
+        />
       </main>
 
       <footer className="footer">
         <span className="footer-brand">Rekon</span>
         <span>
-          Semua pembacaan terjadi di browser ini. Tidak ada berkas yang dikirim ke server.
+          Semua pembacaan terjadi di browser ini. Tidak ada berkas yang dikirim ke server. Data
+          tersimpan di browser ini sampai Anda menghapusnya.
         </span>
       </footer>
+
+      <div id="results-live" className="sr-only" role="status" aria-live="polite">
+        {liveMessage}
+      </div>
+
+      <DeleteReportDialog
+        open={deleteTarget !== null}
+        busy={deleting}
+        fileName={deleteTarget?.result.fileName ?? ''}
+        meta={deleteTarget ? dialogSubjectMeta(deleteTarget.result) : ''}
+        error={deleteError}
+        onCancel={cancelDeleteReport}
+        onConfirm={() => void confirmDeleteReport()}
+      />
+      <DeleteAllDialog
+        open={deleteAllOpen}
+        busy={deleting}
+        reportCount={persistedReportCount}
+        transactionCount={persistedTransactionCount}
+        unsavedCount={unsavedCount}
+        hasRules={rulesPresent}
+        error={deleteError}
+        onCancel={cancelDeleteAll}
+        onConfirm={() => void confirmDeleteAll()}
+      />
+      <QuotaDialog
+        open={quota !== null}
+        variant={quota?.variant ?? 'quota'}
+        unsavedCount={quota?.unsavedCount ?? 0}
+        busy={retrying}
+        onDismiss={() => setQuota(null)}
+        onRetry={() => {
+          setQuota(null);
+          void retryUnsaved();
+        }}
+      />
+      <PdfSourceDialogs
+        request={sourceRequest}
+        report={
+          sourceEntry ? { fileName: sourceEntry.result.fileName, result: sourceEntry.result } : null
+        }
+        onCloseRequest={() => setSourceRequest(null)}
+      />
     </div>
   );
 }

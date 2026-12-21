@@ -194,3 +194,55 @@ export async function extractPdfPages(data: ArrayBuffer): Promise<Page[]> {
     await loadingTask.destroy().catch(() => undefined);
   }
 }
+
+/**
+ * Merender satu halaman PDF asli ke kanvas untuk viewer halaman sumber.
+ * Hanya berjalan di browser; byte PDF tetap di memori dan tidak pernah disimpan.
+ */
+export async function renderPdfPageToCanvas(
+  data: ArrayBuffer,
+  pageNumber: number,
+  canvas: HTMLCanvasElement,
+  maxWidth: number,
+): Promise<{ width: number; height: number }> {
+  const worker = getSharedWorker();
+  const loadingTask = getDocument({
+    data: new Uint8Array(data),
+    useSystemFonts: true,
+    disableAutoFetch: true,
+    disableStream: true,
+    ...(worker ? { worker } : {}),
+  });
+
+  let document: Awaited<typeof loadingTask.promise>;
+  try {
+    document = await loadingTask.promise;
+  } catch (error) {
+    await loadingTask.destroy().catch(() => undefined);
+    throw classifyError(error);
+  }
+
+  try {
+    const page = await document.getPage(pageNumber);
+    const base = page.getViewport({ scale: 1 });
+    const available = maxWidth > 0 ? maxWidth : base.width;
+    const scale = Math.max(0.2, available / base.width);
+    const ratio = Math.min(
+      typeof window === 'undefined' ? 1 : Math.max(1, window.devicePixelRatio || 1),
+      2,
+    );
+    const cssViewport = page.getViewport({ scale });
+    const renderViewport = page.getViewport({ scale: scale * ratio });
+    canvas.width = Math.max(1, Math.round(renderViewport.width));
+    canvas.height = Math.max(1, Math.round(renderViewport.height));
+    canvas.style.width = `${Math.round(cssViewport.width)}px`;
+    canvas.style.height = `${Math.round(cssViewport.height)}px`;
+    await page.render({ canvas, viewport: renderViewport }).promise;
+    page.cleanup();
+    return { width: Math.round(cssViewport.width), height: Math.round(cssViewport.height) };
+  } catch (error) {
+    throw classifyError(error);
+  } finally {
+    await loadingTask.destroy().catch(() => undefined);
+  }
+}

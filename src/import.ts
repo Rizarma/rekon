@@ -2,8 +2,9 @@ import { detectBcaVariant, isBcaStatement, parseBca } from './adapters/bca';
 import { selectAdapter, type StatementAdapter } from './adapters/registry';
 import { detectSeaBankVariant, isSeaBankStatement, parseSeaBank } from './adapters/seabank';
 import { PdfReadError, extractPdfPages } from './pdf';
+import { sha256Hex } from './sha256';
 import { validate } from './validate';
-import type { ImportResult, ImportStatus, Statement, Warning, WarningCode } from './model';
+import type { ImportResult, ImportStatus, Page, Statement, Warning, WarningCode } from './model';
 
 /**
  * Daftar adapter yang dikenali berdasarkan isi PDF. Menambah varian laporan baru
@@ -35,6 +36,46 @@ function ambiguousMessage(labels: string[], variants: string[]): string {
   return `Laporan ini cocok dengan lebih dari satu penyedia (${labels.join(' dan ')}), sehingga variannya tidak dapat dipastikan dari isi berkas. Berkas dilewati tanpa menebak varian atau angkanya.`;
 }
 
+function toHex(bytes: Uint8Array): string {
+  let hex = '';
+  for (const byte of bytes) hex += byte.toString(16).padStart(2, '0');
+  return hex;
+}
+
+/**
+ * SHA-256 dari byte berkas asli. Memakai Web Crypto bila tersedia dan jatuh ke
+ * implementasi sinkron saat konteks tidak aman atau Web Crypto tidak ada.
+ */
+export async function computeFileFingerprint(buffer: ArrayBuffer): Promise<string> {
+  const subtle =
+    typeof globalThis.crypto === 'object' && globalThis.crypto !== null
+      ? globalThis.crypto.subtle
+      : undefined;
+  if (subtle && typeof subtle.digest === 'function') {
+    try {
+      const digest = await subtle.digest('SHA-256', buffer);
+      return toHex(new Uint8Array(digest));
+    } catch {
+      // Web Crypto tidak tersedia untuk konteks ini; pakai fallback sinkron di bawah.
+    }
+  }
+  return sha256Hex(new Uint8Array(buffer));
+}
+
+/** SHA-256 teks terekstrak tiap halaman: sidik isi halaman untuk memeriksa kecocokan PDF pilihan ulang. */
+export function computePageFingerprints(pages: Page[]): string[] {
+  return pages.map((page) =>
+    sha256Hex(
+      page.lines
+        .map((line) => line.text.replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join('\n'),
+    ),
+  );
+}
+
+type ResultExtra = Pick<ImportResult, 'fingerprint' | 'pageFingerprints'>;
+
 function problem(
   fileName: string,
   status: ImportStatus,
@@ -42,6 +83,7 @@ function problem(
   message: string,
   pageCount?: number,
   severity: Warning['severity'] = 'error',
+  extra: ResultExtra = {},
 ): ImportResult {
   return {
     fileName,
@@ -49,6 +91,8 @@ function problem(
     statements: [],
     warnings: [{ code, message, severity }],
     ...(pageCount === undefined ? {} : { pageCount }),
+    ...(extra.fingerprint ? { fingerprint: extra.fingerprint } : {}),
+    ...(extra.pageFingerprints ? { pageFingerprints: extra.pageFingerprints } : {}),
   };
 }
 
@@ -69,7 +113,10 @@ async function readOneFile(file: File): Promise<ImportResult> {
     return problem(fileName, 'invalid', 'invalid-pdf', 'Berkas tidak dapat dibaca dari perangkat.');
   }
 
-  let pages;
+  // Sidik dihitung sebelum ekstraksi karena pdf.js dapat memindahkan buffer ke worker.
+  const fingerprint = await computeFileFingerprint(buffer);
+
+  let pages: Page[];
   try {
     pages = await extractPdfPages(buffer);
   } catch (error) {
@@ -80,6 +127,9 @@ async function readOneFile(file: File): Promise<ImportResult> {
           'locked',
           'encrypted-pdf',
           `${error.message} Tidak ada transaksi yang dibaca.`,
+          undefined,
+          'error',
+          { fingerprint },
         );
       }
       return problem(
@@ -87,6 +137,9 @@ async function readOneFile(file: File): Promise<ImportResult> {
         'invalid',
         'invalid-pdf',
         `${error.message} Tidak ada transaksi yang dibaca.`,
+        undefined,
+        'error',
+        { fingerprint },
       );
     }
     return problem(
@@ -94,6 +147,9 @@ async function readOneFile(file: File): Promise<ImportResult> {
       'invalid',
       'invalid-pdf',
       'Berkas tidak dapat dibaca sebagai PDF. Tidak ada transaksi yang dibaca.',
+      undefined,
+      'error',
+      { fingerprint },
     );
   }
 
@@ -105,8 +161,12 @@ async function readOneFile(file: File): Promise<ImportResult> {
       'invalid-pdf',
       'Berkas PDF tidak memiliki halaman yang dapat dibaca.',
       pageCount,
+      'error',
+      { fingerprint },
     );
   }
+
+  const pageFingerprints = computePageFingerprints(pages);
 
   const hasText = pages.some((page) => page.lines.some((line) => line.text.trim().length > 0));
   if (!hasText) {
@@ -116,6 +176,8 @@ async function readOneFile(file: File): Promise<ImportResult> {
       'scanned-pdf',
       'PDF ini tidak berisi teks yang bisa dibaca (kemungkinan hasil pindai atau gambar). Rekon belum membaca PDF pindai, jadi tidak ada transaksi yang diambil.',
       pageCount,
+      'error',
+      { fingerprint, pageFingerprints },
     );
   }
 
@@ -127,6 +189,8 @@ async function readOneFile(file: File): Promise<ImportResult> {
       'unknown-format',
       `Format laporan belum dikenali sebagai laporan rekening ${SUPPORTED_LABELS}. Tidak ada transaksi yang diambil dari berkas ini.`,
       pageCount,
+      'error',
+      { fingerprint, pageFingerprints },
     );
   }
   if (selection.status === 'ambiguous') {
@@ -137,6 +201,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
       ambiguousMessage(selection.labels, selection.variants),
       pageCount,
       'warning',
+      { fingerprint, pageFingerprints },
     );
   }
 
@@ -154,6 +219,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
         OVERFLOW_MESSAGE,
         pageCount,
         'warning',
+        { fingerprint, pageFingerprints },
       );
     }
     return problem(
@@ -163,6 +229,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
       'Terjadi kendala saat membaca isi berkas ini. Tidak ada transaksi yang diambil dari berkas ini.',
       pageCount,
       'error',
+      { fingerprint, pageFingerprints },
     );
   }
 
@@ -172,6 +239,8 @@ async function readOneFile(file: File): Promise<ImportResult> {
     statements,
     warnings,
     pageCount,
+    fingerprint,
+    pageFingerprints,
   };
 }
 

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 
-import { readBatch } from '../src/import';
+import { describe, expect, it, vi } from 'vitest';
+
+import { computeFileFingerprint, readBatch } from '../src/import';
 import {
   buildAmbiguousBankPdf,
   buildBcaStatementPdf,
@@ -387,6 +389,41 @@ describe('readBatch', () => {
     expect(result?.warnings[0]?.message.toLowerCase()).toContain('belum dapat dilakukan');
   });
 
+  it('mencatat sidik isi berkas SHA-256 dan sidik teks per halaman tanpa menyimpan byte PDF', async () => {
+    const bytes = buildBcaStatementPdf();
+    const expectedFileHash = createHash('sha256').update(bytes).digest('hex');
+    const [first] = await readBatch([pdfFile(bytes, 'nama-satu.pdf')]);
+    const [renamed] = await readBatch([pdfFile(bytes, 'nama-lain.pdf')]);
+    const [different] = await readBatch([
+      pdfFile(buildBcaStatementPdf({ closingBalance: '9,999,999.00' }), 'nama-satu.pdf'),
+    ]);
+
+    expect(first?.fingerprint).toBe(expectedFileHash);
+    expect(first?.pageFingerprints).toHaveLength(2);
+    expect(first?.pageFingerprints?.every((value) => /^[0-9a-f]{64}$/.test(value))).toBe(true);
+    expect(renamed?.fingerprint).toBe(first?.fingerprint);
+    expect(renamed?.pageFingerprints).toEqual(first?.pageFingerprints);
+    expect(different?.fingerprint).not.toBe(first?.fingerprint);
+    expect(different?.pageFingerprints?.[0]).toBe(first?.pageFingerprints?.[0]);
+    expect(different?.pageFingerprints?.[1]).not.toBe(first?.pageFingerprints?.[1]);
+    expect(JSON.stringify(first)).not.toContain('%PDF');
+
+    const directBuffer = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    ) as ArrayBuffer;
+    expect(await computeFileFingerprint(directBuffer)).toBe(expectedFileHash);
+
+    const spy = vi
+      .spyOn(globalThis.crypto.subtle, 'digest')
+      .mockRejectedValueOnce(new Error('Web Crypto tidak tersedia (simulasi).'));
+    try {
+      expect(await computeFileFingerprint(directBuffer)).toBe(expectedFileHash);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('tidak mengembalikan byte PDF atau dokumen apa pun dari hasil impor', async () => {
     const [result] = await readBatch([pdfFile(buildBcaStatementPdf(), 'valid.pdf')]);
 
@@ -398,6 +435,8 @@ describe('readBatch', () => {
       'statements',
       'warnings',
       'pageCount',
+      'fingerprint',
+      'pageFingerprints',
     ]);
   });
 

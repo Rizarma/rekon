@@ -1,7 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { BatchResults } from '../src/App';
+import App, { BatchResults, ResultCard, type ReportEntry } from '../src/App';
+import {
+  DeleteAllDialog,
+  DeleteReportDialog,
+  QuotaDialog,
+  StoragePanel,
+  type StoragePanelProps,
+} from '../src/Data';
+import { PdfSourceDialogs } from '../src/PdfViewerDialog';
 import { readBatch } from '../src/import';
 import type { ImportResult, Statement } from '../src/model';
 import {
@@ -26,7 +34,20 @@ function bucket(html: string, marker: string): string {
   return html.slice(start, end + '</article>'.length);
 }
 
-async function mixedBatch() {
+function displayEntries(results: ImportResult[]): ReportEntry[] {
+  return results.map((result, index) => {
+    const key = result.fingerprint ?? `uji-${index}`;
+    const hasRows = result.statements.some((statement) => statement.rows.length > 0);
+    return {
+      key,
+      id: key,
+      result,
+      saveState: hasRows ? 'saved' : 'not-persisted',
+    };
+  });
+}
+
+async function mixedBatch(): Promise<ImportResult[]> {
   const files = [
     pdfFile(buildBcaStatementPdf(), 'laporan-valid.pdf'),
     pdfFile(buildTahapanStatementPdf({ currency: 'USD' }), 'tahapan-usd.pdf'),
@@ -41,10 +62,22 @@ async function mixedBatch() {
   return readBatch(files);
 }
 
+function panelProps(overrides: Partial<StoragePanelProps> = {}): StoragePanelProps {
+  return {
+    status: 'ready',
+    persistedReports: 0,
+    persistedTransactions: 0,
+    unsavedReports: 0,
+    hasRules: false,
+    onRequestClearAll: () => undefined,
+    ...overrides,
+  };
+}
+
 describe('BatchResults', () => {
-  it('menampilkan periode, status, dan ringkasan per status serta mata uang secara terpisah', async () => {
+  it('menampilkan periode, status, ringkasan per status serta mata uang, chip simpan, dan tombol hapus', async () => {
     const results = await mixedBatch();
-    const html = renderToStaticMarkup(<BatchResults results={results} />);
+    const html = renderToStaticMarkup(<BatchResults entries={displayEntries(results)} />);
 
     expect(html).toContain('9 berkas · 12 halaman');
     expect(html).toContain(
@@ -53,6 +86,7 @@ describe('BatchResults', () => {
     expect(html).toContain(
       'BCA · Rekening Tahapan · Periode November 2026 · 6 transaksi · 2 halaman',
     );
+    expect(html).not.toContain('Bersihkan hasil');
 
     const statuses = [...html.matchAll(/aria-label="Status berkas: ([^"]+)"/g)].map(
       (match) => match[1],
@@ -127,7 +161,14 @@ describe('BatchResults', () => {
 
     expect(html).toContain('Saldo tidak cocok');
     expect(html).toContain('Saldo belum terverifikasi');
-    expect(html).toContain('Halaman 1, 2');
+    expect(html).not.toContain('Halaman 1, 2');
+    expect(html).toContain('Buka halaman 1 dari laporan-valid.pdf');
+    expect(html).toContain('Buka halaman 2 dari laporan-valid.pdf');
+    expect(html).toContain('Halaman sumber bisa dibuka dengan memilih ulang PDF aslinya.');
+    expect(html).toContain('save-state-saved');
+    expect(html).toContain('Tersimpan');
+    expect(html).toContain('Tidak disimpan');
+    expect((html.match(/>Hapus laporan</g) ?? []).length).toBe(9);
     expect(html).toContain('tahapan-usd.pdf');
   });
 
@@ -137,7 +178,9 @@ describe('BatchResults', () => {
     ]);
     expect(result).toBeDefined();
 
-    const html = renderToStaticMarkup(<BatchResults results={result ? [result] : []} />);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
 
     expect(html).toContain('Periode tidak tersedia');
     expect(html).not.toContain('November 2026');
@@ -149,11 +192,14 @@ describe('BatchResults', () => {
   it('menampilkan penanda periode tidak tersedia pada berkas yang tidak dapat dibaca', async () => {
     const [result] = await readBatch([pdfFile(buildImageOnlyPdf(), 'pindai.pdf')]);
 
-    const html = renderToStaticMarkup(<BatchResults results={result ? [result] : []} />);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
 
     expect(html).toContain('Tidak ada transaksi terbaca · Periode tidak tersedia');
     expect(html).toContain('Status berkas: Ditolak');
     expect(html).toContain('PDF pindai tanpa teks');
+    expect(html).toContain('Tidak disimpan');
   });
 
   it('menampilkan peringatan konflik PERIODE dan tidak menandai berkasnya terverifikasi', async () => {
@@ -161,7 +207,9 @@ describe('BatchResults', () => {
       pdfFile(buildTahapanStatementPdf({ periodPage2: 'NOVEMBER 2027' }), 'konflik-periode.pdf'),
     ]);
 
-    const html = renderToStaticMarkup(<BatchResults results={result ? [result] : []} />);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
 
     expect(html).toContain('Status berkas: Perlu ditinjau');
     expect(html).not.toContain('Status berkas: Terverifikasi');
@@ -175,7 +223,9 @@ describe('BatchResults', () => {
     const [result] = await readBatch([
       pdfFile(buildSeaBankStatementPdf(), 'seabank-januari-sintetis.pdf'),
     ]);
-    const html = renderToStaticMarkup(<BatchResults results={result ? [result] : []} />);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
 
     expect(html).toContain(
       'SeaBank · Rekening Tabungan · Periode Januari 2026 · 8 transaksi · 2 halaman',
@@ -188,7 +238,8 @@ describe('BatchResults', () => {
     expect(html).toContain('entry-tag entry-tag-tax">Pajak<');
     expect(html).not.toContain('entry-tag-other');
     expect(html).toContain('PEMBAYARAN BELANJA ONLINE TOKO SINTETIS CONTOH');
-    expect(html).toContain('Halaman 1, 2');
+    expect(html).toContain('aria-label="Buka halaman 1 dari seabank-januari-sintetis.pdf"');
+    expect(html).toContain('aria-label="Buka halaman 2 dari seabank-januari-sintetis.pdf"');
     expect(html).toContain('Masuk Rp515.500,00');
     expect(html).toContain('Keluar Rp453.600,00');
   });
@@ -218,26 +269,26 @@ describe('BatchResults', () => {
       ],
       warnings: [],
     };
-    const results: ImportResult[] = [
+    const result: ImportResult = {
+      fileName: 'besar-a.pdf',
+      status: 'ok',
+      statements: [largeStatement],
+      warnings: [],
+      pageCount: 1,
+    };
+    const entries: ReportEntry[] = [
+      { key: 'besar-a', id: 'besar-a', result, saveState: 'saved' },
       {
-        fileName: 'besar-a.pdf',
-        status: 'ok',
-        statements: [largeStatement],
-        warnings: [],
-        pageCount: 1,
-      },
-      {
-        fileName: 'besar-b.pdf',
-        status: 'ok',
-        statements: [largeStatement],
-        warnings: [],
-        pageCount: 1,
+        key: 'besar-b',
+        id: 'besar-b',
+        result: { ...result, fileName: 'besar-b.pdf' },
+        saveState: 'saved',
       },
     ];
 
     let html = '';
     expect(() => {
-      html = renderToStaticMarkup(<BatchResults results={results} />);
+      html = renderToStaticMarkup(<BatchResults entries={entries} />);
     }).not.toThrow();
     expect(html).toContain('2 berkas · 2 halaman');
     expect(html).toContain('besar-a.pdf');
@@ -245,5 +296,230 @@ describe('BatchResults', () => {
     expect(html).toContain('Masuk Rp180.143.985.094.819,82');
     expect(html).toContain('Keluar Rp180.143.985.094.819,82');
     expect(html).not.toContain('RangeError');
+  });
+
+  it('menampilkan chip status simpan, catatan duplikat, dan tombol yang terkunci saat sibuk', async () => {
+    const [result] = await readBatch([pdfFile(buildBcaStatementPdf(), 'contoh.pdf')]);
+    const base = result ? displayEntries([result])[0] : undefined;
+    expect(base).toBeDefined();
+    const entry = base as ReportEntry;
+
+    const saving = renderToStaticMarkup(
+      <BatchResults entries={[{ ...entry, saveState: 'saving' }]} busy />,
+    );
+    expect(saving).toContain('Menyimpan…');
+    expect(saving).toContain('Membaca berkas berikutnya…');
+
+    const unsaved = renderToStaticMarkup(
+      <BatchResults entries={[{ ...entry, saveState: 'unsaved', duplicate: true }]} locked />,
+    );
+    expect(unsaved).toContain('Belum tersimpan');
+    expect(unsaved).toContain('Berkas ini sudah pernah diimpor sebelumnya.');
+    expect(unsaved).not.toContain('Halaman sumber bisa dibuka dengan memilih ulang PDF aslinya.');
+    expect(unsaved).toMatch(/<button[^>]*class="btn-danger-quiet card-delete"[^>]*disabled/);
+    expect(unsaved).toMatch(/<button[^>]*class="source-page source-page-btn"[^>]*disabled/);
+  });
+});
+
+describe('StoragePanel', () => {
+  it('menampilkan state memuat, kosong, terisi, belum tersimpan, dan tidak tersedia', () => {
+    const loading = renderToStaticMarkup(<StoragePanel {...panelProps({ status: 'loading' })} />);
+    expect(loading).toContain('Data tersimpan di browser ini');
+    expect(loading).toContain('Memeriksa data tersimpan…');
+    expect(loading).toMatch(/<button[^>]*class="btn-danger-quiet storage-action"[^>]*disabled/);
+
+    const empty = renderToStaticMarkup(<StoragePanel {...panelProps()} />);
+    expect(empty).toContain('Belum ada data tersimpan.');
+    expect(empty).toContain('Hasil impor akan tersimpan otomatis di browser ini.');
+    expect(empty).toMatch(/<button[^>]*class="btn-danger-quiet storage-action"[^>]*disabled/);
+    expect(empty).toContain('Rincian penyimpanan');
+    expect(empty).toContain('Yang tidak disimpan: berkas PDF asli.');
+
+    const filled = renderToStaticMarkup(
+      <StoragePanel
+        {...panelProps({
+          persistedReports: 3,
+          persistedTransactions: 412,
+          unsavedReports: 2,
+          lastSavedAt: '2026-12-21T07:05:00.000Z',
+          hasRules: true,
+        })}
+      />,
+    );
+    expect(filled).toContain('3 laporan · 412 transaksi');
+    expect(filled).toContain('2 laporan belum tersimpan');
+    expect(filled).toContain('Terakhir disimpan 21/12/2026');
+    expect(filled).toMatch(/<button[^>]*class="btn-danger-quiet storage-action"[^>]*>/);
+    expect(filled).not.toMatch(/<button[^>]*class="btn-danger-quiet storage-action"[^>]*disabled/);
+
+    const unavailable = renderToStaticMarkup(
+      <StoragePanel {...panelProps({ status: 'unavailable' })} />,
+    );
+    expect(unavailable).toContain('Penyimpanan browser tidak tersedia di jendela ini.');
+    expect(unavailable).toMatch(/<button[^>]*class="btn-danger-quiet storage-action"[^>]*disabled/);
+
+    const aloneUnsaved = renderToStaticMarkup(
+      <StoragePanel {...panelProps({ unsavedReports: 1 })} />,
+    );
+    expect(aloneUnsaved).toContain('Belum ada data tersimpan.');
+    expect(aloneUnsaved).toContain('1 laporan belum tersimpan');
+    expect(aloneUnsaved).toMatch(/<button[^>]*class="btn-danger-quiet storage-action"[^>]*>/);
+  });
+});
+
+describe('Dialog Issue #8', () => {
+  it('dialog hapus satu laporan memuat subjek, peringatan, dan aksi yang benar', () => {
+    const html = renderToStaticMarkup(
+      <DeleteReportDialog
+        open
+        fileName="laporan-contoh.pdf"
+        meta="BCA · Rekening Tahapan · 5 transaksi"
+        error={null}
+        onCancel={() => undefined}
+        onConfirm={() => undefined}
+      />,
+    );
+    expect(html).toContain('Hapus laporan ini?');
+    expect(html).toContain('laporan-contoh.pdf');
+    expect(html).toContain('BCA · Rekening Tahapan · 5 transaksi');
+    expect(html).toContain('Tindakan ini tidak bisa dibatalkan.');
+    expect(html).toContain('ringkasan dihitung ulang.');
+    expect(html).toContain('>Batal</button>');
+    expect(html).toContain('>Hapus laporan</button>');
+
+    const withError = renderToStaticMarkup(
+      <DeleteReportDialog
+        open
+        busy
+        fileName="laporan-contoh.pdf"
+        meta="BCA · Rekening Tahapan · 5 transaksi"
+        error="Laporan belum terhapus. Data tidak berubah. Coba lagi."
+        onCancel={() => undefined}
+        onConfirm={() => undefined}
+      />,
+    );
+    expect(withError).toContain('Laporan belum terhapus. Data tidak berubah. Coba lagi.');
+    expect(withError).toContain('Menghapus…');
+  });
+
+  it('dialog hapus semua mewajibkan centang sebelum tombol destruktif aktif', () => {
+    const html = renderToStaticMarkup(
+      <DeleteAllDialog
+        open
+        reportCount={3}
+        transactionCount={412}
+        unsavedCount={1}
+        hasRules
+        error={null}
+        onCancel={() => undefined}
+        onConfirm={() => undefined}
+      />,
+    );
+    expect(html).toContain('Hapus semua data Rekon?');
+    expect(html).toContain('3 laporan berisi 412 transaksi');
+    expect(html).toContain('1 laporan sesi ini yang belum tersimpan');
+    expect(html).toContain('Semua aturan dan koreksi yang tersimpan');
+    expect(html).toContain('PDF asli di perangkat Anda tidak ikut terhapus.');
+    expect(html).toContain('Saya paham, data ini tidak bisa dikembalikan');
+    expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*class="check-input"/);
+    expect(html).not.toMatch(/<input[^>]*checked/);
+    expect(html).toMatch(/<button[^>]*class="btn-danger dialog-btn"[^>]*disabled/);
+
+    const emptyDialog = renderToStaticMarkup(
+      <DeleteAllDialog
+        open
+        reportCount={0}
+        transactionCount={0}
+        unsavedCount={0}
+        hasRules={false}
+        error={null}
+        onCancel={() => undefined}
+        onConfirm={() => undefined}
+      />,
+    );
+    expect(emptyDialog).not.toContain('laporan berisi');
+    expect(emptyDialog).not.toContain('Semua aturan dan koreksi yang tersimpan');
+  });
+
+  it('alertdialog kuota penuh dan varian kegagalan lain memakai copy yang tepat', () => {
+    const quota = renderToStaticMarkup(
+      <QuotaDialog
+        open
+        variant="quota"
+        unsavedCount={2}
+        onDismiss={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+    expect(quota).toContain('role="alertdialog"');
+    expect(quota).toContain('Ruang penyimpanan browser penuh');
+    expect(quota).toContain('Data yang sudah tersimpan sebelumnya tetap utuh dan tidak berubah.');
+    expect(quota).toContain('2 laporan belum tersimpan.');
+    expect(quota).toContain('>Mengerti</button>');
+    expect(quota).toContain('>Coba simpan lagi</button>');
+
+    const other = renderToStaticMarkup(
+      <QuotaDialog
+        open
+        variant="other"
+        unsavedCount={1}
+        onDismiss={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+    expect(other).toContain('Hasil belum tersimpan');
+    expect(other).toContain('Pilih Coba simpan lagi untuk mencoba ulang.');
+  });
+
+  it('dialog pilih ulang PDF menyebut nama berkas, halaman, dan petunjuk kecocokan', () => {
+    const html = renderToStaticMarkup(
+      <PdfSourceDialogs
+        request={{ entryKey: 'kunci-1', page: 2 }}
+        report={{
+          fileName: 'laporan-contoh.pdf',
+          result: { fileName: 'laporan-contoh.pdf', status: 'ok', statements: [], warnings: [] },
+        }}
+        onCloseRequest={() => undefined}
+      />,
+    );
+    expect(html).toContain('Pilih ulang PDF asli');
+    expect(html).toContain('laporan-contoh.pdf');
+    expect(html).toContain('untuk');
+    expect(html).toContain('membuka halaman 2');
+    expect(html).toContain('Berkas hanya dibaca di browser ini dan tidak diunggah.');
+    expect(html).toContain('>Batal</button>');
+    expect(html).toContain('Pilih PDF asli');
+  });
+});
+
+describe('App', () => {
+  it('memakai copy penyimpanan baru dan tidak lagi menampilkan tombol Bersihkan hasil', () => {
+    const html = renderToStaticMarkup(<App />);
+
+    expect(html).toContain('Tersimpan di browser ini');
+    expect(html).toContain('Data tersimpan di browser ini');
+    expect(html).toContain('Memeriksa data tersimpan…');
+    expect(html).toContain(
+      'Hasil impor tersimpan otomatis di browser ini dan bisa dihapus kapan saja.',
+    );
+    expect(html).toContain('Data tersimpan di browser ini sampai Anda menghapusnya.');
+    expect(html).toContain('id="results-live"');
+    expect(html).not.toContain('Bersihkan hasil');
+    expect(html).not.toContain('Tanpa data tersimpan');
+    expect(html).not.toContain('menghapus hasil');
+    expect(html).not.toContain('Penyimpanan browser tidak tersedia');
+  });
+});
+
+// Pastikan ResultCard juga dapat dirender mandiri dengan data tersimpan.
+describe('ResultCard', () => {
+  it('merender laporan tersimpan tanpa handler sebagai tombol nonaktif', async () => {
+    const [result] = await readBatch([pdfFile(buildBcaStatementPdf(), 'mandiri.pdf')]);
+    const entry = result ? displayEntries([result])[0] : undefined;
+    expect(entry).toBeDefined();
+    const html = renderToStaticMarkup(<ResultCard entry={entry as ReportEntry} />);
+    expect(html).toContain('data-save-state="saved"');
+    expect(html).toMatch(/<button[^>]*class="btn-danger-quiet card-delete"[^>]*disabled/);
+    expect(html).toMatch(/<button[^>]*class="source-page source-page-btn"[^>]*disabled/);
   });
 });
