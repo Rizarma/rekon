@@ -1,0 +1,41 @@
+# Laporan keuangan, hasil pemrosesan dan data privat
+*.[pP][dD][fF]
+*.[pP][dD][fF].*
+*.pdf-*
+*.pdf_*
+private/
+confidential/
+statements/
+bank-statements/
+raw-data/
+extracted/
+extractions/
+ocr/
+pdf-artifacts/
+imports/
+exports/
+backups/
+*.csv
+*.xlsx
+*.ofx
+*.qif
+*.sqlite*
+*.db
+*.log
+*.zip
+
+# Kredensial dan pengaturan lokal
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets*.json
+
+# Dependensi dan hasil build lokal
+node_modules/
+dist/
