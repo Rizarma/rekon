@@ -10,7 +10,7 @@ const META_KEY = 'meta';
 const RULES_VERSION = 2;
 
 export type DedupeDecision = 'merge' | 'separate';
-type MatchDecision = 'confirmed' | 'separated';
+export type MatchDecision = 'confirmed' | 'separated';
 
 interface DecisionRecord<Decision extends string> {
   decision: Decision;

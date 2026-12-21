@@ -28,7 +28,7 @@ export interface EvidenceRef {
   rowIndex: number;
 }
 
-interface MatchedOrderInfo {
+export interface MatchedOrderInfo {
   service?: string;
   merchant: string;
   externalId?: string;
@@ -36,7 +36,7 @@ interface MatchedOrderInfo {
   paymentMethod?: string;
 }
 
-interface BaseEvent {
+export interface BaseEvent {
   id: string;
   accountKey: string;
   provider: string;
@@ -94,7 +94,7 @@ export interface EventCurrencySummary {
   creditMinor: bigint;
 }
 
-function evidenceId(reportKey: string, statementIndex: number, rowIndex: number): string {
+export function evidenceId(reportKey: string, statementIndex: number, rowIndex: number): string {
   return `${reportKey}:${statementIndex}:${rowIndex}`;
 }
 
@@ -262,8 +262,13 @@ function collectEvents(
 }
 
 /** Kejadian dasar dari laporan mutasi (bukan perkiraan pesanan). */
-function collectLedgerBaseEvents(reports: readonly AnalysisReport[]): BaseEvent[] {
+export function collectLedgerBaseEvents(reports: readonly AnalysisReport[]): BaseEvent[] {
   return collectEvents(reports, 'ledger');
+}
+
+/** Kejadian dasar dari riwayat pesanan Gojek (perkiraan), tidak pernah ikut deduplikasi. */
+export function collectEstimateBaseEvents(reports: readonly AnalysisReport[]): BaseEvent[] {
+  return collectEvents(reports, 'estimate');
 }
 
 export function dedupeDecisionKey(leftId: string, rightId: string): string {
@@ -271,7 +276,7 @@ export function dedupeDecisionKey(leftId: string, rightId: string): string {
   return `dup:${JSON.stringify([a, b])}`;
 }
 
-function parseDecisionKey(key: string, prefix: string): [string, string] | null {
+export function parseDecisionKey(key: string, prefix: string): [string, string] | null {
   if (!key.startsWith(prefix)) return null;
   try {
     const parsed: unknown = JSON.parse(key.slice(prefix.length));

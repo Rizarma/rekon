@@ -3,9 +3,18 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'r
 import {
   analyzeEvents,
   dedupeDeletionImpact,
+  evidenceId,
   withDedupeDecision,
   withoutDedupeDecision,
 } from './analysis/events';
+import {
+  analyzeMatching,
+  applyMatchesToEvents,
+  withMatchDecision,
+  withoutMatchDecision,
+  type EstimateOrder,
+  type MatchingAnalysis,
+} from './analysis/matching';
 import {
   DeleteAllDialog,
   DeleteReportDialog,
@@ -66,7 +75,7 @@ import { validate } from './validate';
 import { TinjauanView } from './views/TinjauanView';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
-type DecisionBusy = { key: string; action: 'merge' | 'separate' | 'undo' };
+type DecisionBusy = { key: string; action: 'merge' | 'separate' | 'confirm' | 'undo' };
 
 function readViewFromHash(): AppView {
   if (typeof window === 'undefined') return 'laporan';
@@ -990,18 +999,40 @@ export function BatchResults({
   );
 }
 
+interface EstimateOrderView {
+  row: Row;
+  separated: boolean;
+}
+
 export interface EstimateCardProps {
   entry: ReportEntry;
   locked?: boolean;
   onRequestDelete?: (entryKey: string) => void;
+  visibleOrders?: EstimateOrderView[];
+  totalOrders?: number;
 }
 
 /** Kartu satu berkas riwayat pesanan Gojek; selalu di luar total terverifikasi. */
-export function EstimateCard({ entry, locked = false, onRequestDelete }: EstimateCardProps) {
+export function EstimateCard({
+  entry,
+  locked = false,
+  onRequestDelete,
+  visibleOrders,
+  totalOrders,
+}: EstimateCardProps) {
   const { result } = entry;
-  const orders = result.statements[0]?.rows ?? [];
-  const orderCount = countTransactions(result);
-  const metaParts = ['Gojek', 'Riwayat pesanan', `${orderCount} pesanan`];
+  const allOrders = result.statements[0]?.rows ?? [];
+  const orders: EstimateOrderView[] =
+    visibleOrders ?? allOrders.map((row) => ({ row, separated: false }));
+  const orderCount = orders.length;
+  const totalCount = totalOrders ?? orderCount;
+  const metaParts = [
+    'Gojek',
+    'Riwayat pesanan',
+    visibleOrders !== undefined && orderCount !== totalCount
+      ? `${orderCount} dari ${totalCount} pesanan masih perkiraan`
+      : `${orderCount} pesanan`,
+  ];
   if (result.pageCount !== undefined) metaParts.push(`${result.pageCount} halaman`);
   return (
     <article
@@ -1061,11 +1092,16 @@ export function EstimateCard({ entry, locked = false, onRequestDelete }: Estimat
               </tr>
             </thead>
             <tbody>
-              {orders.map((row, index) => (
+              {orders.map(({ row, separated }, index) => (
                 <tr key={`${row.date}-${row.externalId ?? index}`}>
                   <td className="estimate-time">{formatOrderTime(row.date, row.time)}</td>
                   <td className="estimate-service">
                     {row.service ?? <span className="missing">Tidak tersedia</span>}
+                    {separated && (
+                      <span className="estimate-separated-note">
+                        Ditandai terpisah dari pembayaran GoPay
+                      </span>
+                    )}
                   </td>
                   <td className="estimate-method">
                     {row.paymentMethod ?? <span className="missing">Tidak tersedia</span>}
@@ -1100,6 +1136,7 @@ export interface EstimatesSectionProps {
   entries: ReportEntry[];
   locked?: boolean;
   onRequestDelete?: (entryKey: string) => void;
+  matchingAnalysis?: MatchingAnalysis;
 }
 
 /** Seksi "Perkiraan pesanan Gojek": terpisah visual dan data dari total terverifikasi. */
@@ -1107,8 +1144,70 @@ export function EstimatesSection({
   entries,
   locked = false,
   onRequestDelete,
+  matchingAnalysis,
 }: EstimatesSectionProps) {
+  const hasMatching = matchingAnalysis !== undefined;
+  const estimateByEvidence = new Map<string, EstimateOrder>();
+  for (const item of matchingAnalysis?.estimates ?? []) {
+    const id = item.event.evidence[0]?.id;
+    if (id) estimateByEvidence.set(id, item);
+  }
   const summary = summarizeEstimates(entries.map((entry) => entry.result));
+  const prepared = entries.map((entry) => {
+    if (!hasMatching) {
+      return {
+        entry,
+        visibleOrders: undefined as EstimateOrderView[] | undefined,
+        totalOrders: undefined as number | undefined,
+      };
+    }
+    const visibleOrders: EstimateOrderView[] = [];
+    entry.result.statements.forEach((statement, statementIndex) => {
+      if (statement.kind !== 'estimate') return;
+      statement.rows.forEach((row, rowIndex) => {
+        const estimate = estimateByEvidence.get(evidenceId(entry.key, statementIndex, rowIndex));
+        if (estimate) visibleOrders.push({ row, separated: estimate.separated });
+      });
+    });
+    return {
+      entry,
+      visibleOrders,
+      totalOrders: countTransactions(entry.result),
+    };
+  });
+  const visibleOrderCount = hasMatching
+    ? prepared.reduce((total, item) => total + (item.visibleOrders?.length ?? 0), 0)
+    : summary.orders;
+  const totalOrderCount = hasMatching
+    ? prepared.reduce((total, item) => total + (item.totalOrders ?? 0), 0)
+    : summary.orders;
+  const visibleReportCount = hasMatching
+    ? prepared.filter((item) => (item.visibleOrders?.length ?? 0) > 0).length
+    : summary.reports;
+  const visibleCurrencies = (() => {
+    if (!hasMatching) return summary.currencies;
+    const totals = new Map<string, bigint>();
+    for (const item of prepared) {
+      for (const order of item.visibleOrders ?? []) {
+        const currency = order.row.amount.currency;
+        totals.set(
+          currency,
+          (totals.get(currency) ?? 0n) + BigInt(Math.abs(order.row.amount.minor)),
+        );
+      }
+    }
+    return [...totals.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([currency, totalMinor]) => ({ currency, totalMinor, orders: 0 }));
+  })();
+  const countLabel = !hasMatching
+    ? `${summary.orders} pesanan · ${summary.reports} laporan`
+    : visibleOrderCount === 0
+      ? `${totalOrderCount} pesanan sudah cocok · ${prepared.length} laporan`
+      : visibleOrderCount < totalOrderCount
+        ? `${visibleOrderCount} dari ${totalOrderCount} pesanan masih perkiraan · ${visibleReportCount} laporan`
+        : `${visibleOrderCount} pesanan · ${prepared.length} laporan`;
+
   return (
     <section className="estimates-section" aria-labelledby="estimates-heading">
       <div className="estimates-head">
@@ -1122,10 +1221,8 @@ export function EstimatesSection({
           <span className="badge-estimate">
             <span aria-hidden="true">≈</span> Perkiraan
           </span>
-          <p className="estimates-count">
-            {summary.orders} pesanan · {summary.reports} laporan
-          </p>
-          {summary.currencies.map((total) => (
+          <p className="estimates-count">{countLabel}</p>
+          {visibleCurrencies.map((total) => (
             <p key={total.currency} className="estimates-total">
               Jumlah perkiraan {formatMinor(total.totalMinor, total.currency)} (di luar total
               terverifikasi)
@@ -1138,14 +1235,23 @@ export function EstimatesSection({
         dompet. Nominal di sini tidak dihitung ke total terverifikasi.
       </p>
       <div className="estimate-list">
-        {entries.map((entry) => (
-          <EstimateCard
-            key={entry.key}
-            entry={entry}
-            locked={locked}
-            onRequestDelete={onRequestDelete}
-          />
-        ))}
+        {prepared.map(({ entry, visibleOrders, totalOrders }) =>
+          hasMatching && (visibleOrders?.length ?? 0) === 0 ? (
+            <p key={entry.key} className="estimate-matched-note">
+              Semua {totalOrders ?? 0} pesanan di berkas ini sudah cocok dengan pembayaran GoPay.
+              Rinciannya ada di daftar transaksi.
+            </p>
+          ) : (
+            <EstimateCard
+              key={entry.key}
+              entry={entry}
+              locked={locked}
+              onRequestDelete={onRequestDelete}
+              {...(visibleOrders !== undefined ? { visibleOrders } : {})}
+              {...(totalOrders !== undefined ? { totalOrders } : {})}
+            />
+          ),
+        )}
       </div>
       <p className="estimate-privacy">
         <LockIcon size={13} /> Alamat jemput dan tujuan tidak disimpan maupun ditampilkan.
@@ -1219,6 +1325,8 @@ export default function App() {
   const locked = busy || retrying || deleting || storageStatus === 'loading';
   const lockedRef = useLatestRef(locked);
   const eventsAnalysis = analyzeEvents(entries, rules);
+  const matchingAnalysis = analyzeMatching(entries, rules);
+  const canonicalEvents = applyMatchesToEvents(eventsAnalysis.events, matchingAnalysis);
 
   const updateEntries = (updater: (previous: ReportEntry[]) => ReportEntry[]): ReportEntry[] => {
     const next = updater(entriesRef.current);
@@ -1317,6 +1425,8 @@ export default function App() {
     busyDecision,
     eventsAnalysis.candidates.length,
     eventsAnalysis.resolved.length,
+    matchingAnalysis.candidates.length,
+    matchingAnalysis.resolved.length,
   ]);
 
   const saveRulesChange = async (
@@ -1377,6 +1487,37 @@ export default function App() {
       onAction: () => {
         setToast(null);
         void undoDedupe(key);
+      },
+    });
+    pendingReviewFocusRef.current = true;
+  };
+
+  const undoMatch = async (key: string): Promise<void> => {
+    if (busyDecisionRef.current) return;
+    const saved = await saveRulesChange(withoutMatchDecision(rulesRef.current, key), key, 'undo');
+    if (!saved) return;
+    setToast(null);
+    setLiveMessage('Keputusan diurungkan. Item kembali ke Tinjauan.');
+    pendingReviewFocusRef.current = true;
+  };
+
+  const decideMatch = async (key: string, decision: 'confirmed' | 'separated'): Promise<void> => {
+    if (busyDecisionRef.current || lockedRef.current) return;
+    const nextRules = withMatchDecision(rulesRef.current, key, decision, new Date().toISOString());
+    const action = decision === 'confirmed' ? 'confirm' : 'separate';
+    const saved = await saveRulesChange(nextRules, key, action);
+    if (!saved) return;
+    const message =
+      decision === 'confirmed'
+        ? 'Pembayaran dan pesanan sudah dicocokkan. Pengeluaran dihitung sekali.'
+        : 'Pembayaran dan pesanan sudah dipisahkan.';
+    setLiveMessage(message);
+    setToast({
+      message,
+      actionLabel: 'Urungkan',
+      onAction: () => {
+        setToast(null);
+        void undoMatch(key);
       },
     });
     pendingReviewFocusRef.current = true;
@@ -1708,12 +1849,25 @@ export default function App() {
   const hasData = entries.length > 0;
   const ledgerEntries = entries.filter((entry) => !isEstimateResult(entry.result));
   const estimateEntries = entries.filter((entry) => isEstimateResult(entry.result));
-  const pendingReviewCount = eventsAnalysis.candidates.length;
+  const pendingReviewCount = eventsAnalysis.candidates.length + matchingAnalysis.candidates.length;
   const deleteImpact = deleteTarget ? dedupeDeletionImpact(eventsAnalysis, deleteTarget.key) : null;
-  const deleteImpactLines =
-    deleteImpact && deleteImpact.keptEvents > 0
+  const deleteImpactLines = [
+    ...(deleteImpact && deleteImpact.keptEvents > 0
       ? [`${deleteImpact.keptEvents} kejadian tetap disimpan karena masih punya bukti lain.`]
-      : undefined;
+      : []),
+    ...(deleteTarget
+      ? (() => {
+          const affectedPairs = matchingAnalysis.matchedPairs.filter(
+            (pair) =>
+              pair.gopay.evidence.some((evidence) => evidence.reportKey === deleteTarget.key) ||
+              pair.gojek.evidence.some((evidence) => evidence.reportKey === deleteTarget.key),
+          ).length;
+          return affectedPairs > 0
+            ? [`${affectedPairs} pasangan GoPay-Gojek dihitung ulang setelah laporan ini dihapus.`]
+            : [];
+        })()
+      : []),
+  ];
 
   return (
     <div className={`page${hasData ? ' page--has-data' : ''}`}>
@@ -1739,6 +1893,7 @@ export default function App() {
           <TinjauanView
             hasReports={hasData}
             eventsAnalysis={eventsAnalysis}
+            matchingAnalysis={matchingAnalysis}
             storageStatus={storageStatus}
             locked={locked || busyDecision !== null}
             busyKey={busyDecision?.key ?? null}
@@ -1748,6 +1903,8 @@ export default function App() {
             errors={decisionErrors}
             onDedupeDecision={(key, decision) => void decideDedupe(key, decision)}
             onUndoDedupe={(key) => void undoDedupe(key)}
+            onMatchDecision={(key, decision) => void decideMatch(key, decision)}
+            onUndoMatch={(key) => void undoMatch(key)}
             onOpenPage={(entryKey, page) => {
               if (lockedRef.current) return;
               setSourceRequest({ entryKey, page });
@@ -1893,7 +2050,16 @@ export default function App() {
                 entries={estimateEntries}
                 locked={locked}
                 onRequestDelete={requestDeleteReport}
+                matchingAnalysis={matchingAnalysis}
               />
+            )}
+
+            {hasData && !busy && (
+              <p className="analysis-note" role="status">
+                Setelah Deduplikasi dan Pencocokan: {canonicalEvents.length} kejadian unik ·{' '}
+                {pendingReviewCount} perlu ditinjau · {matchingAnalysis.estimates.length} pesanan
+                masih perkiraan.
+              </p>
             )}
 
             {busy && ledgerEntries.length === 0 && estimateEntries.length > 0 && (
@@ -1970,7 +2136,7 @@ export default function App() {
         busy={deleting}
         fileName={deleteTarget?.result.fileName ?? ''}
         meta={deleteTarget ? dialogSubjectMeta(deleteTarget.result) : ''}
-        {...(deleteImpactLines ? { impact: deleteImpactLines } : {})}
+        {...(deleteImpactLines.length > 0 ? { impact: deleteImpactLines } : {})}
         error={deleteError}
         onCancel={cancelDeleteReport}
         onConfirm={() => void confirmDeleteReport()}

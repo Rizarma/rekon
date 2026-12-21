@@ -1,5 +1,5 @@
 import type { DuplicateCandidate } from '../analysis/events';
-import { formatMoney } from '../model';
+import { formatUnsignedMoney } from '../model';
 import { EvidenceList } from '../ui/Evidence';
 import { formatDisplayDate } from '../ui/format';
 import { EvidenceCompare, type ComparePanel } from './EvidenceCompare';
@@ -30,7 +30,7 @@ function panelFor(
     label,
     facts: [
       { label: 'Tanggal', value: formatDisplayDate(event.date) },
-      { label: 'Nominal', value: formatMoney(event.amount) },
+      { label: 'Nominal', value: formatUnsignedMoney(event.amount) },
       { label: 'Keterangan', value: event.description },
       { label: 'ID sumber', value: sourceId },
     ],
@@ -71,7 +71,7 @@ export function DuplicateReviewCard({
           <p className="review-eyebrow">Kemungkinan transaksi yang sama</p>
           <h3 id={headingId}>Apakah ini transaksi yang sama?</h3>
           <p className="review-meta">
-            {formatMoney(candidate.amount)} · {formatDisplayDate(candidate.date)}
+            {formatUnsignedMoney(candidate.amount)} · {formatDisplayDate(candidate.date)}
           </p>
         </div>
         <span className="evidence-count">{candidate.evidenceCount} bukti sumber</span>

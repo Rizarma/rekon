@@ -1,33 +1,60 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 
 import type { EventsAnalysis, ResolvedDedupeDecision } from '../analysis/events';
+import type { MatchingAnalysis, ResolvedMatchDecision } from '../analysis/matching';
 import type { StorageStatus } from '../Data';
-import { formatMoney } from '../model';
+import { formatUnsignedMoney } from '../model';
 import { DuplicateReviewCard } from '../review/DuplicateReviewCard';
+import { GoPayGojekReviewCard } from '../review/GoPayGojekReviewCard';
 import { formatDecisionTime, formatDisplayDate } from '../ui/format';
 
 type ReviewTab = 'pending' | 'resolved';
+type ReviewBusyAction = 'merge' | 'separate' | 'confirm';
+
+const EMPTY_MATCHING: MatchingAnalysis = {
+  matchedPairs: [],
+  candidates: [],
+  resolved: [],
+  estimates: [],
+  orphanDecisionKeys: [],
+};
 
 export interface TinjauanViewProps {
   hasReports: boolean;
   eventsAnalysis: EventsAnalysis;
+  matchingAnalysis?: MatchingAnalysis;
   storageStatus?: StorageStatus;
   locked?: boolean;
   busyKey?: string | null;
-  busyAction?: 'merge' | 'separate';
+  busyAction?: ReviewBusyAction;
   errors?: Record<string, string | undefined>;
   initialTab?: ReviewTab;
   onDedupeDecision?: (key: string, decision: 'merge' | 'separate') => void;
   onUndoDedupe?: (key: string) => void;
+  onMatchDecision?: (key: string, decision: 'confirmed' | 'separated') => void;
+  onUndoMatch?: (key: string) => void;
   onOpenPage?: (reportKey: string, page: number) => void;
 }
 
-const DUPLICATE_LIMIT = 10;
+const CANDIDATE_LIMIT = 10;
 
 function dedupeResultCopy(decision: 'merge' | 'separate'): string {
   return decision === 'merge'
     ? 'Transaksi digabungkan. Semua bukti sumber tersedia.'
     : 'Kedua transaksi tetap terpisah.';
+}
+
+function matchSubject(item: ResolvedMatchDecision): string {
+  const service = item.candidate.gojek.row.service;
+  const merchant = item.candidate.gojek.description;
+  const detail = service ? `${service} · ${merchant}` : merchant;
+  return `${formatDisplayDate(item.candidate.date)} · ${detail} · ${formatUnsignedMoney(item.candidate.amount)}`;
+}
+
+function matchResultCopy(decision: 'confirmed' | 'separated'): string {
+  return decision === 'confirmed'
+    ? 'Pembayaran dan pesanan sudah dicocokkan. Pengeluaran dihitung sekali.'
+    : 'Pembayaran dan pesanan sudah dipisahkan.';
 }
 
 function ResolvedDedupeRow({
@@ -56,7 +83,7 @@ function ResolvedDedupeRow({
         {onlySession && <span className="session-chip">Hanya sesi ini</span>}
       </div>
       <p className="resolved-subject">
-        {formatDisplayDate(item.date)} · {item.description} · {formatMoney(item.amount)}
+        {formatDisplayDate(item.date)} · {item.description} · {formatUnsignedMoney(item.amount)}
       </p>
       <p className="resolved-result">{dedupeResultCopy(item.decision)}</p>
       <div className="resolved-meta">
@@ -85,10 +112,63 @@ function ResolvedDedupeRow({
   );
 }
 
-/** Rute Tinjauan: antrean keputusan #9 dan riwayat keputusan yang bisa diurungkan. */
+function ResolvedMatchRow({
+  item,
+  onlySession,
+  locked,
+  busy,
+  error,
+  onUndo,
+}: {
+  item: ResolvedMatchDecision;
+  onlySession: boolean;
+  locked: boolean;
+  busy: boolean;
+  error?: string;
+  onUndo?: () => void;
+}) {
+  const undoDisabled = locked || busy || !item.canUndo;
+  const evidenceCount = item.candidate.gopay.evidence.length + item.candidate.gojek.evidence.length;
+  return (
+    <li className="resolved-item" data-decision-key={item.key}>
+      <div className="resolved-head">
+        <span className="resolved-kind">GoPay-Gojek</span>
+        <time className="resolved-time" dateTime={item.decidedAt}>
+          {formatDecisionTime(item.decidedAt)}
+        </time>
+        {onlySession && <span className="session-chip">Hanya sesi ini</span>}
+      </div>
+      <p className="resolved-subject">{matchSubject(item)}</p>
+      <p className="resolved-result">{matchResultCopy(item.decision)}</p>
+      <div className="resolved-meta">
+        <span className="resolved-evidence">
+          {item.canUndo ? `${evidenceCount} bukti sumber` : `${evidenceCount} bukti tersisa`}
+        </span>
+        <button
+          type="button"
+          className="btn-ghost resolved-undo"
+          onClick={onUndo}
+          disabled={undoDisabled}
+          title={!item.canUndo ? 'Bukti pembanding sudah tidak tersedia.' : undefined}
+        >
+          Urungkan
+        </button>
+      </div>
+      {!item.canUndo && <p className="resolved-help">Bukti pembanding sudah tidak tersedia.</p>}
+      {error && (
+        <div className="review-error" role="alert">
+          {error}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Rute Tinjauan: antrean keputusan #9/#10 dan riwayat keputusan yang bisa diurungkan. */
 export function TinjauanView({
   hasReports,
   eventsAnalysis,
+  matchingAnalysis = EMPTY_MATCHING,
   storageStatus = 'ready',
   locked = false,
   busyKey = null,
@@ -97,15 +177,20 @@ export function TinjauanView({
   initialTab = 'pending',
   onDedupeDecision,
   onUndoDedupe,
+  onMatchDecision,
+  onUndoMatch,
   onOpenPage,
 }: TinjauanViewProps) {
   const [tab, setTab] = useState<ReviewTab>(initialTab);
-  const [visibleDuplicates, setVisibleDuplicates] = useState(DUPLICATE_LIMIT);
+  const [visibleDuplicates, setVisibleDuplicates] = useState(CANDIDATE_LIMIT);
+  const [visibleMatches, setVisibleMatches] = useState(CANDIDATE_LIMIT);
   const pendingTabRef = useRef<HTMLButtonElement | null>(null);
   const resolvedTabRef = useRef<HTMLButtonElement | null>(null);
 
-  const pendingCount = eventsAnalysis.candidates.length;
-  const resolvedCount = eventsAnalysis.resolved.length;
+  const duplicateCount = eventsAnalysis.candidates.length;
+  const matchCount = matchingAnalysis.candidates.length;
+  const pendingCount = duplicateCount + matchCount;
+  const resolvedCount = eventsAnalysis.resolved.length + matchingAnalysis.resolved.length;
   const onlySession = storageStatus === 'unavailable';
 
   const selectTab = (next: ReviewTab): void => {
@@ -114,7 +199,7 @@ export function TinjauanView({
     else resolvedTabRef.current?.focus();
   };
 
-  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       event.preventDefault();
       selectTab(tab === 'pending' ? 'resolved' : 'pending');
@@ -122,7 +207,24 @@ export function TinjauanView({
   };
 
   const visibleCandidates = eventsAnalysis.candidates.slice(0, visibleDuplicates);
-  const remainingCandidates = pendingCount - visibleCandidates.length;
+  const remainingCandidates = duplicateCount - visibleCandidates.length;
+  const visibleMatchCandidates = matchingAnalysis.candidates.slice(0, visibleMatches);
+  const remainingMatches = matchCount - visibleMatchCandidates.length;
+
+  const resolvedRows = [
+    ...eventsAnalysis.resolved.map((item) => ({
+      kind: 'dedupe' as const,
+      item,
+      decidedAt: item.decidedAt,
+      key: `dupe-${item.key}`,
+    })),
+    ...matchingAnalysis.resolved.map((item) => ({
+      kind: 'match' as const,
+      item,
+      decidedAt: item.decidedAt,
+      key: `match-${item.key}`,
+    })),
+  ].sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || a.key.localeCompare(b.key));
 
   return (
     <section className="tinjauan-view" aria-labelledby="tinjauan-heading">
@@ -216,7 +318,7 @@ export function TinjauanView({
                     <section className="review-section" aria-labelledby="duplicate-section-title">
                       <div className="review-section-head">
                         <h2 id="duplicate-section-title">Kemungkinan transaksi yang sama</h2>
-                        <span className="review-section-count">{pendingCount} kandidat</span>
+                        <span className="review-section-count">{duplicateCount} kandidat</span>
                       </div>
                       <div className="review-card-list">
                         {visibleCandidates.map((candidate) => (
@@ -225,7 +327,9 @@ export function TinjauanView({
                             candidate={candidate}
                             locked={locked}
                             busy={busyKey === candidate.id}
-                            {...(busyKey === candidate.id && busyAction ? { busyAction } : {})}
+                            {...(busyKey === candidate.id
+                              ? { busyAction: busyAction === 'merge' ? 'merge' : 'separate' }
+                              : {})}
                             error={errors[candidate.id] ?? null}
                             onMerge={() => onDedupeDecision?.(candidate.id, 'merge')}
                             onSeparate={() => onDedupeDecision?.(candidate.id, 'separate')}
@@ -237,9 +341,43 @@ export function TinjauanView({
                         <button
                           type="button"
                           className="btn-ghost show-more"
-                          onClick={() => setVisibleDuplicates((count) => count + DUPLICATE_LIMIT)}
+                          onClick={() => setVisibleDuplicates((count) => count + CANDIDATE_LIMIT)}
                         >
                           Tampilkan {remainingCandidates} kandidat lainnya
+                        </button>
+                      )}
+                    </section>
+                  )}
+                  {visibleMatchCandidates.length > 0 && (
+                    <section className="review-section" aria-labelledby="match-section-title">
+                      <div className="review-section-head">
+                        <h2 id="match-section-title">Pencocokan GoPay dan Gojek</h2>
+                        <span className="review-section-count">{matchCount} kandidat</span>
+                      </div>
+                      <div className="review-card-list">
+                        {visibleMatchCandidates.map((candidate) => (
+                          <GoPayGojekReviewCard
+                            key={candidate.id}
+                            candidate={candidate}
+                            locked={locked}
+                            busy={busyKey === candidate.id}
+                            {...(busyKey === candidate.id
+                              ? { busyAction: busyAction === 'confirm' ? 'confirm' : 'separate' }
+                              : {})}
+                            error={errors[candidate.id] ?? null}
+                            onConfirm={() => onMatchDecision?.(candidate.id, 'confirmed')}
+                            onSeparate={() => onMatchDecision?.(candidate.id, 'separated')}
+                            {...(onOpenPage ? { onOpenPage } : {})}
+                          />
+                        ))}
+                      </div>
+                      {remainingMatches > 0 && (
+                        <button
+                          type="button"
+                          className="btn-ghost show-more"
+                          onClick={() => setVisibleMatches((count) => count + CANDIDATE_LIMIT)}
+                        >
+                          Tampilkan {remainingMatches} kandidat lainnya
                         </button>
                       )}
                     </section>
@@ -266,17 +404,29 @@ export function TinjauanView({
                     <span className="review-section-count">{resolvedCount} keputusan</span>
                   </div>
                   <ul className="resolved-list">
-                    {eventsAnalysis.resolved.map((item) => (
-                      <ResolvedDedupeRow
-                        key={item.key}
-                        item={item}
-                        onlySession={onlySession}
-                        locked={locked}
-                        busy={busyKey === item.key}
-                        error={errors[item.key]}
-                        onUndo={() => onUndoDedupe?.(item.key)}
-                      />
-                    ))}
+                    {resolvedRows.map((row) =>
+                      row.kind === 'dedupe' ? (
+                        <ResolvedDedupeRow
+                          key={row.key}
+                          item={row.item}
+                          onlySession={onlySession}
+                          locked={locked}
+                          busy={busyKey === row.item.key}
+                          error={errors[row.item.key]}
+                          onUndo={() => onUndoDedupe?.(row.item.key)}
+                        />
+                      ) : (
+                        <ResolvedMatchRow
+                          key={row.key}
+                          item={row.item}
+                          onlySession={onlySession}
+                          locked={locked}
+                          busy={busyKey === row.item.key}
+                          error={errors[row.item.key]}
+                          onUndo={() => onUndoMatch?.(row.item.key)}
+                        />
+                      ),
+                    )}
                   </ul>
                 </section>
               )}
