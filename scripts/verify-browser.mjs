@@ -12,6 +12,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
+  buildJeniusCreditCardPdf,
   buildJeniusStatementPdf,
   buildOverflowStatementPdf,
   buildSeaBankStatementPdf,
@@ -181,10 +182,17 @@ async function main() {
       mismatch: { account: 'Saver', currency: 'IDR', closing: '4,999,000.00' },
     }),
   );
+  // Berkas Jenius Kartu Kredit sintetis: tagihan November dan tagihan Januari lintas tahun.
+  writeFileSync(path.join(workDir, 'jenius-cc-sintetis.pdf'), buildJeniusCreditCardPdf());
+  writeFileSync(
+    path.join(workDir, 'jenius-cc-rollover-sintetis.pdf'),
+    buildJeniusCreditCardPdf({ rollover: true }),
+  );
 
   const screenshotPath = path.join(workDir, 'rekon-import.png');
   const detailScreenshotPath = path.join(workDir, 'rekon-data-tersimpan.png');
   const jeniusScreenshotPath = path.join(workDir, 'rekon-jenius.png');
+  const ccScreenshotPath = path.join(workDir, 'rekon-jenius-cc.png');
   let server;
   let browser;
 
@@ -1331,6 +1339,205 @@ async function main() {
     );
     assertNoPdfBytesInDump(await readStoreDump(page));
 
+    /* ---------- 12. Jenius Kartu Kredit: metadata, 4 ubin, chip jenis, nominal asal + kurs, muat ulang ---------- */
+    await page
+      .locator('#pdf-input')
+      .setInputFiles([
+        path.join(workDir, 'jenius-cc-sintetis.pdf'),
+        path.join(workDir, 'jenius-cc-rollover-sintetis.pdf'),
+      ]);
+    await waitForCards(page, 6);
+    await waitForIdle(page);
+    assert.equal(
+      requests.length,
+      networkAfterJeniusReload,
+      'Impor Jenius CC tidak boleh memicu permintaan jaringan.',
+    );
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '6 berkas · 18 halaman',
+    );
+
+    const ccCard = cardByFile(page, 'jenius-cc-sintetis.pdf');
+    const ccRollover = cardByFile(page, 'jenius-cc-rollover-sintetis.pdf');
+    assert.equal(
+      normalize(await ccCard.locator('.file-meta').innerText()),
+      'Jenius · Kartu Kredit · Format baru · Periode 26 Okt – 25 Nov 2026 · 5 transaksi · 2 halaman',
+    );
+    assert.equal(await ccCard.getAttribute('data-verdict'), 'verified');
+    assert.equal(await ccCard.getAttribute('data-save-state'), 'saved');
+    assert.equal(normalize(await ccCard.locator('.status-badge').innerText()), 'Terverifikasi');
+    assert.equal(normalize(await ccCard.locator('.statement-name').innerText()), 'Kartu Kredit');
+    assert.equal(normalize(await ccCard.locator('.card-tail').innerText()), '•••• 8842');
+    assert.doesNotMatch(normalize(await ccCard.innerText()), /0000 0000|000000000000/);
+    assert.equal(normalize(await ccCard.locator('.currency-chip').innerText()), 'IDR');
+    assert.equal(normalize(await ccCard.locator('.validation').innerText()), 'Saldo cocok');
+    assert.deepEqual(await textList(ccCard.locator('.statement-meta dt')), [
+      'Tanggal cetak',
+      'Jatuh tempo',
+      'Periode tagihan',
+    ]);
+    assert.deepEqual(await textList(ccCard.locator('.statement-meta dd')), [
+      '26/11/2026',
+      '11/12/2026',
+      '26 Okt – 25 Nov 2026',
+    ]);
+    assert.equal(await ccCard.locator('.card-breakdown .bd-tile').count(), 4);
+    assert.deepEqual(await textList(ccCard.locator('.bd-label')), [
+      'Pembelian',
+      'Pelunasan',
+      'Bunga',
+      'Biaya',
+    ]);
+    assert.deepEqual(await textList(ccCard.locator('.bd-value')), [
+      'Rp352.125,00',
+      'Rp1.500.000,00',
+      'Rp45.000,00',
+      'Rp25.000,00',
+    ]);
+    assert.deepEqual(await textList(ccCard.locator('.bd-count')), [
+      '2 transaksi',
+      '1 transaksi',
+      '1 transaksi',
+      '1 transaksi',
+    ]);
+    for (const tone of ['purchase', 'repayment', 'interest', 'fee']) {
+      assert.equal(await ccCard.locator(`.bd-tile-${tone}`).count(), 1);
+    }
+    const ccBalance = normalize(await ccCard.locator('.balance-facts').innerText());
+    assert.match(ccBalance, /Rp1\.800\.000,00/);
+    assert.match(ccBalance, /Rp722\.125,00/);
+    assert.equal(await ccCard.locator('.warnings').count(), 0);
+
+    const ccTable = ccCard.locator('table.ledger-table--card');
+    assert.equal(await ccTable.count(), 1);
+    assert.deepEqual(await textList(ccTable.locator('thead th')), [
+      'Jenis',
+      'Tanggal belanja',
+      'Keterangan',
+      'Nominal',
+      'Saldo',
+      'Sumber',
+    ]);
+    assert.deepEqual(await textList(ccCard.locator('.kind-chip')), [
+      'Pembelian',
+      'Pembelian',
+      'Pelunasan',
+      'Bunga',
+      'Biaya',
+    ]);
+    assert.equal(await ccCard.locator('.kind-chip.kind-purchase').count(), 2);
+    assert.equal(await ccCard.locator('.kind-chip.kind-repayment').count(), 1);
+    assert.equal(await ccCard.locator('.kind-chip.kind-interest').count(), 1);
+    assert.equal(await ccCard.locator('.kind-chip.kind-fee').count(), 1);
+    assert.equal(await ccCard.locator('.nominal-credit').count(), 1);
+    assert.equal(await ccCard.locator('.nominal-debit').count(), 4);
+    assert.equal(await ccTable.locator('tbody tr').count(), 5);
+
+    const ccRow0 = await rowCells(ccCard, 0);
+    assert.equal(ccRow0[0], 'Pembelian');
+    assert.match(ccRow0[1] ?? '', /^21\/11\/2026\s*Pembukuan 25\/11\/2026$/);
+    assert.equal(ccRow0[2], 'LANGGANAN KONTEN DIGITAL CONTOH BULANAN');
+    assert.equal(ccRow0[3], '-Rp149.000,00');
+    assert.equal(ccRow0[4], 'Tidak tersedia');
+    assert.match(ccRow0[5] ?? '', /jenius-cc-sintetis\.pdf\s*Halaman 1$/);
+    const ccRow1 = await rowCells(ccCard, 1);
+    assert.equal(ccRow1[0], 'Pembelian');
+    assert.match(ccRow1[1] ?? '', /^23\/11\/2026\s*Pembukuan 25\/11\/2026$/);
+    assert.match(ccRow1[3] ?? '', /^-Rp203\.125,00\s*Asal USD 12,50 · kurs Rp16\.250,00$/);
+    assert.equal(ccRow1[4], 'Tidak tersedia');
+    assert.match(ccRow1[5] ?? '', /Halaman 1\s*Halaman 2$/);
+    const ccRow2 = await rowCells(ccCard, 2);
+    assert.equal(ccRow2[0], 'Pelunasan');
+    assert.equal(ccRow2[1], '05/11/2026');
+    assert.equal(ccRow2[2], 'PEMBAYARAN TAGIHAN');
+    assert.equal(ccRow2[3], '+Rp1.500.000,00');
+    const ccRow3 = await rowCells(ccCard, 3);
+    assert.equal(ccRow3[0], 'Bunga');
+    assert.equal(ccRow3[3], '-Rp45.000,00');
+    const ccRow4 = await rowCells(ccCard, 4);
+    assert.equal(ccRow4[0], 'Biaya');
+    assert.equal(ccRow4[3], '-Rp25.000,00');
+
+    assert.equal(
+      normalize(await ccRollover.locator('.file-meta').innerText()),
+      'Jenius · Kartu Kredit · Format baru · Periode 26 Des 2025 – 25 Jan 2026 · 3 transaksi · 2 halaman',
+    );
+    assert.equal(await ccRollover.locator('table.ledger-table--card tbody tr').count(), 3);
+    const rollRow0 = await rowCells(ccRollover, 0);
+    assert.equal(rollRow0[0], 'Pembelian');
+    assert.match(rollRow0[1] ?? '', /^28\/12\/2025\s*Pembukuan 29\/12\/2025$/);
+    assert.equal(rollRow0[3], '-Rp250.000,00');
+    assert.doesNotMatch(normalize(await ccRollover.innerText()), /28\/12\/2026/);
+    const rollRow1 = await rowCells(ccRollover, 1);
+    assert.match(rollRow1[1] ?? '', /^02\/01\/2026\s*Pembukuan 03\/01\/2026$/);
+    const rollRow2 = await rowCells(ccRollover, 2);
+    assert.equal(rollRow2[0], 'Pelunasan');
+    assert.equal(rollRow2[1], '05/01/2026');
+    assert.equal(rollRow2[3], '+Rp500.000,00');
+    assert.equal(normalize(await ccRollover.locator('.validation').innerText()), 'Saldo cocok');
+    assert.deepEqual(await textList(ccRollover.locator('.statement-meta dd')), [
+      '26/01/2026',
+      '11/02/2026',
+      '26 Des 2025 – 25 Jan 2026',
+    ]);
+
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^6 laporan · 52 transaksi\s+Terakhir disimpan/,
+    );
+    const ccVerified = normalize(
+      await page.locator('.batch-summary .summary-bucket-ok').innerText(),
+    );
+    assert.match(ccVerified, /5 berkas/);
+    assert.match(ccVerified, /39 transaksi/);
+    assert.match(ccVerified, /IDR.*33 transaksi.*Masuk Rp5\.525\.000,00.*Keluar Rp8\.867\.625,00/);
+    assert.match(ccVerified, /USD.*6 transaksi.*Masuk USD 60,00.*Keluar USD 90,00/);
+
+    // Muat ulang: metadata kartu, nominal asal + kurs, dan ubin tetap utuh dari IndexedDB.
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitForCards(page, 6);
+    await waitForIdle(page);
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '6 berkas · 18 halaman',
+    );
+    const ccCardReloaded = cardByFile(page, 'jenius-cc-sintetis.pdf');
+    assert.equal(
+      normalize(await ccCardReloaded.locator('.file-meta').innerText()),
+      'Jenius · Kartu Kredit · Format baru · Periode 26 Okt – 25 Nov 2026 · 5 transaksi · 2 halaman',
+    );
+    assert.equal(normalize(await ccCardReloaded.locator('.card-tail').innerText()), '•••• 8842');
+    assert.deepEqual(await textList(ccCardReloaded.locator('.statement-meta dd')), [
+      '26/11/2026',
+      '11/12/2026',
+      '26 Okt – 25 Nov 2026',
+    ]);
+    assert.deepEqual(await textList(ccCardReloaded.locator('.bd-value')), [
+      'Rp352.125,00',
+      'Rp1.500.000,00',
+      'Rp45.000,00',
+      'Rp25.000,00',
+    ]);
+    assert.deepEqual(await textList(ccCardReloaded.locator('.kind-chip')), [
+      'Pembelian',
+      'Pembelian',
+      'Pelunasan',
+      'Bunga',
+      'Biaya',
+    ]);
+    const ccReloadRow1 = await rowCells(ccCardReloaded, 1);
+    assert.match(ccReloadRow1[3] ?? '', /^-Rp203\.125,00\s*Asal USD 12,50 · kurs Rp16\.250,00$/);
+    assert.equal(await ccCardReloaded.locator('.warnings').count(), 0);
+    const ccDump = await readStoreDump(page);
+    assertNoPdfBytesInDump(ccDump);
+    assert.equal(ccDump.reports.length, 6);
+    const storedCc = ccDump.reports.find((report) => report.fileName === 'jenius-cc-sintetis.pdf');
+    assert.ok(storedCc);
+    assert.equal(storedCc.result.statements[0].cardLast4, '8842');
+    assert.ok(!JSON.stringify(ccDump).includes('0000 0000 0000 8842'));
+    await page.screenshot({ path: ccScreenshotPath, fullPage: true });
+
     assert.ok(
       requests.every((request) => new URL(request.url).origin === origin),
       'Semua permintaan harus ke origin lokal.',
@@ -1347,11 +1554,12 @@ async function main() {
       `Permintaan jaringan sesudah unggah batch: ${afterReloadCount - beforeUploadRequests}`,
     );
     console.log(
-      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB, Jenius dua varian (4 blok per berkas, chip mata uang, validasi per blok, muat ulang, blok selisih).',
+      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB, Jenius dua varian (4 blok per berkas, chip mata uang, validasi per blok, muat ulang, blok selisih), Jenius Kartu Kredit (metadata kartu, 4 ubin, chip jenis, nominal asal + kurs, periode lintas tahun, muat ulang).',
     );
     console.log(`Tangkapan layar: ${screenshotPath}`);
     console.log(`Tangkapan layar data tersimpan: ${detailScreenshotPath}`);
     console.log(`Tangkapan layar Jenius: ${jeniusScreenshotPath}`);
+    console.log(`Tangkapan layar Jenius CC: ${ccScreenshotPath}`);
   } catch (error) {
     const failurePath = path.join(workDir, 'rekon-import-gagal.png');
     if (browser) {

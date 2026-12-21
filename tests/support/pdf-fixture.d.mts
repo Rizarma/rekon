@@ -79,6 +79,20 @@ export interface FixtureJeniusOptions {
   includeSgd?: boolean;
 }
 
+export interface FixtureJeniusCardOptions {
+  rollover?: boolean;
+  includeOctoberPurchase?: boolean;
+  includeOutOfPeriodRow?: boolean;
+  repaymentOnly?: boolean;
+  noInterestFee?: boolean;
+  omitBalances?: boolean;
+  hideCardTail?: boolean;
+  omitMetaDates?: boolean;
+  omitRate?: boolean;
+  mismatchClosing?: string | null;
+  mismatchDebitTotal?: string | null;
+}
+
 export function buildPdf(pages: FixturePage[], options?: FixturePdfOptions): Uint8Array;
 export function buildBcaStatementPdf(options?: FixtureBcaOptions): Uint8Array;
 export function buildTahapanStatementPdf(options?: FixtureTahapanOptions): Uint8Array;
@@ -88,3 +102,4 @@ export function buildForeignBankPdf(): Uint8Array;
 export function buildImageOnlyPdf(): Uint8Array;
 export function buildOverflowStatementPdf(): Uint8Array;
 export function buildJeniusStatementPdf(options?: FixtureJeniusOptions): Uint8Array;
+export function buildJeniusCreditCardPdf(options?: FixtureJeniusCardOptions): Uint8Array;

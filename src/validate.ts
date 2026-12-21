@@ -57,11 +57,18 @@ function rowMismatch(
   };
 }
 
+function stepBalance(running: bigint, amountMinor: bigint, isCard: boolean): bigint {
+  // Kartu kredit: pembelian/bunga/biaya (debit, nominal negatif) menambah tagihan,
+  // pelunasan (kredit, nominal positif) mengurangi tagihan.
+  return isCard ? running - amountMinor : running + amountMinor;
+}
+
 function checkBalanceChain(
   rows: Row[],
   openingMinor: bigint | undefined,
   currency: string,
   noteOverflow: OverflowNote,
+  isCard: boolean,
 ): Warning[] {
   const warnings: Warning[] = [];
 
@@ -74,7 +81,7 @@ function checkBalanceChain(
     for (let index = startIndex + 1; index < rows.length; index += 1) {
       const row = rows[index];
       if (!row) continue;
-      const expected: bigint = running + BigInt(row.amount.minor);
+      const expected: bigint = stepBalance(running, BigInt(row.amount.minor), isCard);
       if (row.balance) {
         const actual = BigInt(row.balance.minor);
         if (actual !== expected) {
@@ -90,7 +97,7 @@ function checkBalanceChain(
 
   let running = openingMinor;
   for (const row of rows) {
-    const expected: bigint = running + BigInt(row.amount.minor);
+    const expected: bigint = stepBalance(running, BigInt(row.amount.minor), isCard);
     if (row.balance) {
       const actual = BigInt(row.balance.minor);
       if (actual !== expected) {
@@ -121,6 +128,8 @@ function checkBalanceChain(
 export function validate(statement: Statement): Warning[] {
   const warnings: Warning[] = [];
   const { rows, currency } = statement;
+  // Blok kartu kredit memakai saldo tagihan: pembelian menambah, pelunasan mengurangi.
+  const isCard = statement.billing !== undefined;
   let amountOverflow = false;
   const noteOverflow: OverflowNote = () => {
     amountOverflow = true;
@@ -215,7 +224,7 @@ export function validate(statement: Statement): Warning[] {
 
   if (opening && closing) {
     const closingMinor = BigInt(closing.minor);
-    const expectedMinor = BigInt(opening.minor) + totalDelta;
+    const expectedMinor = stepBalance(BigInt(opening.minor), totalDelta, isCard);
     if (expectedMinor !== closingMinor) {
       const expected = safeMoney(expectedMinor, currency, noteOverflow);
       const differenceMinor = closingMinor - expectedMinor;
@@ -223,7 +232,9 @@ export function validate(statement: Statement): Warning[] {
       warnings.push({
         code: 'balance-mismatch',
         severity: 'warning',
-        message: `Saldo awal ditambah seluruh mutasi menghasilkan ${formatMinor(expectedMinor, currency)}, sedangkan saldo akhir tercatat ${formatMoney(closing)}. Selisih ${formatMinor(differenceMinor, currency)}.`,
+        message: isCard
+          ? `Tagihan sebelumnya ditambah pembelian, bunga, dan biaya dikurangi pelunasan menghasilkan ${formatMinor(expectedMinor, currency)}, sedangkan saldo akhir tercatat ${formatMoney(closing)}. Selisih ${formatMinor(differenceMinor, currency)}.`
+          : `Saldo awal ditambah seluruh mutasi menghasilkan ${formatMinor(expectedMinor, currency)}, sedangkan saldo akhir tercatat ${formatMoney(closing)}. Selisih ${formatMinor(differenceMinor, currency)}.`,
         ...(expected ? { expected } : {}),
         actual: closing,
         ...(difference ? { difference } : {}),
@@ -235,7 +246,13 @@ export function validate(statement: Statement): Warning[] {
   }
 
   warnings.push(
-    ...checkBalanceChain(rows, opening ? BigInt(opening.minor) : undefined, currency, noteOverflow),
+    ...checkBalanceChain(
+      rows,
+      opening ? BigInt(opening.minor) : undefined,
+      currency,
+      noteOverflow,
+      isCard,
+    ),
   );
 
   if (!opening && closing) {
@@ -246,7 +263,7 @@ export function validate(statement: Statement): Warning[] {
       let expectedMinor = BigInt(startBalance.minor);
       for (let index = startIndex + 1; index < rows.length; index += 1) {
         const row = rows[index];
-        if (row) expectedMinor += BigInt(row.amount.minor);
+        if (row) expectedMinor = stepBalance(expectedMinor, BigInt(row.amount.minor), isCard);
       }
       if (expectedMinor !== closingMinor) {
         const expected = safeMoney(expectedMinor, currency, noteOverflow);

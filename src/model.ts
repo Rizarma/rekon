@@ -187,7 +187,8 @@ export type WarningCode =
   | 'balance-mismatch'
   | 'balance-unverified'
   | 'total-mismatch'
-  | 'count-mismatch';
+  | 'count-mismatch'
+  | 'repayment-without-purchases';
 
 export interface Warning {
   code: WarningCode;
@@ -205,7 +206,8 @@ export interface Warning {
 export type MutationKind = 'debit' | 'credit';
 
 /** Jenis semantik mutasi dari keterangan laporan, terpisah dari arah `kind`. */
-export type MutationEntryType = 'transfer' | 'payment' | 'interest' | 'tax' | 'other';
+export type MutationEntryType =
+  'transfer' | 'payment' | 'interest' | 'tax' | 'purchase' | 'repayment' | 'fee' | 'other';
 
 export interface Row {
   /** Tanggal kalender sumber dalam format YYYY-MM-DD, tanpa konversi zona waktu. */
@@ -217,8 +219,23 @@ export interface Row {
   /** Bertanda: debit negatif, kredit positif. */
   amount: Money;
   balance?: Money;
+  /** Tanggal pembukuan bank (YYYY-MM-DD), bila tercantum dan berbeda dari tanggal transaksi. */
+  postedDate?: string;
+  /** Nominal asal sebelum dikonversi ke mata uang yang dibukukan (mis. USD 12.50). */
+  originalAmount?: Money;
+  /** Kurs yang tercantum di berkas untuk nominal asal, dalam mata uang yang dibukukan. */
+  exchangeRate?: Money;
   /** Nomor halaman sumber (1-based), bisa lebih dari satu untuk baris lintas halaman. */
   pages: number[];
+}
+
+export interface BillingInfo {
+  /** Tanggal cetak tagihan kartu kredit (YYYY-MM-DD). */
+  statementDate?: string;
+  /** Tanggal jatuh tempo tagihan (YYYY-MM-DD). */
+  dueDate?: string;
+  /** Hari batas siklus tagihan (mis. 26), bila diketahui dari periode tagihan. */
+  billingCycleDay?: number;
 }
 
 export interface StatementPeriod {
@@ -226,6 +243,10 @@ export interface StatementPeriod {
   months: string[];
   /** Teks PERIODE seperti tercantum di laporan. */
   raw?: string;
+  /** Tanggal awal periode tagihan (YYYY-MM-DD), bila tercantum. */
+  startDate?: string;
+  /** Tanggal akhir periode tagihan (YYYY-MM-DD), bila tercantum. */
+  endDate?: string;
 }
 
 /** Ringkasan total yang dicantumkan footer laporan, bila ada. */
@@ -247,6 +268,10 @@ export interface Statement {
   currency: CurrencyCode;
   /** Nama subrekening/blok seperti tertulis di berkas (mis. "Rekening Utama", "Saver", "e-Card"). */
   account?: string;
+  /** Empat digit terakhir kartu kredit, bila tercantum di berkas. Nomor lengkap tidak pernah disimpan. */
+  cardLast4?: string;
+  /** Metadata tagihan kartu kredit; keberadaannya menandai blok kartu kredit. */
+  billing?: BillingInfo;
   period?: StatementPeriod;
   openingBalance?: Money;
   closingBalance?: Money;

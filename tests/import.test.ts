@@ -8,6 +8,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
+  buildJeniusCreditCardPdf,
   buildJeniusStatementPdf,
   buildOverflowStatementPdf,
   buildPdf,
@@ -596,6 +597,37 @@ describe('readBatch', () => {
     expect(results[1]?.statements.flatMap((statement) => statement.rows)).toHaveLength(13);
     expect(results[0]?.warnings).toEqual([]);
     expect(results[1]?.warnings).toEqual([]);
+  });
+
+  it('mengimpor Jenius Kartu Kredit dari isi tanpa bentrok dengan Jenius Rekening dan memisahkan tanggal belanja/pembukuan', async () => {
+    const files = [
+      pdfFile(buildJeniusCreditCardPdf(), 'jenius-format-baru-2026.pdf'),
+      pdfFile(buildJeniusStatementPdf({ format: 'baru' }), 'jenius-cc-nov-2026.pdf'),
+      pdfFile(buildJeniusCreditCardPdf({ rollover: true }), 'laporan-bca-januari-2026.pdf'),
+    ];
+
+    const results = await readBatch(files);
+
+    expect(results.map((result) => result.status)).toEqual(['ok', 'ok', 'ok']);
+    const card = results[0]?.statements[0];
+    expect(card).toMatchObject({
+      provider: 'Jenius',
+      variant: 'format-baru',
+      account: 'Kartu Kredit',
+      cardLast4: '8842',
+    });
+    expect(card?.rows).toHaveLength(5);
+    expect(card?.rows[0]?.postedDate).toBe('2026-11-25');
+    expect(card?.billing).toEqual({
+      statementDate: '2026-11-26',
+      dueDate: '2026-12-11',
+      billingCycleDay: 26,
+    });
+    expect(results[1]?.statements).toHaveLength(4);
+    expect(results[1]?.statements[0]?.account).toBe('Rekening Utama');
+    expect(results[2]?.statements[0]?.account).toBe('Kartu Kredit');
+    expect(results[2]?.statements[0]?.rows[0]?.date).toBe('2025-12-28');
+    expect(JSON.stringify(results)).not.toContain('0000 0000 0000 8842');
   });
 
   it('mengembalikan daftar kosong untuk batch kosong', async () => {

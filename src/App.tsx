@@ -42,6 +42,7 @@ import {
 } from './store';
 import {
   classifyResult,
+  formatBillingPeriod,
   formatPeriod,
   summarizeBatch,
   type BatchSummary,
@@ -163,12 +164,22 @@ function periodPhrase(period: StatementPeriod | undefined): string {
   return formatted === 'Tidak tersedia' ? 'Periode tidak tersedia' : `Periode ${formatted}`;
 }
 
+function cardPeriodPhrase(period: StatementPeriod | undefined): string {
+  const formatted = formatBillingPeriod(period);
+  return formatted === 'Tidak tersedia' ? 'Periode tidak tersedia' : `Periode ${formatted}`;
+}
+
 function metaLine(result: ImportResult): string {
   const parts: string[] = [];
   const statements = result.statements;
+  const single = statements.length === 1 ? statements[0] : undefined;
   if (statements.length === 0) {
     parts.push('Tidak ada transaksi terbaca');
     parts.push('Periode tidak tersedia');
+  } else if (single?.billing !== undefined) {
+    parts.push(`${single.provider} · Kartu Kredit · ${variantLabel(single.variant)}`);
+    parts.push(cardPeriodPhrase(single.period));
+    parts.push(`${countTransactions(result)} transaksi`);
   } else if (statements.length > 1) {
     const providers = [...new Set(statements.map((statement) => statement.provider))];
     const variants = [...new Set(statements.map((statement) => variantLabel(statement.variant)))];
@@ -207,6 +218,10 @@ function dialogSubjectMeta(result: ImportResult): string {
   const variants = [
     ...new Set(statements.map((statement) => variantLabel(statement.variant))),
   ].join(', ');
+  const single = statements.length === 1 ? statements[0] : undefined;
+  if (single?.billing !== undefined) {
+    return `${providers} · Kartu Kredit · ${variants} · ${total}`;
+  }
   return `${providers} · ${variants} · ${total}`;
 }
 
@@ -262,6 +277,195 @@ function SaveStateChip({ state }: { state: SaveState }) {
     <span className="save-state save-state-muted" title={title}>
       Tidak disimpan
     </span>
+  );
+}
+
+type CardKind = 'purchase' | 'repayment' | 'interest' | 'fee';
+
+const CARD_KIND_LABELS: Record<CardKind, string> = {
+  purchase: 'Pembelian',
+  repayment: 'Pelunasan',
+  interest: 'Bunga',
+  fee: 'Biaya',
+};
+
+const CARD_BUCKETS: { kind: CardKind; label: string; tone: string }[] = [
+  { kind: 'purchase', label: 'Pembelian', tone: 'purchase' },
+  { kind: 'repayment', label: 'Pelunasan', tone: 'repayment' },
+  { kind: 'interest', label: 'Bunga', tone: 'interest' },
+  { kind: 'fee', label: 'Biaya', tone: 'fee' },
+];
+
+function cardKindOf(row: Row): CardKind {
+  if (
+    row.entryType === 'purchase' ||
+    row.entryType === 'repayment' ||
+    row.entryType === 'interest' ||
+    row.entryType === 'fee'
+  ) {
+    return row.entryType;
+  }
+  return row.kind === 'credit' ? 'repayment' : 'purchase';
+}
+
+function KindChip({ kind }: { kind: CardKind }) {
+  return <span className={`kind-chip kind-${kind}`}>{CARD_KIND_LABELS[kind]}</span>;
+}
+
+function SourceCell({
+  row,
+  fileName,
+  entryKey,
+  locked,
+  onOpenPage,
+}: {
+  row: Row;
+  fileName: string;
+  entryKey: string;
+  locked: boolean;
+  onOpenPage?: (entryKey: string, page: number) => void;
+}) {
+  return (
+    <td className="cell-source">
+      <span className="source-file">{fileName}</span>
+      {row.pages.length > 0 ? (
+        <span className="source-pages">
+          {row.pages.map((page) => (
+            <button
+              key={page}
+              type="button"
+              className="source-page source-page-btn"
+              aria-label={`Buka halaman ${page} dari ${fileName}`}
+              title={
+                locked ? 'Tunggu proses selesai.' : 'Pilih ulang PDF asli untuk membuka halaman ini'
+              }
+              disabled={locked || !onOpenPage}
+              onClick={() => onOpenPage?.(entryKey, page)}
+            >
+              Halaman {page}
+            </button>
+          ))}
+        </span>
+      ) : (
+        <span className="source-page source-page-static">Halaman tidak diketahui</span>
+      )}
+    </td>
+  );
+}
+
+function CardBreakdown({ statement }: { statement: Statement }) {
+  return (
+    <div className="card-breakdown" aria-label="Rincian jenis transaksi kartu kredit">
+      {CARD_BUCKETS.map((bucket) => {
+        const rows = statement.rows.filter((row) => cardKindOf(row) === bucket.kind);
+        const totalMinor = rows.reduce(
+          (total, row) => total + BigInt(Math.abs(row.amount.minor)),
+          0n,
+        );
+        return (
+          <div key={bucket.kind} className={`bd-tile bd-tile-${bucket.tone}`}>
+            <span className="bd-label">{bucket.label}</span>
+            <span className="bd-value">
+              {rows.length > 0 ? (
+                formatMinor(totalMinor, statement.currency)
+              ) : (
+                <span className="dash" aria-label="tidak ada">
+                  —
+                </span>
+              )}
+            </span>
+            <span className="bd-count">
+              {rows.length > 0 ? `${rows.length} transaksi` : 'Tidak ada transaksi'}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function CardLedgerTable({
+  rows,
+  fileName,
+  entryKey,
+  locked,
+  onOpenPage,
+  caption,
+  regionLabel,
+}: {
+  rows: Row[];
+  fileName: string;
+  entryKey: string;
+  locked: boolean;
+  onOpenPage?: (entryKey: string, page: number) => void;
+  caption: string;
+  regionLabel: string;
+}) {
+  return (
+    <div className="table-scroll" role="region" aria-label={regionLabel} tabIndex={0}>
+      <table className="ledger-table ledger-table--card">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Jenis</th>
+            <th scope="col">Tanggal belanja</th>
+            <th scope="col">Keterangan</th>
+            <th scope="col" className="num">
+              Nominal
+            </th>
+            <th scope="col" className="num">
+              Saldo
+            </th>
+            <th scope="col">Sumber</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => {
+            const kind = cardKindOf(row);
+            const showPosted = row.postedDate !== undefined && row.postedDate !== row.date;
+            return (
+              <tr key={`${row.date}-${index}`}>
+                <td className="cell-kind">
+                  <KindChip kind={kind} />
+                </td>
+                <td className="cell-date">
+                  <time dateTime={row.date}>{formatDisplayDate(row.date)}</time>
+                  {showPosted && row.postedDate && (
+                    <span className="date-sub">Pembukuan {formatDisplayDate(row.postedDate)}</span>
+                  )}
+                </td>
+                <td className="cell-desc">{row.description || 'Tanpa keterangan'}</td>
+                <td className={`num cell-nominal nominal-${row.kind}`}>
+                  {formatSignedMoney(row.amount)}
+                  {row.originalAmount && (
+                    <span className="cell-origin">
+                      Asal {formatMoney(row.originalAmount)} ·{' '}
+                      {row.exchangeRate
+                        ? `kurs ${formatMoney(row.exchangeRate)}`
+                        : 'kurs tidak tersedia'}
+                    </span>
+                  )}
+                </td>
+                <td className="num cell-balance">
+                  {row.balance ? (
+                    formatMoney(row.balance)
+                  ) : (
+                    <span className="missing">Tidak tersedia</span>
+                  )}
+                </td>
+                <SourceCell
+                  row={row}
+                  fileName={fileName}
+                  entryKey={entryKey}
+                  locked={locked}
+                  onOpenPage={onOpenPage}
+                />
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -342,32 +546,13 @@ function LedgerTable({
                   <span className="missing">Tidak tersedia</span>
                 )}
               </td>
-              <td className="cell-source">
-                <span className="source-file">{fileName}</span>
-                {row.pages.length > 0 ? (
-                  <span className="source-pages">
-                    {row.pages.map((page) => (
-                      <button
-                        key={page}
-                        type="button"
-                        className="source-page source-page-btn"
-                        aria-label={`Buka halaman ${page} dari ${fileName}`}
-                        title={
-                          locked
-                            ? 'Tunggu proses selesai.'
-                            : 'Pilih ulang PDF asli untuk membuka halaman ini'
-                        }
-                        disabled={locked || !onOpenPage}
-                        onClick={() => onOpenPage?.(entryKey, page)}
-                      >
-                        Halaman {page}
-                      </button>
-                    ))}
-                  </span>
-                ) : (
-                  <span className="source-page source-page-static">Halaman tidak diketahui</span>
-                )}
-              </td>
+              <SourceCell
+                row={row}
+                fileName={fileName}
+                entryKey={entryKey}
+                locked={locked}
+                onOpenPage={onOpenPage}
+              />
             </tr>
           ))}
         </tbody>
@@ -393,6 +578,16 @@ function StatementBlock({
   const validation = validationSummary(blockWarnings);
   const name = statementName(statement);
   const hasAccount = Boolean(statement.account);
+  const isCard = statement.billing !== undefined;
+  const showBalanceFacts =
+    !isCard || statement.openingBalance !== undefined || statement.closingBalance !== undefined;
+  const billingPeriodText = formatBillingPeriod(statement.period);
+  const caption = hasAccount
+    ? `Mutasi ${name} (${statement.currency}) dari berkas ${fileName}`
+    : `Mutasi rekening dari berkas ${fileName}`;
+  const regionLabel = hasAccount
+    ? `Tabel mutasi ${name} ${statement.currency}`
+    : `Tabel mutasi rekening dari berkas ${fileName}`;
   return (
     <section
       className="statement statement-block"
@@ -401,6 +596,9 @@ function StatementBlock({
       <div className="statement-band">
         <div className="statement-id">
           <span className="statement-name">{name}</span>
+          {isCard && statement.cardLast4 && (
+            <span className="card-tail">{`•••• ${statement.cardLast4}`}</span>
+          )}
           <span className="currency-chip">{statement.currency}</span>
           {validation && (
             <span className={`validation validation-${validation.tone}`}>
@@ -409,43 +607,87 @@ function StatementBlock({
             </span>
           )}
         </div>
-        <dl className="balance-facts">
-          <div className="fact">
-            <dt>Saldo awal</dt>
-            <dd>
-              {statement.openingBalance ? formatMoney(statement.openingBalance) : 'Tidak tersedia'}
-            </dd>
-          </div>
-          <span className="fact-arrow" aria-hidden="true">
-            →
-          </span>
-          <div className="fact">
-            <dt>Saldo akhir</dt>
-            <dd>
-              {statement.closingBalance ? formatMoney(statement.closingBalance) : 'Tidak tersedia'}
-            </dd>
-          </div>
-        </dl>
+        {isCard && (
+          <dl className="statement-meta">
+            <div className="fact">
+              <dt>Tanggal cetak</dt>
+              <dd>
+                {statement.billing?.statementDate ? (
+                  formatDisplayDate(statement.billing.statementDate)
+                ) : (
+                  <span className="missing">Tidak tersedia</span>
+                )}
+              </dd>
+            </div>
+            <div className="fact">
+              <dt>Jatuh tempo</dt>
+              <dd>
+                {statement.billing?.dueDate ? (
+                  formatDisplayDate(statement.billing.dueDate)
+                ) : (
+                  <span className="missing">Tidak tersedia</span>
+                )}
+              </dd>
+            </div>
+            <div className="fact">
+              <dt>Periode tagihan</dt>
+              <dd>
+                {billingPeriodText === 'Tidak tersedia' ? (
+                  <span className="missing">Tidak tersedia</span>
+                ) : (
+                  billingPeriodText
+                )}
+              </dd>
+            </div>
+          </dl>
+        )}
+        {showBalanceFacts && (
+          <dl className="balance-facts">
+            <div className="fact">
+              <dt>Saldo awal</dt>
+              <dd>
+                {statement.openingBalance
+                  ? formatMoney(statement.openingBalance)
+                  : 'Tidak tersedia'}
+              </dd>
+            </div>
+            <span className="fact-arrow" aria-hidden="true">
+              →
+            </span>
+            <div className="fact">
+              <dt>Saldo akhir</dt>
+              <dd>
+                {statement.closingBalance
+                  ? formatMoney(statement.closingBalance)
+                  : 'Tidak tersedia'}
+              </dd>
+            </div>
+          </dl>
+        )}
+        {isCard && <CardBreakdown statement={statement} />}
       </div>
-      {statement.rows.length > 0 && (
-        <LedgerTable
-          rows={statement.rows}
-          fileName={fileName}
-          entryKey={entryKey}
-          locked={locked}
-          onOpenPage={onOpenPage}
-          caption={
-            hasAccount
-              ? `Mutasi ${name} (${statement.currency}) dari berkas ${fileName}`
-              : `Mutasi rekening dari berkas ${fileName}`
-          }
-          regionLabel={
-            hasAccount
-              ? `Tabel mutasi ${name} ${statement.currency}`
-              : `Tabel mutasi rekening dari berkas ${fileName}`
-          }
-        />
-      )}
+      {statement.rows.length > 0 &&
+        (isCard ? (
+          <CardLedgerTable
+            rows={statement.rows}
+            fileName={fileName}
+            entryKey={entryKey}
+            locked={locked}
+            onOpenPage={onOpenPage}
+            caption={caption}
+            regionLabel={regionLabel}
+          />
+        ) : (
+          <LedgerTable
+            rows={statement.rows}
+            fileName={fileName}
+            entryKey={entryKey}
+            locked={locked}
+            onOpenPage={onOpenPage}
+            caption={caption}
+            regionLabel={regionLabel}
+          />
+        ))}
       <WarningList warnings={blockWarnings} />
     </section>
   );

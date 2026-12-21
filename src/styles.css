@@ -2044,3 +2044,158 @@ input:focus-visible,
     max-height: 62vh;
   }
 }
+
+/* ==========================================================================
+   Issue #5 — Jenius Kartu Kredit: metadata kartu, 4 ubin, jenis, nominal asal
+   ========================================================================== */
+
+.card-tail {
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.statement-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin: 0;
+}
+
+.statement-meta .fact dd {
+  font-size: 0.92rem;
+}
+
+.statement-meta .missing {
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+
+.card-breakdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 2px;
+}
+
+.bd-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ink-faint);
+  border-radius: 14px;
+  background: rgba(255, 253, 248, 0.7);
+}
+
+.bd-tile-repayment {
+  border-top-color: var(--credit);
+}
+
+.bd-tile-interest,
+.bd-tile-fee {
+  border-top-color: var(--warn);
+}
+
+.bd-label {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.bd-value {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.94rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.bd-count {
+  color: var(--ink-soft);
+  font-size: 0.76rem;
+}
+
+.kind-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.kind-purchase {
+  border-color: var(--line-strong);
+  background: var(--paper-strong);
+  color: var(--ink);
+}
+
+.kind-repayment {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+
+.kind-interest,
+.kind-fee {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.ledger-table--card {
+  min-width: 860px;
+}
+
+.cell-kind {
+  white-space: nowrap;
+}
+
+.date-sub {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.ledger-table td.cell-nominal {
+  white-space: nowrap;
+}
+
+.cell-origin {
+  display: block;
+  max-width: 220px;
+  margin-top: 3px;
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: right;
+  white-space: normal;
+}
+
+@media (max-width: 640px) {
+  .card-breakdown {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .statement-meta {
+    gap: 10px 18px;
+  }
+}

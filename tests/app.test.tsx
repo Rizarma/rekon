@@ -11,11 +11,12 @@ import {
 } from '../src/Data';
 import { PdfSourceDialogs } from '../src/PdfViewerDialog';
 import { readBatch } from '../src/import';
-import type { ImportResult, Statement } from '../src/model';
+import type { ImportResult, Row, Statement } from '../src/model';
 import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
+  buildJeniusCreditCardPdf,
   buildJeniusStatementPdf,
   buildSeaBankStatementPdf,
   buildTahapanStatementPdf,
@@ -354,6 +355,215 @@ describe('BatchResults', () => {
     expect(bcaHtml).not.toContain('class="file-note"');
     expect(bcaHtml).not.toContain('subrekening');
     expect(bcaHtml).not.toContain('mata uang ditampilkan di blok terpisah');
+  });
+
+  it('menampilkan blok kartu kredit Jenius: metadata, 4 ubin, chip jenis, tanggal belanja/pembukuan, dan nominal asal', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildJeniusCreditCardPdf(), 'contoh-jenius-cc-nov-2026.pdf'),
+    ]);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
+
+    expect(html).toContain(
+      'Jenius · Kartu Kredit · Format baru · Periode 26 Okt – 25 Nov 2026 · 5 transaksi · 2 halaman',
+    );
+    expect(html).toContain('Status berkas: Terverifikasi');
+    expect(html).toContain('class="statement-name">Kartu Kredit<');
+    expect(html).toContain('class="card-tail">•••• 8842<');
+    expect(html).toContain('class="currency-chip">IDR<');
+    expect(html).not.toContain('0000 0000');
+    expect(html).not.toContain('000000000000');
+
+    expect(html).toContain('<dt>Tanggal cetak</dt><dd>26/11/2026</dd>');
+    expect(html).toContain('<dt>Jatuh tempo</dt><dd>11/12/2026</dd>');
+    expect(html).toContain('<dt>Periode tagihan</dt><dd>26 Okt – 25 Nov 2026</dd>');
+
+    expect((html.match(/class="bd-tile bd-tile-/g) ?? []).length).toBe(4);
+    const labels = [...html.matchAll(/class="bd-label">([^<]+)</g)].map((match) => match[1]);
+    expect(labels).toEqual(['Pembelian', 'Pelunasan', 'Bunga', 'Biaya']);
+    const values = [
+      ...html.matchAll(/class="bd-value">([\s\S]*?)<\/span><span class="bd-count">/g),
+    ].map((match) => match[1]);
+    expect(values).toEqual(['Rp352.125,00', 'Rp1.500.000,00', 'Rp45.000,00', 'Rp25.000,00']);
+    const counts = [...html.matchAll(/class="bd-count">([^<]+)</g)].map((match) => match[1]);
+    expect(counts).toEqual(['2 transaksi', '1 transaksi', '1 transaksi', '1 transaksi']);
+    expect(html).toContain('bd-tile-repayment');
+    expect(html).toContain('bd-tile-interest');
+    expect(html).toContain('bd-tile-fee');
+
+    expect(html).toContain('class="ledger-table ledger-table--card"');
+    expect(html).toContain('class="validation validation-ok"');
+    expect(html).not.toContain('class="warnings"');
+    expect(html).toContain('Rp1.800.000,00');
+    expect(html).toContain('Rp722.125,00');
+    expect(html).toContain('Mutasi Kartu Kredit (IDR) dari berkas contoh-jenius-cc-nov-2026.pdf');
+    expect(html).toContain('role="region" aria-label="Tabel mutasi Kartu Kredit IDR" tabindex="0"');
+
+    const chips = [...html.matchAll(/class="kind-chip kind-([a-z]+)">([^<]+)</g)].map((match) => [
+      match[1],
+      match[2],
+    ]);
+    expect(chips).toEqual([
+      ['purchase', 'Pembelian'],
+      ['purchase', 'Pembelian'],
+      ['repayment', 'Pelunasan'],
+      ['interest', 'Bunga'],
+      ['fee', 'Biaya'],
+    ]);
+    for (const cell of ['Jenis', 'Tanggal belanja', 'Keterangan', 'Nominal', 'Saldo', 'Sumber']) {
+      expect(html).toContain(`>${cell}</th>`);
+    }
+
+    expect(html).toContain('>21/11/2026</time><span class="date-sub">Pembukuan 25/11/2026</span>');
+    expect(html).toContain('>23/11/2026</time><span class="date-sub">Pembukuan 25/11/2026</span>');
+    expect(html).not.toContain('Pembukuan 05/11/2026');
+    expect(html).not.toContain('Pembukuan 25/11/2026</span></td><td class="cell-desc">BUNGA');
+    expect(html).toContain('LANGGANAN KONTEN DIGITAL CONTOH BULANAN');
+    expect(html).toContain('-Rp149.000,00');
+    expect(html).toContain('-Rp203.125,00');
+    expect(html).toContain('+Rp1.500.000,00');
+    expect(html).toContain('-Rp45.000,00');
+    expect(html).toContain('-Rp25.000,00');
+    expect((html.match(/nominal-credit/g) ?? []).length).toBe(1);
+    expect((html.match(/nominal-debit/g) ?? []).length).toBe(4);
+    expect(html).toMatch(/Asal USD 12,50[\s\S]{0,24}kurs Rp16\.250,00/);
+    expect(html).toContain('Tidak tersedia');
+  });
+
+  it('menampilkan ubin kosong, pelunasan tanpa rincian, dan nominal asal tanpa kurs', async () => {
+    const [noFees] = await readBatch([
+      pdfFile(buildJeniusCreditCardPdf({ noInterestFee: true }), 'kartu-tanpa-bunga-biaya.pdf'),
+    ]);
+    const noFeesHtml = renderToStaticMarkup(
+      <BatchResults entries={noFees ? displayEntries([noFees]) : []} />,
+    );
+    const emptyTile = (label: string) =>
+      new RegExp(
+        `<span class="bd-label">${label}</span><span class="bd-value"><span class="dash" aria-label="tidak ada">—</span></span><span class="bd-count">Tidak ada transaksi</span>`,
+      );
+    expect(noFeesHtml).toMatch(emptyTile('Bunga'));
+    expect(noFeesHtml).toMatch(emptyTile('Biaya'));
+    expect(noFeesHtml).not.toMatch(emptyTile('Pembelian'));
+    expect(noFeesHtml).toContain(
+      '<span class="bd-label">Pelunasan</span><span class="bd-value">Rp1.500.000,00</span><span class="bd-count">1 transaksi</span>',
+    );
+    expect(noFeesHtml).toContain('Status berkas: Terverifikasi');
+
+    const [repaymentOnly] = await readBatch([
+      pdfFile(buildJeniusCreditCardPdf({ repaymentOnly: true }), 'kartu-pelunasan-saja.pdf'),
+    ]);
+    const repHtml = renderToStaticMarkup(
+      <BatchResults entries={repaymentOnly ? displayEntries([repaymentOnly]) : []} />,
+    );
+    expect(repHtml).toContain(
+      'Pelunasan tercatat tanpa rincian pembelian di berkas ini. Rincian pembelian tidak bisa ditampilkan.',
+    );
+    expect(repHtml).toContain('Status berkas: Perlu ditinjau');
+    expect(repHtml).toContain('class="validation validation-warning"');
+    expect(repHtml).toContain('class="kind-chip kind-repayment">Pelunasan<');
+    expect(repHtml).toContain('+Rp1.500.000,00');
+    expect(repHtml).toMatch(emptyTile('Pembelian'));
+    expect(repHtml).toMatch(emptyTile('Bunga'));
+    expect(repHtml).toMatch(emptyTile('Biaya'));
+    expect(repHtml).toContain('1 transaksi');
+
+    const [noRate] = await readBatch([
+      pdfFile(buildJeniusCreditCardPdf({ omitRate: true }), 'kartu-tanpa-kurs.pdf'),
+    ]);
+    const noRateHtml = renderToStaticMarkup(
+      <BatchResults entries={noRate ? displayEntries([noRate]) : []} />,
+    );
+    expect(noRateHtml).toMatch(/Asal USD 12,50[\s\S]{0,24}kurs tidak tersedia/);
+    expect(noRateHtml).not.toContain('kurs Rp16.250,00');
+  });
+
+  it('menyembunyikan ekor kartu, saldo kosong, dan metadata kosong saat tidak tercantum', async () => {
+    const [result] = await readBatch([
+      pdfFile(
+        buildJeniusCreditCardPdf({ hideCardTail: true, omitBalances: true, omitMetaDates: true }),
+        'kartu-tanpa-meta.pdf',
+      ),
+    ]);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
+
+    expect(html).not.toContain('class="card-tail"');
+    expect(html).not.toContain('••••');
+    expect(html).not.toContain('0000 0000');
+    expect(html).not.toContain('class="balance-facts"');
+    expect(html).not.toContain('Saldo awal');
+    expect(html).toContain(
+      '<dt>Tanggal cetak</dt><dd><span class="missing">Tidak tersedia</span></dd>',
+    );
+    expect(html).toContain(
+      '<dt>Jatuh tempo</dt><dd><span class="missing">Tidak tersedia</span></dd>',
+    );
+    expect(html).toContain('<dt>Periode tagihan</dt><dd>26 Okt – 25 Nov 2026</dd>');
+    expect(html).toContain('Saldo belum terverifikasi');
+    expect(html).toContain('class="card-breakdown"');
+    expect(html).toContain('class="ledger-table ledger-table--card"');
+  });
+
+  it('tidak merender baris nominal asal bila nominal asal tidak ada walau kurs tersedia', () => {
+    const row: Row = {
+      date: '2026-11-23',
+      postedDate: '2026-11-25',
+      description: 'TANPA NOMINAL ASAL',
+      kind: 'debit',
+      entryType: 'purchase',
+      amount: { minor: -14_900_000, currency: 'IDR' },
+      exchangeRate: { minor: 1_625_000, currency: 'IDR' },
+      pages: [1],
+    };
+    const statement: Statement = {
+      provider: 'Jenius',
+      variant: 'format-baru',
+      currency: 'IDR',
+      account: 'Kartu Kredit',
+      billing: { statementDate: '2026-11-26', dueDate: '2026-12-11', billingCycleDay: 26 },
+      period: {
+        months: ['2026-10', '2026-11'],
+        startDate: '2026-10-26',
+        endDate: '2026-11-25',
+      },
+      openingBalance: { minor: 100_000, currency: 'IDR' },
+      closingBalance: { minor: 15_000_000, currency: 'IDR' },
+      rows: [row],
+      warnings: [],
+    };
+    const result: ImportResult = {
+      fileName: 'manual.pdf',
+      status: 'ok',
+      statements: [statement],
+      warnings: [],
+      pageCount: 1,
+    };
+    const html = renderToStaticMarkup(<BatchResults entries={displayEntries([result])} />);
+    expect(html).not.toContain('class="cell-origin"');
+    expect(html).not.toContain('kurs');
+    expect(html).toContain('class="card-breakdown"');
+  });
+
+  it('menampilkan periode lintas tahun dan tanggal belanja Desember pada tagihan Januari', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildJeniusCreditCardPdf({ rollover: true }), 'contoh-jenius-cc-jan-2026.pdf'),
+    ]);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
+
+    expect(html).toContain(
+      'Jenius · Kartu Kredit · Format baru · Periode 26 Des 2025 – 25 Jan 2026 · 3 transaksi · 2 halaman',
+    );
+    expect(html).toContain('<dt>Tanggal cetak</dt><dd>26/01/2026</dd>');
+    expect(html).toContain('<dt>Jatuh tempo</dt><dd>11/02/2026</dd>');
+    expect(html).toContain('<dt>Periode tagihan</dt><dd>26 Des 2025 – 25 Jan 2026</dd>');
+    expect(html).toContain('>28/12/2025</time><span class="date-sub">Pembukuan 29/12/2025</span>');
+    expect(html).not.toContain('28/12/2026');
+    expect((html.match(/class="kind-chip kind-purchase">Pembelian/g) ?? []).length).toBe(2);
+    expect(html).toContain('class="kind-chip kind-repayment">Pelunasan<');
   });
 
   it('menampilkan penyedia SeaBank, varian, dan label jenis mutasi secara natural', async () => {

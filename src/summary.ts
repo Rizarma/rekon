@@ -200,3 +200,51 @@ export function formatPeriod(period?: StatementPeriod): string {
   }
   return months.map(monthLabel).join(', ');
 }
+
+const SHORT_MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+interface IsoDateParts {
+  year: number;
+  month: number;
+  day: number;
+}
+
+function parseIsoDateParts(isoDate: string | undefined): IsoDateParts | null {
+  if (!isoDate) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { year, month, day };
+}
+
+/**
+ * Periode tagihan kartu kredit, mis. "26 Okt – 25 Nov 2026" atau "26 Des 2025 – 25 Jan 2026".
+ * Jatuh ke format periode bulanan biasa bila tanggal awal/akhir tidak tersedia.
+ */
+export function formatBillingPeriod(period?: StatementPeriod): string {
+  const start = parseIsoDateParts(period?.startDate);
+  const end = parseIsoDateParts(period?.endDate);
+  if (!start || !end) return formatPeriod(period);
+  const startMonth = SHORT_MONTH_NAMES[start.month - 1] ?? '';
+  const endMonth = SHORT_MONTH_NAMES[end.month - 1] ?? '';
+  const startLabel = `${start.day} ${startMonth}`;
+  const endLabel = `${end.day} ${endMonth}`;
+  if (start.year === end.year) return `${startLabel} – ${endLabel} ${end.year}`;
+  return `${startLabel} ${start.year} – ${endLabel} ${end.year}`;
+}

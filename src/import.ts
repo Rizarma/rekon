@@ -1,4 +1,5 @@
 import { detectBcaVariant, isBcaStatement, parseBca } from './adapters/bca';
+import { jeniusCardAdapter } from './adapters/jenius-cc';
 import { detectJeniusNewVariant, isJeniusNewStatement, parseNew } from './adapters/jenius-new';
 import { detectJeniusOldVariant, isJeniusOldStatement, parseOld } from './adapters/jenius-old';
 import { selectAdapter, type StatementAdapter } from './adapters/registry';
@@ -41,6 +42,7 @@ const ADAPTERS: readonly StatementAdapter[] = [
     detectVariant: detectJeniusNewVariant,
     parse: parseNew,
   },
+  jeniusCardAdapter,
 ];
 
 const SUPPORTED_LABELS = (() => {

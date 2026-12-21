@@ -894,3 +894,274 @@ export function buildJeniusStatementPdf(options = {}) {
   if (y >= 790) throw new Error('Tata letak fixture Jenius melewati batas halaman.');
   return buildPdf(pages, options.encrypt ? { encrypt: options.encrypt } : {});
 }
+
+const CARD = {
+  purchase: 40,
+  posted: 130,
+  description: 205,
+  nominal: 415,
+  saldo: 515,
+  nominalRight: 480,
+  saldoRight: 585,
+  headerTokens: ['Tanggal Belanja', 'Pembukuan', 'Keterangan', 'Nominal', 'Saldo'],
+};
+
+function formatMinorUs(minor) {
+  const negative = minor < 0;
+  const abs = Math.abs(minor);
+  const whole = Math.floor(abs / 100);
+  const fraction = String(abs % 100).padStart(2, '0');
+  const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${negative ? '-' : ''}${grouped}.${fraction}`;
+}
+
+/**
+ * Laporan tagihan kartu kredit Jenius sintetis dua halaman (satu varian, format baru).
+ * Memuat metadata kartu (tanggal cetak, jatuh tempo, periode tagihan), siklus cetak
+ * tanggal 26, ringkasan tagihan yang tidak boleh dihitung sebagai transaksi, nominal
+ * asal + kurs, serta baris lanjutan. Opsi `rollover` memakai tagihan cetak 26/01/2026
+ * dengan periode 26/12/2025 - 25/01/2026 dan tanggal transaksi DD/MM tanpa tahun.
+ * Tidak memakai data nyata; nomor kartu hanya placeholder sintetis.
+ * @param {{
+ *   rollover?: boolean,
+ *   includeOctoberPurchase?: boolean,
+ *   includeOutOfPeriodRow?: boolean,
+ *   repaymentOnly?: boolean,
+ *   noInterestFee?: boolean,
+ *   omitBalances?: boolean,
+ *   hideCardTail?: boolean,
+ *   omitMetaDates?: boolean,
+ *   omitRate?: boolean,
+ *   mismatchClosing?: string | null,
+ *   mismatchDebitTotal?: string | null,
+ * }} [options]
+ * @returns {Uint8Array}
+ */
+export function buildJeniusCreditCardPdf(options = {}) {
+  const rollover = options.rollover === true;
+  const omitBalances = options.omitBalances === true;
+  const hideCardTail = options.hideCardTail === true;
+  const omitMetaDates = options.omitMetaDates === true;
+  const periodRaw = rollover ? '26/12/2025 - 25/01/2026' : '26/10/2026 - 25/11/2026';
+  const statementDateRaw = rollover ? '26/01/2026' : '26/11/2026';
+  const dueDateRaw = rollover ? '11/02/2026' : '11/12/2026';
+
+  /** @type {{ date: string, posted: string, desc: string, cont?: string, category: 'purchase'|'repayment'|'interest'|'fee', minor: number, origin?: { currency: string, amountText: string, rateText?: string }, deferOrigin?: boolean }[]} */
+  let rows;
+  if (rollover) {
+    rows = [
+      {
+        date: '28/12',
+        posted: '29/12',
+        desc: 'BELANJA AKHIR TAHUN CONTOH',
+        category: 'purchase',
+        minor: -25000000,
+      },
+      {
+        date: '02/01',
+        posted: '03/01',
+        desc: 'BELANJA AWAL TAHUN CONTOH',
+        category: 'purchase',
+        minor: -10000000,
+      },
+      {
+        date: '05/01',
+        posted: '05/01',
+        desc: 'PEMBAYARAN TAGIHAN',
+        category: 'repayment',
+        minor: 50000000,
+      },
+    ];
+  } else if (options.repaymentOnly) {
+    rows = [
+      {
+        date: '05/11',
+        posted: '05/11',
+        desc: 'PEMBAYARAN TAGIHAN',
+        category: 'repayment',
+        minor: 150000000,
+      },
+    ];
+  } else {
+    rows = [];
+    if (options.includeOctoberPurchase) {
+      rows.push({
+        date: '29/10',
+        posted: '30/10',
+        desc: 'BELANJA LINTAS BULAN CONTOH',
+        category: 'purchase',
+        minor: -10000000,
+      });
+    }
+    rows.push(
+      {
+        date: '21/11',
+        posted: '25/11',
+        desc: 'LANGGANAN KONTEN DIGITAL',
+        cont: 'CONTOH BULANAN',
+        category: 'purchase',
+        minor: -14900000,
+      },
+      {
+        date: '23/11',
+        posted: '25/11',
+        desc: 'LAYANAN AWAN CONTOH',
+        category: 'purchase',
+        minor: -20312500,
+        origin: {
+          currency: 'USD',
+          amountText: '12.50',
+          rateText: options.omitRate ? undefined : 'Rp16.250,00',
+        },
+        deferOrigin: true,
+      },
+      {
+        date: '05/11',
+        posted: '05/11',
+        desc: 'PEMBAYARAN TAGIHAN',
+        category: 'repayment',
+        minor: 150000000,
+      },
+    );
+    if (!options.noInterestFee) {
+      rows.push(
+        {
+          date: '25/11',
+          posted: '25/11',
+          desc: 'BUNGA PEMBELIAN',
+          category: 'interest',
+          minor: -4500000,
+        },
+        {
+          date: '25/11',
+          posted: '25/11',
+          desc: 'BIAYA ADMINISTRASI',
+          category: 'fee',
+          minor: -2500000,
+        },
+      );
+    }
+  }
+
+  const sumCategory = (category) =>
+    rows
+      .filter((row) => row.category === category)
+      .reduce((total, row) => total + Math.abs(row.minor), 0);
+  const purchaseTotal = sumCategory('purchase');
+  const repaymentTotal = sumCategory('repayment');
+  const interestTotal = sumCategory('interest');
+  const feeTotal = sumCategory('fee');
+  const openingMinor = rollover ? 100000000 : 180000000;
+  const closingMinor = openingMinor + purchaseTotal + interestTotal + feeTotal - repaymentTotal;
+  const closingText = options.mismatchClosing ?? formatMinorUs(closingMinor);
+
+  const pages = [];
+  let current = null;
+  let y = 0;
+
+  const startPage = (pageNumber) => {
+    current = { runs: [] };
+    pages.push(current);
+    current.runs.push(
+      textRun('JENIUS', 40, 36, 11),
+      textRun('KARTU KREDIT', 40, 52, 10),
+      textRun('LAPORAN TAGIHAN KARTU KREDIT', 40, 66, 10),
+      textRun(`Halaman ${pageNumber} dari 2`, 470, 36, 9),
+    );
+    let headerY = 82;
+    const addHeader = (text) => {
+      current.runs.push(textRun(text, 40, headerY, 9));
+      headerY += 14;
+    };
+    addHeader('Nama : NASABAH CONTOH');
+    if (!hideCardTail) addHeader('Nomor Kartu : 0000 0000 0000 8842');
+    addHeader('Mata Uang : IDR');
+    if (!omitMetaDates) {
+      addHeader(`Tanggal Cetak : ${statementDateRaw}`);
+      addHeader(`Jatuh Tempo : ${dueDateRaw}`);
+    }
+    addHeader(`Periode Tagihan : ${periodRaw}`);
+    y = headerY + 14;
+    current.runs.push(textRun(`Dicetak tanggal ${statementDateRaw}`, 40, 812, 8));
+  };
+
+  const addColumnHeader = () => {
+    current.runs.push(
+      textRun(CARD.headerTokens[0], CARD.purchase, y, 8),
+      textRun(CARD.headerTokens[1], CARD.posted, y, 8),
+      textRun(CARD.headerTokens[2], CARD.description, y, 8),
+      textRun(CARD.headerTokens[3], CARD.nominal, y, 8),
+      textRun(CARD.headerTokens[4], CARD.saldo, y, 8),
+    );
+    y += 20;
+  };
+
+  const addRowLine = (date, posted, desc, nominalMinor) => {
+    current.runs.push(
+      textRun(date, CARD.purchase, y, 9),
+      textRun(posted, CARD.posted, y, 9),
+      textRun(desc, CARD.description, y, 9),
+      rightRun(formatMinorUs(nominalMinor), CARD.nominalRight, y, 9),
+    );
+    y += 16;
+  };
+
+  const addTextContinuation = (text, x = CARD.description) => {
+    current.runs.push(textRun(text, x, y, 9));
+    y += 14;
+  };
+
+  const originText = (origin) =>
+    origin.rateText
+      ? `Asal ${origin.currency} ${origin.amountText} · kurs ${origin.rateText}`
+      : `Asal ${origin.currency} ${origin.amountText} · kurs tidak tersedia`;
+
+  // Halaman 1
+  startPage(1);
+  addColumnHeader();
+  const deferredIndex = rows.findIndex((row) => row.deferOrigin);
+  const page1Count = deferredIndex >= 0 ? deferredIndex + 1 : Math.max(1, rows.length - 1);
+  const page1Rows = rows.slice(0, page1Count);
+  const page2Rows = rows.slice(page1Count);
+  for (const row of page1Rows) {
+    addRowLine(row.date, row.posted, row.desc, row.minor);
+    if (row.cont) addTextContinuation(row.cont);
+  }
+
+  // Halaman 2
+  startPage(2);
+  addColumnHeader();
+  const deferredRow = deferredIndex >= 0 ? rows[deferredIndex] : undefined;
+  if (deferredRow?.origin) {
+    addTextContinuation(originText(deferredRow.origin));
+  }
+  if (options.includeOutOfPeriodRow) {
+    addRowLine('26/11', '26/11', 'BELANJA SETELAH CUT OFF', -1000000);
+  }
+  for (const row of page2Rows) {
+    addRowLine(row.date, row.posted, row.desc, row.minor);
+    if (row.cont) addTextContinuation(row.cont);
+  }
+
+  // Ringkasan tagihan: hanya untuk opening/closing/totals, bukan transaksi.
+  addTextContinuation('Ringkasan Tagihan');
+  const summaryLines = [];
+  if (!omitBalances) summaryLines.push(['Tagihan Sebelumnya', formatMinorUs(openingMinor)]);
+  if (purchaseTotal > 0) {
+    summaryLines.push([
+      'Total Pembelian',
+      options.mismatchDebitTotal ?? formatMinorUs(purchaseTotal),
+    ]);
+  }
+  if (repaymentTotal > 0) summaryLines.push(['Total Pembayaran', formatMinorUs(repaymentTotal)]);
+  if (interestTotal > 0) summaryLines.push(['Total Bunga', formatMinorUs(interestTotal)]);
+  if (feeTotal > 0) summaryLines.push(['Total Biaya', formatMinorUs(feeTotal)]);
+  if (!omitBalances) summaryLines.push(['Tagihan Baru', closingText]);
+  for (const [label, value] of summaryLines) {
+    current.runs.push(textRun(`${label} : ${value}`, 40, y, 9));
+    y += 14;
+  }
+
+  if (y >= 790) throw new Error('Tata letak fixture Jenius CC melewati batas halaman.');
+  return buildPdf(pages);
+}
