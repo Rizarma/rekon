@@ -204,11 +204,16 @@ export interface Warning {
 
 export type MutationKind = 'debit' | 'credit';
 
+/** Jenis semantik mutasi dari keterangan laporan, terpisah dari arah `kind`. */
+export type MutationEntryType = 'transfer' | 'payment' | 'interest' | 'tax' | 'other';
+
 export interface Row {
   /** Tanggal kalender sumber dalam format YYYY-MM-DD, tanpa konversi zona waktu. */
   date: string;
   description: string;
   kind: MutationKind;
+  /** Jenis mutasi yang dikenali adapter dari keterangan laporan, bila tersedia. */
+  entryType?: MutationEntryType;
   /** Bertanda: debit negatif, kredit positif. */
   amount: Money;
   balance?: Money;

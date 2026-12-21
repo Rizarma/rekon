@@ -8,10 +8,12 @@ import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
 import {
+  buildAmbiguousBankPdf,
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
   buildOverflowStatementPdf,
+  buildSeaBankStatementPdf,
   buildTahapanStatementPdf,
 } from '../tests/support/pdf-fixture.mjs';
 
@@ -82,6 +84,8 @@ async function main() {
     ['tahapan-usd-sintetis.pdf', buildTahapanStatementPdf({ currency: 'USD' })],
     ['varian-ambigu-sintetis.pdf', buildTahapanStatementPdf({ ambiguousVariant: true })],
     ['nominal-raksasa-sintetis.pdf', buildOverflowStatementPdf()],
+    ['seabank-januari-sintetis.pdf', buildSeaBankStatementPdf()],
+    ['varian-campur-seabank-bca-sintetis.pdf', buildAmbiguousBankPdf()],
   ]);
   for (const [name, bytes] of fixtures) {
     writeFileSync(path.join(workDir, name), bytes);
@@ -133,7 +137,7 @@ async function main() {
       .locator('#pdf-input')
       .setInputFiles([...fixtures.keys()].map((name) => path.join(workDir, name)));
     await page.waitForFunction(
-      () => document.querySelectorAll('.result-card').length === 11,
+      () => document.querySelectorAll('.result-card').length === 13,
       null,
       {
         timeout: 45000,
@@ -147,7 +151,7 @@ async function main() {
 
     assert.equal(
       normalize(await page.locator('.results-count').innerText()),
-      '11 berkas · 15 halaman',
+      '13 berkas · 18 halaman',
     );
     const cards = page.locator('.result-card');
     assert.deepEqual(await textList(cards.locator('.status-badge')), [
@@ -162,14 +166,19 @@ async function main() {
       'Terverifikasi',
       'Ditolak',
       'Perlu ditinjau',
+      'Terverifikasi',
+      'Ditolak',
     ]);
 
     const summaryPanel = page.locator('.batch-summary');
     const verifiedText = normalize(await summaryPanel.locator('.summary-bucket-ok').innerText());
     assert.match(verifiedText, /Terverifikasi/);
-    assert.match(verifiedText, /3 berkas/);
-    assert.match(verifiedText, /17 transaksi/);
-    assert.match(verifiedText, /IDR.*11 transaksi.*Masuk Rp1\.350\.000,00.*Keluar Rp776\.000,00/);
+    assert.match(verifiedText, /4 berkas/);
+    assert.match(verifiedText, /25 transaksi/);
+    assert.match(
+      verifiedText,
+      /IDR.*19 transaksi.*Masuk Rp1\.865\.500,00.*Keluar Rp1\.229\.600,00/,
+    );
     assert.match(verifiedText, /USD.*6 transaksi.*Masuk USD 600\.000,00.*Keluar USD 350\.500,00/);
     assert.doesNotMatch(verifiedText, /selisih-saldo-sintetis\.pdf/);
 
@@ -197,7 +206,7 @@ async function main() {
 
     const rejectedText = normalize(await summaryPanel.locator('.summary-bucket-muted').innerText());
     assert.match(rejectedText, /Ditolak/);
-    assert.match(rejectedText, /5 berkas/);
+    assert.match(rejectedText, /6 berkas/);
     assert.match(rejectedText, /Tidak ada transaksi dari berkas ini yang dipakai/);
     assert.doesNotMatch(rejectedText, /Rp/);
 
@@ -295,6 +304,7 @@ async function main() {
       'PDF pindai tanpa teks',
       'Format laporan tidak dikenal',
       'Berkas rusak atau bukan PDF',
+      'Varian laporan ambigu',
       'Varian laporan ambigu',
     ]);
 
@@ -398,6 +408,66 @@ async function main() {
     assert.match(overflowText, /Rp180\.143\.985\.094\.819,82/);
     assert.match(overflowText, /melebihi batas bilangan bulat aman/);
     assert.match(overflowText, /Saldo tidak cocok/);
+
+    const seaBankCard = cards.nth(11);
+    assert.equal(
+      normalize(await seaBankCard.locator('h3').innerText()),
+      'seabank-januari-sintetis.pdf',
+    );
+    assert.equal(
+      normalize(await seaBankCard.locator('.file-meta').innerText()),
+      'SeaBank · Rekening Tabungan · Periode Januari 2026 · 8 transaksi · 2 halaman',
+    );
+    assert.equal(await seaBankCard.locator('tbody tr').count(), 8);
+    assert.deepEqual(await textList(seaBankCard.locator('.entry-tag')), [
+      'Transfer',
+      'Pembayaran',
+      'Bunga',
+      'Pajak',
+      'Transfer',
+      'Pembayaran',
+      'Bunga',
+      'Pajak',
+    ]);
+    assert.deepEqual(await rowCells(seaBankCard, 0), [
+      '02/01/2026',
+      'Transfer TRANSFER KE REKENING TABUNGAN LAIN A/N NASABAH CONTOH',
+      'Rp250.000,00',
+      '—',
+      '-Rp250.000,00',
+      'Rp750.000,00',
+      'seabank-januari-sintetis.pdfHalaman 1',
+    ]);
+    const seaBankLintas = await rowCells(seaBankCard, 5);
+    assert.equal(seaBankLintas[0], '07/01/2026');
+    assert.equal(seaBankLintas[1], 'Pembayaran PEMBAYARAN BELANJA ONLINE TOKO SINTETIS CONTOH');
+    assert.equal(seaBankLintas[2], 'Rp75.500,00');
+    assert.equal(seaBankLintas[4], '-Rp75.500,00');
+    assert.equal(seaBankLintas[5], 'Rp1.059.500,00');
+    assert.match(seaBankLintas[6] ?? '', /seabank-januari-sintetis\.pdf\s*Halaman 1, 2$/);
+    assert.deepEqual(await rowCells(seaBankCard, 6), [
+      '08/01/2026',
+      'Bunga BUNGA TABUNGAN',
+      '—',
+      'Rp3.000,00',
+      '+Rp3.000,00',
+      'Rp1.062.500,00',
+      'seabank-januari-sintetis.pdfHalaman 2',
+    ]);
+    assert.match(normalize(await seaBankCard.locator('.validation').innerText()), /Saldo cocok/);
+    assert.match(
+      normalize(await seaBankCard.locator('.balance-facts').innerText()),
+      /Rp1\.000\.000,00.*Rp1\.061\.900,00/,
+    );
+
+    const campurCard = cards.nth(12);
+    assert.equal(
+      normalize(await campurCard.locator('.file-meta').innerText()),
+      'Tidak ada transaksi terbaca · Periode tidak tersedia · 1 halaman',
+    );
+    assert.match(normalize(await campurCard.innerText()), /BCA dan SeaBank/);
+    assert.match(normalize(await campurCard.innerText()), /tidak dapat dipastikan/);
+    assert.equal(await campurCard.locator('table').count(), 0);
 
     const storage = await page.evaluate(async () => ({
       localStorage: localStorage.length,

@@ -7,6 +7,7 @@ import {
   formatSignedMoney,
   formatUnsignedMoney,
   type ImportResult,
+  type MutationEntryType,
   type Row,
   type Statement,
   type StatementPeriod,
@@ -60,7 +61,21 @@ function formatDisplayDate(isoDate: string): string {
 function variantLabel(variant: string): string {
   if (variant === 'rekening-tahapan') return 'Rekening Tahapan';
   if (variant === 'rekening-koran') return 'Rekening Koran';
+  if (variant === 'rekening-tabungan') return 'Rekening Tabungan';
   return variant;
+}
+
+const ENTRY_TYPE_LABELS: Partial<Record<MutationEntryType, string>> = {
+  transfer: 'Transfer',
+  payment: 'Pembayaran',
+  interest: 'Bunga',
+  tax: 'Pajak',
+};
+
+function EntryTypeTag({ type }: { type?: MutationEntryType }) {
+  const label = type ? ENTRY_TYPE_LABELS[type] : undefined;
+  if (!type || !label) return null;
+  return <span className={`entry-tag entry-tag-${type}`}>{label}</span>;
 }
 
 function countTransactions(result: ImportResult): number {
@@ -307,7 +322,9 @@ function LedgerTable({ rows, fileName }: { rows: Row[]; fileName: string }) {
               <td className="cell-date">
                 <time dateTime={row.date}>{formatDisplayDate(row.date)}</time>
               </td>
-              <td className="cell-desc">{row.description || 'Tanpa keterangan'}</td>
+              <td className="cell-desc">
+                <EntryTypeTag type={row.entryType} /> {row.description || 'Tanpa keterangan'}
+              </td>
               <td className="num cell-debit">
                 {row.kind === 'debit' ? (
                   formatUnsignedMoney(row.amount)
@@ -673,8 +690,9 @@ export default function App() {
               <em>langsung dari PDF.</em>
             </h1>
             <p className="hero-lead">
-              Pilih laporan rekening BCA berformat teks. Rekon menampilkan tanggal, keterangan,
-              debit atau kredit, nominal presisi, dan saldo, lengkap dengan halaman sumbernya.
+              Pilih laporan rekening BCA atau SeaBank berformat teks. Rekon menampilkan tanggal,
+              keterangan, jenis mutasi, debit atau kredit, nominal presisi, dan saldo, lengkap
+              dengan halaman sumbernya.
             </p>
             <ul className="hero-points">
               <li>
@@ -725,7 +743,7 @@ export default function App() {
               <span className="dropzone-sub">
                 {busy
                   ? 'Tunggu sebentar, teks dan saldo sedang diperiksa.'
-                  : 'Laporan rekening BCA berformat teks, bisa beberapa berkas sekaligus'}
+                  : 'Laporan rekening BCA atau SeaBank berformat teks, bisa beberapa berkas sekaligus'}
               </span>
               {!busy && (
                 <span className="btn-primary">
@@ -776,8 +794,8 @@ export default function App() {
                 <div>
                   <h2>Mutasi terbaca</h2>
                   <p>
-                    Tanggal, keterangan, debit atau kredit, nominal presisi, dan saldo bila
-                    tersedia.
+                    Tanggal, keterangan, jenis mutasi (transfer, pembayaran, bunga, pajak), debit
+                    atau kredit, nominal presisi, dan saldo bila tersedia.
                   </p>
                 </div>
                 <div>
@@ -795,8 +813,9 @@ export default function App() {
                 </div>
               </div>
               <p className="info-note">
-                Saat ini Rekon mengenali laporan rekening BCA berformat teks. PDF pindai, terkunci,
-                rusak, atau format lain akan diberi keterangan tanpa angka tebakan.
+                Saat ini Rekon mengenali laporan rekening BCA dan SeaBank berformat teks. PDF
+                pindai, terkunci, rusak, atau format lain akan diberi keterangan tanpa angka
+                tebakan.
               </p>
             </section>
           )}

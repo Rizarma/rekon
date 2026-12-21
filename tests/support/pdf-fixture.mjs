@@ -433,6 +433,153 @@ export function buildTahapanStatementPdf(options = {}) {
   );
 }
 
+const SEABANK = {
+  date: 40,
+  description: 95,
+  keluar: 318,
+  keluarRight: 392,
+  masuk: 420,
+  masukRight: 494,
+  saldo: 515,
+  saldoRight: 588,
+};
+
+/**
+ * Laporan REKENING TABUNGAN SeaBank sintetis dua halaman: kolom Keluar/Masuk
+ * berdasarkan posisi, header tabel berulang, keterangan multibaris lintas
+ * halaman, bunga dan pajak berurutan, saldo berjalan, serta footer ringkasan.
+ * Tidak memakai data nyata.
+ * @param {{ currency?: string, period?: string | null, closingBalance?: string, omitBalances?: boolean, swappedColumns?: boolean, footer?: { opening?: string, credit?: string, debit?: string, closing?: string, count?: number } }} [options]
+ * @returns {Uint8Array}
+ */
+export function buildSeaBankStatementPdf(options = {}) {
+  const currency = options.currency ?? 'IDR';
+  const period = options.period === undefined ? '01/01/2026 - 31/01/2026' : options.period;
+  const swapped = options.swappedColumns === true;
+  const omitBalances = options.omitBalances === true;
+  const footer = {
+    opening: options.footer?.opening ?? '1,000,000.00',
+    credit: options.footer?.credit ?? '515,500.00',
+    debit: options.footer?.debit ?? '453,600.00',
+    closing: options.footer?.closing ?? options.closingBalance ?? '1,061,900.00',
+    count: options.footer?.count ?? 8,
+  };
+  const cols = swapped
+    ? {
+        ...SEABANK,
+        keluar: SEABANK.masuk,
+        keluarRight: SEABANK.masukRight,
+        masuk: SEABANK.keluar,
+        masukRight: SEABANK.keluarRight,
+      }
+    : SEABANK;
+
+  const headerRuns = (pageNumber) => [
+    textRun('PT BANK SEABANK INDONESIA Tbk', 40, 40),
+    textRun(`Halaman ${pageNumber} dari 2`, 480, 40),
+    textRun('SeaBank', 40, 54),
+    textRun('LAPORAN REKENING TABUNGAN', 40, 68),
+    textRun('No. Rekening : 0000000000', 40, 82),
+    textRun('Nama : NASABAH CONTOH', 40, 94),
+    ...(period !== null ? [textRun(`Periode : ${period}`, 40, 106)] : []),
+    textRun(`Mata Uang : ${currency}`, 40, 118),
+    textRun('Tanggal', cols.date, 140),
+    textRun('Keterangan', cols.description, 140),
+    textRun('Keluar', cols.keluar, 140),
+    textRun('Masuk', cols.masuk, 140),
+    textRun('Saldo', cols.saldo, 140),
+  ];
+
+  const rowRuns = (y, date, description, entries = {}) => {
+    const runs = [textRun(date, cols.date, y), textRun(description, cols.description, y)];
+    if (entries.keluar) runs.push(rightRun(entries.keluar, cols.keluarRight, y));
+    if (entries.masuk) runs.push(rightRun(entries.masuk, cols.masukRight, y));
+    if (entries.saldo && !omitBalances) runs.push(rightRun(entries.saldo, cols.saldoRight, y));
+    return runs;
+  };
+  const continuationRuns = (y, description, entries = {}) =>
+    rowRuns(y, '', description, entries).filter((run) => run.text !== '');
+
+  const page1Runs = [
+    ...headerRuns(1),
+    ...(omitBalances ? [] : rowRuns(164, '01/01/2026', 'SALDO AWAL', { saldo: footer.opening })),
+    ...rowRuns(182, '02/01/2026', 'TRANSFER KE REKENING TABUNGAN LAIN', {
+      keluar: '250,000.00',
+      saldo: '750,000.00',
+    }),
+    textRun('A/N NASABAH CONTOH', cols.description, 196),
+    ...rowRuns(214, '03/01/2026', 'PEMBAYARAN TIKET PESAWAT', {
+      keluar: '125,000.00',
+      saldo: '625,000.00',
+    }),
+    ...rowRuns(230, '04/01/2026', 'BUNGA TABUNGAN', { masuk: '12,500.00', saldo: '637,500.00' }),
+    ...rowRuns(246, '05/01/2026', 'PAJAK BUNGA', { keluar: '2,500.00', saldo: '635,000.00' }),
+    ...rowRuns(262, '06/01/2026', 'TRANSFER DARI REKENING LAIN', {
+      masuk: '500,000.00',
+      saldo: '1,135,000.00',
+    }),
+    ...rowRuns(278, '07/01/2026', 'PEMBAYARAN BELANJA ONLINE'),
+    textRun('Dicetak tanggal 31/01/2026', 40, 815),
+  ];
+
+  const page2Runs = [
+    ...headerRuns(2),
+    ...continuationRuns(162, 'TOKO SINTETIS CONTOH', {
+      keluar: '75,500.00',
+      saldo: '1,059,500.00',
+    }),
+    ...rowRuns(180, '08/01/2026', 'BUNGA TABUNGAN', { masuk: '3,000.00', saldo: '1,062,500.00' }),
+    ...rowRuns(196, '09/01/2026', 'PAJAK BUNGA', { keluar: '600.00', saldo: '1,061,900.00' }),
+  ];
+  const summaryEntries = [
+    ...(omitBalances
+      ? []
+      : [
+          ['SALDO AWAL', footer.opening],
+          ['SALDO AKHIR', footer.closing],
+        ]),
+    ['TOTAL MASUK', footer.credit],
+    ['TOTAL KELUAR', footer.debit],
+    ['JUMLAH TRANSAKSI', String(footer.count)],
+  ];
+  summaryEntries.forEach(([label, value], index) => {
+    const y = 250 + index * 14;
+    page2Runs.push(textRun(label, 330, y), rightRun(value, cols.saldoRight, y));
+  });
+  page2Runs.push(textRun('Dicetak tanggal 31/01/2026', 40, 815));
+
+  return buildPdf([{ runs: page1Runs }, { runs: page2Runs }]);
+}
+
+/**
+ * PDF sintetis yang isinya cocok dengan dua adapter sekaligus (BCA dan SeaBank)
+ * untuk menguji penolakan varian ambigu tanpa menebak. Tidak memakai data nyata.
+ * @returns {Uint8Array}
+ */
+export function buildAmbiguousBankPdf() {
+  return buildPdf([
+    {
+      runs: [
+        textRun('PT BANK CENTRAL ASIA Tbk', 40, 40),
+        textRun('SeaBank', 480, 40),
+        textRun('LAPORAN REKENING', 40, 54),
+        textRun('Periode : 01/01/2026 - 31/01/2026', 40, 66),
+        textRun('Mata Uang : IDR', 40, 78),
+        textRun('Tanggal', 40, 122),
+        textRun('Keterangan', 95, 122),
+        textRun('CBG', 315, 122),
+        textRun('Mutasi', 350, 122),
+        textRun('Saldo', 500, 122),
+        textRun('Tanggal', 40, 138),
+        textRun('Keterangan', 95, 138),
+        textRun('Keluar', 318, 138),
+        textRun('Masuk', 420, 138),
+        textRun('Saldo', 515, 138),
+      ],
+    },
+  ]);
+}
+
 /** PDF berisi teks bank lain (bukan BCA) untuk menguji format tak dikenal. */
 export function buildForeignBankPdf() {
   return buildPdf([

@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { readBatch } from '../src/import';
 import {
+  buildAmbiguousBankPdf,
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
   buildOverflowStatementPdf,
   buildPdf,
+  buildSeaBankStatementPdf,
   buildTahapanStatementPdf,
 } from './support/pdf-fixture.mjs';
 
@@ -397,6 +399,117 @@ describe('readBatch', () => {
       'warnings',
       'pageCount',
     ]);
+  });
+
+  it('membaca laporan SeaBank mandiri dari isi dengan arah kolom, bunga, pajak, dan ringkasan', async () => {
+    const file = pdfFile(buildSeaBankStatementPdf(), 'dokumen-tanpa-nama-bank.pdf');
+
+    const [result] = await readBatch([file]);
+
+    expect(result?.status).toBe('ok');
+    expect(result?.pageCount).toBe(2);
+    expect(result?.warnings).toEqual([]);
+    const statement = result?.statements[0];
+    expect(statement).toMatchObject({
+      provider: 'SeaBank',
+      variant: 'rekening-tabungan',
+      currency: 'IDR',
+    });
+    expect(statement?.period).toEqual({
+      months: ['2026-01'],
+      raw: '01/01/2026 - 31/01/2026',
+    });
+    expect(statement?.openingBalance?.minor).toBe(100000000);
+    expect(statement?.closingBalance?.minor).toBe(106190000);
+    expect(statement?.totals).toEqual({
+      credit: { minor: 51550000, currency: 'IDR' },
+      debit: { minor: 45360000, currency: 'IDR' },
+      transactionCount: 8,
+    });
+    expect(
+      statement?.rows.map((row) => [
+        row.date,
+        row.kind,
+        row.entryType,
+        row.amount.minor,
+        row.pages,
+      ]),
+    ).toEqual([
+      ['2026-01-02', 'debit', 'transfer', -25000000, [1]],
+      ['2026-01-03', 'debit', 'payment', -12500000, [1]],
+      ['2026-01-04', 'credit', 'interest', 1250000, [1]],
+      ['2026-01-05', 'debit', 'tax', -250000, [1]],
+      ['2026-01-06', 'credit', 'transfer', 50000000, [1]],
+      ['2026-01-07', 'debit', 'payment', -7550000, [1, 2]],
+      ['2026-01-08', 'credit', 'interest', 300000, [2]],
+      ['2026-01-09', 'debit', 'tax', -60000, [2]],
+    ]);
+    expect(statement?.rows[0]?.description).toBe(
+      'TRANSFER KE REKENING TABUNGAN LAIN A/N NASABAH CONTOH',
+    );
+    expect(statement?.rows[5]?.description).toBe('PEMBAYARAN BELANJA ONLINE TOKO SINTETIS CONTOH');
+  });
+
+  it('membaca arah mutasi SeaBank dari posisi kolom Keluar/Masuk walau urutan kolom ditukar', async () => {
+    const [normal] = await readBatch([pdfFile(buildSeaBankStatementPdf(), 'normal.pdf')]);
+    const [swapped] = await readBatch([
+      pdfFile(buildSeaBankStatementPdf({ swappedColumns: true }), 'kolom-tertukar.pdf'),
+    ]);
+
+    expect(swapped?.status).toBe('ok');
+    expect(swapped?.warnings).toEqual([]);
+    expect(
+      swapped?.statements[0]?.rows.map((row) => [row.date, row.kind, row.amount.minor]),
+    ).toEqual(normal?.statements[0]?.rows.map((row) => [row.date, row.kind, row.amount.minor]));
+    expect(swapped?.statements[0]?.totals).toEqual(normal?.statements[0]?.totals);
+    expect(swapped?.statements[0]?.closingBalance?.minor).toBe(106190000);
+  });
+
+  it('mengimpor gabungan BCA dan SeaBank dengan nama berkas tertukar berdasarkan isi', async () => {
+    const files = [
+      pdfFile(buildSeaBankStatementPdf(), 'laporan-bca-januari-2026.pdf'),
+      pdfFile(buildBcaStatementPdf(), 'seabank-januari-2026.pdf'),
+      pdfFile(buildSeaBankStatementPdf({ currency: 'USD' }), 'tahapan-november-2026.pdf'),
+    ];
+
+    const results = await readBatch(files);
+
+    expect(results.map((result) => result.status)).toEqual(['ok', 'ok', 'ok']);
+    expect(results.map((result) => result.statements[0]?.provider)).toEqual([
+      'SeaBank',
+      'BCA',
+      'SeaBank',
+    ]);
+    expect(results.map((result) => result.statements[0]?.variant)).toEqual([
+      'rekening-tabungan',
+      'rekening-tahapan',
+      'rekening-tabungan',
+    ]);
+    expect(results[0]?.statements[0]?.rows).toHaveLength(8);
+    expect(results[1]?.statements[0]?.rows).toHaveLength(5);
+    expect(results[2]?.statements[0]?.currency).toBe('USD');
+    expect(results[2]?.statements[0]?.rows[0]?.amount).toEqual({
+      minor: -25000000,
+      currency: 'USD',
+    });
+  });
+
+  it('menolak berkas yang cocok dengan lebih dari satu adapter sebagai varian ambigu tanpa menebak', async () => {
+    const ambiguous = pdfFile(buildAmbiguousBankPdf(), 'campur-sintetis.pdf');
+    const valid = pdfFile(buildSeaBankStatementPdf(), 'seabank-valid.pdf');
+
+    const results = await readBatch([ambiguous, valid]);
+
+    expect(results.map((result) => result.status)).toEqual(['warning', 'ok']);
+    const rejected = results[0];
+    expect(rejected?.statements).toEqual([]);
+    expect(rejected?.pageCount).toBe(1);
+    expect(rejected?.warnings).toHaveLength(1);
+    expect(rejected?.warnings[0]?.code).toBe('ambiguous-variant');
+    expect(rejected?.warnings[0]?.message).toMatch(/BCA dan SeaBank/);
+    expect(rejected?.warnings[0]?.message).toMatch(/tidak dapat dipastikan/i);
+    expect(rejected?.warnings[0]?.message).not.toMatch(/\d{2,}/);
+    expect(results[1]?.statements[0]?.rows).toHaveLength(8);
   });
 
   it('mengembalikan daftar kosong untuk batch kosong', async () => {

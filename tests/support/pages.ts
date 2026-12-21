@@ -116,3 +116,122 @@ export function continuationRow(
   if (amounts.balance) runs.push(rightAligned(amounts.balance, COLUMNS.balanceRight));
   return { y, runs };
 }
+
+const SEABANK_COLUMNS = {
+  date: 40,
+  description: 95,
+  keluar: 318,
+  keluarRight: 392,
+  masuk: 420,
+  masukRight: 494,
+  saldo: 515,
+  saldoRight: 588,
+} as const;
+
+export interface SeaBankAmountSpec {
+  keluar?: string;
+  masuk?: string;
+  saldo?: string;
+}
+
+export interface SeaBankRowOptions {
+  swappedColumns?: boolean;
+}
+
+function seaBankLayout(swappedColumns = false): {
+  keluarX: number;
+  keluarRight: number;
+  masukX: number;
+  masukRight: number;
+} {
+  return swappedColumns
+    ? {
+        keluarX: SEABANK_COLUMNS.masuk,
+        keluarRight: SEABANK_COLUMNS.masukRight,
+        masukX: SEABANK_COLUMNS.keluar,
+        masukRight: SEABANK_COLUMNS.keluarRight,
+      }
+    : {
+        keluarX: SEABANK_COLUMNS.keluar,
+        keluarRight: SEABANK_COLUMNS.keluarRight,
+        masukX: SEABANK_COLUMNS.masuk,
+        masukRight: SEABANK_COLUMNS.masukRight,
+      };
+}
+
+export function seaBankHeader(
+  pageNumber: number,
+  totalPages: number,
+  options: {
+    top?: number;
+    currency?: string;
+    period?: string | null;
+    swappedColumns?: boolean;
+    title?: string;
+  } = {},
+): LineSpec[] {
+  const top = options.top ?? 800;
+  const currency = options.currency ?? 'IDR';
+  const period = options.period === undefined ? '01/01/2026 - 31/01/2026' : options.period;
+  const title = options.title ?? 'LAPORAN REKENING TABUNGAN';
+  const layout = seaBankLayout(options.swappedColumns === true);
+  return [
+    {
+      y: top,
+      runs: [
+        run('PT BANK SEABANK INDONESIA Tbk', 40),
+        run(`Halaman ${pageNumber} dari ${totalPages}`, 480),
+      ],
+    },
+    { y: top - 14, runs: [run('SeaBank', 40)] },
+    { y: top - 28, runs: [run(title, 40)] },
+    { y: top - 42, runs: [run('No. Rekening : 0000000000', 40)] },
+    { y: top - 54, runs: [run('Nama : NASABAH CONTOH', 40)] },
+    ...(period === null ? [] : [{ y: top - 66, runs: [run(`Periode : ${period}`, 40)] }]),
+    { y: top - 78, runs: [run(`Mata Uang : ${currency}`, 40)] },
+    {
+      y: top - 100,
+      runs: [
+        run('Tanggal', SEABANK_COLUMNS.date),
+        run('Keterangan', SEABANK_COLUMNS.description),
+        run('Keluar', layout.keluarX),
+        run('Masuk', layout.masukX),
+        run('Saldo', SEABANK_COLUMNS.saldo),
+      ],
+    },
+  ];
+}
+
+export function seaBankRow(
+  y: number,
+  date: string,
+  description: string,
+  amounts: SeaBankAmountSpec = {},
+  options: SeaBankRowOptions = {},
+): LineSpec {
+  const layout = seaBankLayout(options.swappedColumns === true);
+  const runs: RunSpec[] = [run(date, SEABANK_COLUMNS.date)];
+  if (description) runs.push(run(description, SEABANK_COLUMNS.description));
+  if (amounts.keluar) runs.push(rightAligned(amounts.keluar, layout.keluarRight));
+  if (amounts.masuk) runs.push(rightAligned(amounts.masuk, layout.masukRight));
+  if (amounts.saldo) runs.push(rightAligned(amounts.saldo, SEABANK_COLUMNS.saldoRight));
+  return { y, runs };
+}
+
+export function seaBankContinuation(
+  y: number,
+  description: string,
+  amounts: SeaBankAmountSpec = {},
+  options: SeaBankRowOptions = {},
+): LineSpec {
+  const line = seaBankRow(y, '', description, amounts, options);
+  return { y, runs: line.runs.filter((entry) => entry.text !== '') };
+}
+
+export function seaBankText(y: number, text: string, x = SEABANK_COLUMNS.description): LineSpec {
+  return { y, runs: [run(text, x)] };
+}
+
+export function seaBankSummary(y: number, label: string, value: string): LineSpec {
+  return { y, runs: [run(label, 330), rightAligned(value, SEABANK_COLUMNS.saldoRight)] };
+}

@@ -825,6 +825,42 @@ a:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.entry-tag {
+  display: inline-block;
+  margin-right: 2px;
+  padding: 1px 8px 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper-strong);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.45;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.entry-tag-payment {
+  border-color: #c3d5ea;
+  background: #e8eff8;
+  color: #2f4f7a;
+}
+
+.entry-tag-interest {
+  border-color: #b7d8c6;
+  background: var(--accent-soft);
+  color: var(--credit);
+}
+
+.entry-tag-tax {
+  border-color: #e6bfb6;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
 .cell-debit {
   color: var(--debit);
   font-weight: 600;

@@ -1,7 +1,39 @@
 import { detectBcaVariant, isBcaStatement, parseBca } from './adapters/bca';
+import { selectAdapter, type StatementAdapter } from './adapters/registry';
+import { detectSeaBankVariant, isSeaBankStatement, parseSeaBank } from './adapters/seabank';
 import { PdfReadError, extractPdfPages } from './pdf';
 import { validate } from './validate';
 import type { ImportResult, ImportStatus, Statement, Warning, WarningCode } from './model';
+
+/**
+ * Daftar adapter yang dikenali berdasarkan isi PDF. Menambah varian laporan baru
+ * cukup membuat adapter dan mendaftarkannya di sini tanpa mengubah alur impor.
+ */
+const ADAPTERS: readonly StatementAdapter[] = [
+  {
+    id: 'bca',
+    label: 'BCA',
+    matches: isBcaStatement,
+    detectVariant: detectBcaVariant,
+    parse: parseBca,
+  },
+  {
+    id: 'seabank-rekening-tabungan',
+    label: 'SeaBank',
+    matches: isSeaBankStatement,
+    detectVariant: detectSeaBankVariant,
+    parse: parseSeaBank,
+  },
+];
+
+const SUPPORTED_LABELS = [...new Set(ADAPTERS.map((adapter) => adapter.label))].join(' dan ');
+
+function ambiguousMessage(labels: string[], variants: string[]): string {
+  if (variants.length > 0) {
+    return `Varian laporan ${labels.join(' dan ')} tidak dapat dipastikan dari isi berkas karena penanda ${variants.join(' dan ')} ditemukan sekaligus. Berkas dilewati tanpa menebak varian atau angkanya.`;
+  }
+  return `Laporan ini cocok dengan lebih dari satu penyedia (${labels.join(' dan ')}), sehingga variannya tidak dapat dipastikan dari isi berkas. Berkas dilewati tanpa menebak varian atau angkanya.`;
+}
 
 function problem(
   fileName: string,
@@ -87,23 +119,22 @@ async function readOneFile(file: File): Promise<ImportResult> {
     );
   }
 
-  if (!isBcaStatement(pages)) {
+  const selection = selectAdapter(ADAPTERS, pages);
+  if (selection.status === 'none') {
     return problem(
       fileName,
       'unknown',
       'unknown-format',
-      'Format laporan belum dikenali sebagai laporan rekening BCA. Tidak ada transaksi yang diambil dari berkas ini.',
+      `Format laporan belum dikenali sebagai laporan rekening ${SUPPORTED_LABELS}. Tidak ada transaksi yang diambil dari berkas ini.`,
       pageCount,
     );
   }
-
-  const variantDetection = detectBcaVariant(pages);
-  if (variantDetection.status === 'ambiguous') {
+  if (selection.status === 'ambiguous') {
     return problem(
       fileName,
       'warning',
       'ambiguous-variant',
-      `Varian laporan BCA tidak dapat dipastikan dari isi berkas karena penanda ${variantDetection.variants.join(' dan ')} ditemukan sekaligus. Berkas dilewati tanpa menebak varian atau angkanya.`,
+      ambiguousMessage(selection.labels, selection.variants),
       pageCount,
       'warning',
     );
@@ -112,7 +143,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
   let statements: Statement[];
   let warnings: Warning[];
   try {
-    statements = parseBca(pages);
+    statements = selection.adapter.parse(pages);
     warnings = statements.flatMap(warningForStatement);
   } catch (error) {
     if (error instanceof RangeError) {

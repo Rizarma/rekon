@@ -8,6 +8,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildImageOnlyPdf,
+  buildSeaBankStatementPdf,
   buildTahapanStatementPdf,
 } from './support/pdf-fixture.mjs';
 
@@ -168,6 +169,28 @@ describe('BatchResults', () => {
     expect(html).toContain('bertentangan dengan periode utama laporan');
     expect(html).toContain('NOVEMBER 2027');
     expect(html).not.toContain('2027-11-06');
+  });
+
+  it('menampilkan penyedia SeaBank, varian, dan label jenis mutasi secara natural', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildSeaBankStatementPdf(), 'seabank-januari-sintetis.pdf'),
+    ]);
+    const html = renderToStaticMarkup(<BatchResults results={result ? [result] : []} />);
+
+    expect(html).toContain(
+      'SeaBank · Rekening Tabungan · Periode Januari 2026 · 8 transaksi · 2 halaman',
+    );
+    expect(html).toContain('Status berkas: Terverifikasi');
+    expect(html).toContain('Saldo cocok');
+    expect(html).toContain('entry-tag entry-tag-transfer">Transfer<');
+    expect(html).toContain('entry-tag entry-tag-payment">Pembayaran<');
+    expect(html).toContain('entry-tag entry-tag-interest">Bunga<');
+    expect(html).toContain('entry-tag entry-tag-tax">Pajak<');
+    expect(html).not.toContain('entry-tag-other');
+    expect(html).toContain('PEMBAYARAN BELANJA ONLINE TOKO SINTETIS CONTOH');
+    expect(html).toContain('Halaman 1, 2');
+    expect(html).toContain('Masuk Rp515.500,00');
+    expect(html).toContain('Keluar Rp453.600,00');
   });
 
   it('merender total batch di atas MAX_SAFE_INTEGER secara eksak tanpa RangeError', () => {

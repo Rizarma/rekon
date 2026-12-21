@@ -6,6 +6,10 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [react()],
   base: './',
+  build: {
+    // pdf.js lokal ikut dibundel di chunk utama; batas 500 kB bawaan terlalu ketat untuk aplikasi offline ini.
+    chunkSizeWarningLimit: 800,
+  },
   resolve: process.env.VITEST
     ? {
         alias: [

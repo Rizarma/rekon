@@ -49,9 +49,28 @@ export interface FixtureTahapanOptions {
   continuationText?: string;
 }
 
+export interface FixtureSeaBankFooter {
+  opening?: string;
+  credit?: string;
+  debit?: string;
+  closing?: string;
+  count?: number;
+}
+
+export interface FixtureSeaBankOptions {
+  currency?: string;
+  period?: string | null;
+  closingBalance?: string;
+  omitBalances?: boolean;
+  swappedColumns?: boolean;
+  footer?: FixtureSeaBankFooter;
+}
+
 export function buildPdf(pages: FixturePage[], options?: FixturePdfOptions): Uint8Array;
 export function buildBcaStatementPdf(options?: FixtureBcaOptions): Uint8Array;
 export function buildTahapanStatementPdf(options?: FixtureTahapanOptions): Uint8Array;
+export function buildSeaBankStatementPdf(options?: FixtureSeaBankOptions): Uint8Array;
+export function buildAmbiguousBankPdf(): Uint8Array;
 export function buildForeignBankPdf(): Uint8Array;
 export function buildImageOnlyPdf(): Uint8Array;
 export function buildOverflowStatementPdf(): Uint8Array;
