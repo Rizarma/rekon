@@ -7,10 +7,11 @@ const STORE_RULES = 'rules';
 const STORE_META = 'meta';
 const RULES_KEY = 'default';
 const META_KEY = 'meta';
-const RULES_VERSION = 2;
+const RULES_VERSION = 3;
 
 export type DedupeDecision = 'merge' | 'separate';
 export type MatchDecision = 'confirmed' | 'separated';
+export type TransferDecision = 'internal-once' | 'not-internal';
 
 interface DecisionRecord<Decision extends string> {
   decision: Decision;
@@ -19,6 +20,15 @@ interface DecisionRecord<Decision extends string> {
 
 type DedupeDecisionRecord = DecisionRecord<DedupeDecision>;
 type MatchDecisionRecord = DecisionRecord<MatchDecision>;
+type TransferDecisionRecord = DecisionRecord<TransferDecision>;
+
+export interface RememberedAccountRecord {
+  id: string;
+  identityKey: string;
+  label: string;
+  sourceExternalId?: string;
+  createdAt: string;
+}
 
 /** Wadah aturan, koreksi, kepemilikan, kategori, penanda proyek, dan keputusan tinjauan. */
 export interface Rules {
@@ -29,6 +39,8 @@ export interface Rules {
   projectTags: Record<string, string>;
   dedupe: Record<string, DedupeDecisionRecord>;
   matches: Record<string, MatchDecisionRecord>;
+  transferDecisions: Record<string, TransferDecisionRecord>;
+  rememberedAccounts: Record<string, RememberedAccountRecord>;
 }
 
 /** Satu laporan tersimpan: hanya hasil ekstraksi teks + metadata, tanpa byte PDF. */
@@ -79,6 +91,8 @@ export function emptyRules(): Rules {
     projectTags: {},
     dedupe: {},
     matches: {},
+    transferDecisions: {},
+    rememberedAccounts: {},
   };
 }
 
@@ -103,6 +117,32 @@ function normalizeDecisions<Decision extends string>(
   return out;
 }
 
+function normalizeRememberedAccounts(value: unknown): Record<string, RememberedAccountRecord> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, RememberedAccountRecord> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const raw = entry as Record<string, unknown>;
+    if (
+      typeof raw.id === 'string' &&
+      typeof raw.identityKey === 'string' &&
+      typeof raw.label === 'string' &&
+      typeof raw.createdAt === 'string'
+    ) {
+      out[key] = {
+        id: raw.id,
+        identityKey: raw.identityKey,
+        label: raw.label,
+        ...(typeof raw.sourceExternalId === 'string'
+          ? { sourceExternalId: raw.sourceExternalId }
+          : {}),
+        createdAt: raw.createdAt,
+      };
+    }
+  }
+  return out;
+}
+
 function normalizeRules(value: unknown): Rules {
   if (!value || typeof value !== 'object') return emptyRules();
   const raw = value as Partial<Rules>;
@@ -120,6 +160,8 @@ function normalizeRules(value: unknown): Rules {
       raw.projectTags && typeof raw.projectTags === 'object' ? { ...raw.projectTags } : {},
     dedupe: normalizeDecisions(raw.dedupe, ['merge', 'separate']),
     matches: normalizeDecisions(raw.matches, ['confirmed', 'separated']),
+    transferDecisions: normalizeDecisions(raw.transferDecisions, ['internal-once', 'not-internal']),
+    rememberedAccounts: normalizeRememberedAccounts(raw.rememberedAccounts),
   };
 }
 
@@ -130,7 +172,9 @@ export function hasAnyRule(rules: Rules): boolean {
     Object.keys(rules.categories).length > 0 ||
     Object.keys(rules.projectTags).length > 0 ||
     Object.keys(rules.dedupe ?? {}).length > 0 ||
-    Object.keys(rules.matches ?? {}).length > 0
+    Object.keys(rules.matches ?? {}).length > 0 ||
+    Object.keys(rules.transferDecisions ?? {}).length > 0 ||
+    Object.keys(rules.rememberedAccounts ?? {}).length > 0
   );
 }
 

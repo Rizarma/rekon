@@ -16,6 +16,15 @@ import {
   type MatchingAnalysis,
 } from './analysis/matching';
 import {
+  analyzeOwnership,
+  withRememberedAccount,
+  withTransferDecision,
+  withoutRememberedAccount,
+  withoutTransferDecision,
+  type TransferCandidate,
+} from './analysis/ownership';
+import { ForgetAccountDialog } from './dialogs/ForgetAccountDialog';
+import {
   DeleteAllDialog,
   DeleteReportDialog,
   QuotaDialog,
@@ -56,6 +65,7 @@ import {
   hasAnyRule,
   type RekonStore,
   type Rules,
+  type TransferDecision,
 } from './store';
 import {
   classifyResult,
@@ -72,10 +82,14 @@ import {
 import { AppNav, type AppView } from './ui/AppNav';
 import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
+import { StoredRulesPanel } from './views/StoredRulesPanel';
 import { TinjauanView } from './views/TinjauanView';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
-type DecisionBusy = { key: string; action: 'merge' | 'separate' | 'confirm' | 'undo' };
+type DecisionBusy = {
+  key: string;
+  action: 'merge' | 'separate' | 'confirm' | 'once' | 'remember' | 'not-internal' | 'undo';
+};
 
 function readViewFromHash(): AppView {
   if (typeof window === 'undefined') return 'laporan';
@@ -1303,6 +1317,8 @@ export default function App() {
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
   const [deleteTargetKey, setDeleteTargetKey] = useState<string | null>(null);
+  const [forgetTargetId, setForgetTargetId] = useState<string | null>(null);
+  const [forgetError, setForgetError] = useState<string | null>(null);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [quota, setQuota] = useState<{
@@ -1327,6 +1343,7 @@ export default function App() {
   const eventsAnalysis = analyzeEvents(entries, rules);
   const matchingAnalysis = analyzeMatching(entries, rules);
   const canonicalEvents = applyMatchesToEvents(eventsAnalysis.events, matchingAnalysis);
+  const ownershipAnalysis = analyzeOwnership(canonicalEvents, rules);
 
   const updateEntries = (updater: (previous: ReportEntry[]) => ReportEntry[]): ReportEntry[] => {
     const next = updater(entriesRef.current);
@@ -1427,6 +1444,8 @@ export default function App() {
     eventsAnalysis.resolved.length,
     matchingAnalysis.candidates.length,
     matchingAnalysis.resolved.length,
+    ownershipAnalysis.candidates.length,
+    ownershipAnalysis.resolved.length,
   ]);
 
   const saveRulesChange = async (
@@ -1521,6 +1540,115 @@ export default function App() {
       },
     });
     pendingReviewFocusRef.current = true;
+  };
+
+  const undoTransfer = async (key: string): Promise<boolean> => {
+    if (busyDecisionRef.current) return false;
+    const saved = await saveRulesChange(
+      withoutTransferDecision(rulesRef.current, key),
+      key,
+      'undo',
+    );
+    if (!saved) return false;
+    setToast(null);
+    setLiveMessage('Keputusan diurungkan. Item kembali ke Tinjauan.');
+    pendingReviewFocusRef.current = true;
+    return true;
+  };
+
+  const decideTransfer = async (key: string, decision: TransferDecision): Promise<boolean> => {
+    if (busyDecisionRef.current || lockedRef.current) return false;
+    const nextRules = withTransferDecision(
+      rulesRef.current,
+      key,
+      decision,
+      new Date().toISOString(),
+    );
+    const action = decision === 'internal-once' ? 'once' : 'not-internal';
+    const saved = await saveRulesChange(nextRules, key, action);
+    if (!saved) return false;
+    const message =
+      decision === 'internal-once'
+        ? 'Transfer ditandai sebagai Transfer internal.'
+        : 'Transfer ditandai bukan Transfer internal.';
+    setLiveMessage(message);
+    setToast({
+      message,
+      actionLabel: 'Urungkan',
+      onAction: () => {
+        setToast(null);
+        void undoTransfer(key);
+      },
+    });
+    pendingReviewFocusRef.current = true;
+    return true;
+  };
+
+  const forgetRememberedAccount = async (ruleId: string): Promise<boolean> => {
+    if (busyDecisionRef.current || lockedRef.current) return false;
+    const nextRules = withoutRememberedAccount(rulesRef.current, ruleId);
+    const saved = await saveRulesChange(nextRules, ruleId, 'undo');
+    if (!saved) return false;
+    setToast(null);
+    setLiveMessage(
+      'Rekening tujuan dilupakan. Transfer yang bergantung padanya kembali perlu ditinjau.',
+    );
+    pendingReviewFocusRef.current = true;
+    return true;
+  };
+
+  const rememberTransfer = async (candidate: TransferCandidate): Promise<boolean> => {
+    if (busyDecisionRef.current || lockedRef.current) return false;
+    const decidedAt = new Date().toISOString();
+    const nextRules = withRememberedAccount(rulesRef.current, candidate, decidedAt);
+    if (nextRules === rulesRef.current) return false;
+    const saved = await saveRulesChange(nextRules, candidate.id, 'remember');
+    if (!saved) return false;
+    const updatedOwnership = analyzeOwnership(canonicalEvents, nextRules);
+    const rule = updatedOwnership.rememberedAccounts.find(
+      (item) => item.identityKey === candidate.destinationKey,
+    );
+    const movedCount = rule?.affectedEventIds.length ?? 1;
+    const message = `Rekening tujuan diingat. ${movedCount} transfer ditandai sebagai Transfer internal.`;
+    setLiveMessage(message);
+    setToast({
+      message,
+      actionLabel: 'Urungkan',
+      onAction: () => {
+        setToast(null);
+        void forgetRememberedAccount(rule?.id ?? candidate.destinationKey);
+      },
+    });
+    pendingReviewFocusRef.current = true;
+    return true;
+  };
+
+  const forgetTarget = forgetTargetId
+    ? (ownershipAnalysis.rememberedAccounts.find((item) => item.id === forgetTargetId) ?? null)
+    : null;
+
+  const requestForgetAccount = (ruleId: string): void => {
+    if (lockedRef.current) return;
+    setForgetError(null);
+    setForgetTargetId(ruleId);
+  };
+
+  const cancelForgetAccount = (): void => {
+    if (busyDecisionRef.current?.action === 'undo') return;
+    setForgetTargetId(null);
+    setForgetError(null);
+  };
+
+  const confirmForgetAccount = async (): Promise<void> => {
+    const target = forgetTarget;
+    if (!target || busyDecisionRef.current) return;
+    setForgetError(null);
+    const saved = await forgetRememberedAccount(target.id);
+    if (saved) {
+      setForgetTargetId(null);
+      return;
+    }
+    setForgetError('Rekening tujuan belum dilupakan. Data tidak berubah. Coba lagi.');
   };
 
   const goToLaporan = (): void => {
@@ -1824,6 +1952,8 @@ export default function App() {
       setBusyDecision(null);
       setDecisionErrors({});
       setToast(null);
+      setForgetTargetId(null);
+      setForgetError(null);
       setDeleteAllOpen(false);
       setQuota(null);
       setSourceRequest(null);
@@ -1849,7 +1979,10 @@ export default function App() {
   const hasData = entries.length > 0;
   const ledgerEntries = entries.filter((entry) => !isEstimateResult(entry.result));
   const estimateEntries = entries.filter((entry) => isEstimateResult(entry.result));
-  const pendingReviewCount = eventsAnalysis.candidates.length + matchingAnalysis.candidates.length;
+  const pendingReviewCount =
+    eventsAnalysis.candidates.length +
+    matchingAnalysis.candidates.length +
+    ownershipAnalysis.candidates.length;
   const deleteImpact = deleteTarget ? dedupeDeletionImpact(eventsAnalysis, deleteTarget.key) : null;
   const deleteImpactLines = [
     ...(deleteImpact && deleteImpact.keptEvents > 0
@@ -1894,6 +2027,7 @@ export default function App() {
             hasReports={hasData}
             eventsAnalysis={eventsAnalysis}
             matchingAnalysis={matchingAnalysis}
+            ownershipAnalysis={ownershipAnalysis}
             storageStatus={storageStatus}
             locked={locked || busyDecision !== null}
             busyKey={busyDecision?.key ?? null}
@@ -1905,6 +2039,9 @@ export default function App() {
             onUndoDedupe={(key) => void undoDedupe(key)}
             onMatchDecision={(key, decision) => void decideMatch(key, decision)}
             onUndoMatch={(key) => void undoMatch(key)}
+            onTransferDecision={decideTransfer}
+            onUndoTransfer={undoTransfer}
+            onRememberTransfer={rememberTransfer}
             onOpenPage={(entryKey, page) => {
               if (lockedRef.current) return;
               setSourceRequest({ entryKey, page });
@@ -2058,7 +2195,7 @@ export default function App() {
               <p className="analysis-note" role="status">
                 Setelah Deduplikasi dan Pencocokan: {canonicalEvents.length} kejadian unik ·{' '}
                 {pendingReviewCount} perlu ditinjau · {matchingAnalysis.estimates.length} pesanan
-                masih perkiraan.
+                masih perkiraan · {ownershipAnalysis.untracked.length} dana belum terlacak.
               </p>
             )}
 
@@ -2103,6 +2240,16 @@ export default function App() {
               </section>
             )}
           </section>
+
+          {hasData && (
+            <StoredRulesPanel
+              rules={rules}
+              ownershipAnalysis={ownershipAnalysis}
+              canonicalEvents={canonicalEvents}
+              locked={locked || busyDecision !== null}
+              onForgetAccount={requestForgetAccount}
+            />
+          )}
 
           <StoragePanel
             status={storageStatus}
@@ -2151,6 +2298,15 @@ export default function App() {
         error={deleteError}
         onCancel={cancelDeleteAll}
         onConfirm={() => void confirmDeleteAll()}
+      />
+      <ForgetAccountDialog
+        open={forgetTarget !== null}
+        accountLabel={forgetTarget?.label ?? ''}
+        affectedCount={forgetTarget?.affectedEventIds.length ?? 0}
+        busy={busyDecision?.action === 'undo' && busyDecision.key === (forgetTarget?.id ?? '')}
+        error={forgetError}
+        onCancel={cancelForgetAccount}
+        onConfirm={() => void confirmForgetAccount()}
       />
       <QuotaDialog
         open={quota !== null}

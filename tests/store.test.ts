@@ -360,6 +360,48 @@ describe('store lokal Rekon', () => {
     expect((await store.load()).rules).toEqual(rules);
   });
 
+  it('menyimpan keputusan transfer dan rekening tujuan yang diingat di Rules lalu memuatnya kembali', async () => {
+    const store = createStore(new IDBFactory());
+    const rules: Rules = {
+      ...emptyRules(),
+      transferDecisions: {
+        'baris-transfer-1': {
+          decision: 'internal-once',
+          decidedAt: '2026-12-22T05:00:00.000Z',
+        },
+        'baris-transfer-2': {
+          decision: 'not-internal',
+          decidedAt: '2026-12-22T05:01:00.000Z',
+        },
+      },
+      rememberedAccounts: {
+        'acct:REK-CONTOH-02': {
+          id: 'acct:REK-CONTOH-02',
+          identityKey: 'acct:REK-CONTOH-02',
+          label: 'REK-CONTOH-02 A/N REKENING CONTOH B',
+          sourceExternalId: 'REK-CONTOH-02',
+          createdAt: '2026-12-22T05:02:00.000Z',
+        },
+      },
+    };
+
+    await store.saveRules(rules);
+
+    expect((await store.load()).rules).toEqual(rules);
+    expect(
+      hasAnyRule({
+        ...emptyRules(),
+        transferDecisions: rules.transferDecisions,
+      }),
+    ).toBe(true);
+    expect(
+      hasAnyRule({
+        ...emptyRules(),
+        rememberedAccounts: rules.rememberedAccounts,
+      }),
+    ).toBe(true);
+  });
+
   it('memuat Rules versi lama tanpa field dedupe/matches sebagai wadah kosong backward-compatible', async () => {
     const factory = new IDBFactory();
     const store = createStore(factory);

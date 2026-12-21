@@ -2,14 +2,22 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 
 import type { EventsAnalysis, ResolvedDedupeDecision } from '../analysis/events';
 import type { MatchingAnalysis, ResolvedMatchDecision } from '../analysis/matching';
+import type {
+  OwnershipAnalysis,
+  ResolvedTransferItem,
+  TransferCandidate,
+} from '../analysis/ownership';
 import type { StorageStatus } from '../Data';
+import { RememberAccountDialog } from '../dialogs/RememberAccountDialog';
 import { formatUnsignedMoney } from '../model';
 import { DuplicateReviewCard } from '../review/DuplicateReviewCard';
 import { GoPayGojekReviewCard } from '../review/GoPayGojekReviewCard';
+import { TransferReviewCard } from '../review/TransferReviewCard';
+import type { TransferDecision } from '../store';
 import { formatDecisionTime, formatDisplayDate } from '../ui/format';
 
 type ReviewTab = 'pending' | 'resolved';
-type ReviewBusyAction = 'merge' | 'separate' | 'confirm';
+type ReviewBusyAction = 'merge' | 'separate' | 'confirm' | 'once' | 'remember' | 'not-internal';
 
 const EMPTY_MATCHING: MatchingAnalysis = {
   matchedPairs: [],
@@ -19,10 +27,23 @@ const EMPTY_MATCHING: MatchingAnalysis = {
   orphanDecisionKeys: [],
 };
 
+const EMPTY_OWNERSHIP: OwnershipAnalysis = {
+  classifications: {},
+  transfers: [],
+  candidates: [],
+  resolved: [],
+  untracked: [],
+  internalTransfers: [],
+  pairs: [],
+  rememberedAccounts: [],
+  orphanDecisionKeys: [],
+};
+
 export interface TinjauanViewProps {
   hasReports: boolean;
   eventsAnalysis: EventsAnalysis;
   matchingAnalysis?: MatchingAnalysis;
+  ownershipAnalysis?: OwnershipAnalysis;
   storageStatus?: StorageStatus;
   locked?: boolean;
   busyKey?: string | null;
@@ -33,6 +54,12 @@ export interface TinjauanViewProps {
   onUndoDedupe?: (key: string) => void;
   onMatchDecision?: (key: string, decision: 'confirmed' | 'separated') => void;
   onUndoMatch?: (key: string) => void;
+  onTransferDecision?: (
+    key: string,
+    decision: TransferDecision,
+  ) => Promise<boolean | void> | boolean | void;
+  onUndoTransfer?: (key: string) => Promise<boolean | void> | boolean | void;
+  onRememberTransfer?: (candidate: TransferCandidate) => Promise<boolean | void> | boolean | void;
   onOpenPage?: (reportKey: string, page: number) => void;
 }
 
@@ -55,6 +82,12 @@ function matchResultCopy(decision: 'confirmed' | 'separated'): string {
   return decision === 'confirmed'
     ? 'Pembayaran dan pesanan sudah dicocokkan. Pengeluaran dihitung sekali.'
     : 'Pembayaran dan pesanan sudah dipisahkan.';
+}
+
+function transferResultCopy(decision: ResolvedTransferItem['decision']): string {
+  if (decision === 'internal-once') return 'Transfer internal sekali';
+  if (decision === 'internal-remembered') return 'Transfer internal · rekening diingat';
+  return 'Bukan transfer internal';
 }
 
 function ResolvedDedupeRow({
@@ -164,11 +197,86 @@ function ResolvedMatchRow({
   );
 }
 
-/** Rute Tinjauan: antrean keputusan #9/#10 dan riwayat keputusan yang bisa diurungkan. */
+function ResolvedTransferRow({
+  item,
+  onlySession,
+  locked,
+  busy,
+  error,
+  onUndo,
+  onEdit,
+}: {
+  item: ResolvedTransferItem;
+  onlySession: boolean;
+  locked: boolean;
+  busy: boolean;
+  error?: string;
+  onUndo?: () => void;
+  onEdit?: () => void;
+}) {
+  const internal = item.decision !== 'not-internal';
+  const undoDisabled = locked || busy || !item.canUndo;
+  return (
+    <li className="resolved-item" data-decision-key={item.key}>
+      <div className="resolved-head">
+        <span className="resolved-kind">{internal ? 'Transfer internal' : 'Transfer'}</span>
+        <time className="resolved-time" dateTime={item.decidedAt}>
+          {formatDecisionTime(item.decidedAt)}
+        </time>
+        {onlySession && <span className="session-chip">Hanya sesi ini</span>}
+      </div>
+      <p className="resolved-subject">
+        {formatDisplayDate(item.candidate.event.date)} · {item.candidate.event.description} ·{' '}
+        {formatUnsignedMoney(item.candidate.event.amount)}
+      </p>
+      <p className="resolved-result">{transferResultCopy(item.decision)}</p>
+      <div className="resolved-meta">
+        <span className="resolved-evidence">
+          {item.candidate.event.evidence.length} bukti sumber
+        </span>
+        <button
+          type="button"
+          className="btn-ghost resolved-undo"
+          onClick={onEdit}
+          disabled={locked || busy}
+        >
+          Ubah penandaan
+        </button>
+        <button
+          type="button"
+          className="btn-ghost resolved-undo"
+          onClick={onUndo}
+          disabled={undoDisabled}
+          title={
+            !item.canUndo
+              ? 'Ikuti aturan rekening diingat. Lupakan rekening tujuan di Laporan & data untuk mengembalikannya ke Tinjauan.'
+              : undefined
+          }
+        >
+          Urungkan
+        </button>
+      </div>
+      {!item.canUndo && (
+        <p className="resolved-help">
+          Transfer ini mengikuti aturan rekening yang diingat. Lupakan rekening tujuan di Laporan
+          &amp; data untuk mengembalikannya ke Tinjauan.
+        </p>
+      )}
+      {error && (
+        <div className="review-error" role="alert">
+          {error}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Rute Tinjauan: antrean keputusan #9/#10/#11 dan riwayat yang bisa diurungkan. */
 export function TinjauanView({
   hasReports,
   eventsAnalysis,
   matchingAnalysis = EMPTY_MATCHING,
+  ownershipAnalysis = EMPTY_OWNERSHIP,
   storageStatus = 'ready',
   locked = false,
   busyKey = null,
@@ -179,18 +287,30 @@ export function TinjauanView({
   onUndoDedupe,
   onMatchDecision,
   onUndoMatch,
+  onTransferDecision,
+  onUndoTransfer,
+  onRememberTransfer,
   onOpenPage,
 }: TinjauanViewProps) {
   const [tab, setTab] = useState<ReviewTab>(initialTab);
   const [visibleDuplicates, setVisibleDuplicates] = useState(CANDIDATE_LIMIT);
   const [visibleMatches, setVisibleMatches] = useState(CANDIDATE_LIMIT);
+  const [visibleTransfers, setVisibleTransfers] = useState(CANDIDATE_LIMIT);
+  const [rememberTarget, setRememberTarget] = useState<TransferCandidate | null>(null);
+  const [rememberBusy, setRememberBusy] = useState(false);
+  const [rememberError, setRememberError] = useState<string | null>(null);
+  const [editingTransferKey, setEditingTransferKey] = useState<string | null>(null);
   const pendingTabRef = useRef<HTMLButtonElement | null>(null);
   const resolvedTabRef = useRef<HTMLButtonElement | null>(null);
 
   const duplicateCount = eventsAnalysis.candidates.length;
   const matchCount = matchingAnalysis.candidates.length;
-  const pendingCount = duplicateCount + matchCount;
-  const resolvedCount = eventsAnalysis.resolved.length + matchingAnalysis.resolved.length;
+  const transferCount = ownershipAnalysis.candidates.length;
+  const pendingCount = duplicateCount + matchCount + transferCount;
+  const resolvedCount =
+    eventsAnalysis.resolved.length +
+    matchingAnalysis.resolved.length +
+    ownershipAnalysis.resolved.length;
   const onlySession = storageStatus === 'unavailable';
 
   const selectTab = (next: ReviewTab): void => {
@@ -210,6 +330,8 @@ export function TinjauanView({
   const remainingCandidates = duplicateCount - visibleCandidates.length;
   const visibleMatchCandidates = matchingAnalysis.candidates.slice(0, visibleMatches);
   const remainingMatches = matchCount - visibleMatchCandidates.length;
+  const visibleTransferCandidates = ownershipAnalysis.candidates.slice(0, visibleTransfers);
+  const remainingTransfers = transferCount - visibleTransferCandidates.length;
 
   const resolvedRows = [
     ...eventsAnalysis.resolved.map((item) => ({
@@ -224,7 +346,56 @@ export function TinjauanView({
       decidedAt: item.decidedAt,
       key: `match-${item.key}`,
     })),
+    ...ownershipAnalysis.resolved.map((item) => ({
+      kind: 'transfer' as const,
+      item,
+      decidedAt: item.decidedAt,
+      key: `transfer-${item.key}`,
+    })),
   ].sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || a.key.localeCompare(b.key));
+
+  const editingCandidate = editingTransferKey
+    ? ownershipAnalysis.transfers.find((item) => item.id === editingTransferKey)
+    : undefined;
+
+  const pendingRememberCount = rememberTarget
+    ? ownershipAnalysis.candidates.filter(
+        (item) =>
+          item.id !== rememberTarget.id && item.destinationKey === rememberTarget.destinationKey,
+      ).length
+    : 0;
+
+  const closeRememberDialog = (): void => {
+    if (rememberBusy) return;
+    setRememberTarget(null);
+    setRememberError(null);
+  };
+
+  const confirmRemember = async (): Promise<void> => {
+    if (!rememberTarget || rememberBusy) return;
+    setRememberBusy(true);
+    setRememberError(null);
+    try {
+      const result = await onRememberTransfer?.(rememberTarget);
+      if (result === false) {
+        setRememberError('Rekening tujuan belum tersimpan. Data lama tetap dipakai. Coba lagi.');
+        return;
+      }
+      if (editingTransferKey === rememberTarget.id) setEditingTransferKey(null);
+      setRememberTarget(null);
+    } catch {
+      setRememberError('Rekening tujuan belum tersimpan. Data lama tetap dipakai. Coba lagi.');
+    } finally {
+      setRememberBusy(false);
+    }
+  };
+
+  const runEditingAction = async (
+    action: (() => Promise<boolean | void> | boolean | void) | undefined,
+  ): Promise<void> => {
+    const result = await action?.();
+    if (result !== false) setEditingTransferKey(null);
+  };
 
   return (
     <section className="tinjauan-view" aria-labelledby="tinjauan-heading">
@@ -382,6 +553,51 @@ export function TinjauanView({
                       )}
                     </section>
                   )}
+                  {visibleTransferCandidates.length > 0 && (
+                    <section className="review-section" aria-labelledby="transfer-section-title">
+                      <div className="review-section-head">
+                        <h2 id="transfer-section-title">Transfer yang perlu ditinjau</h2>
+                        <span className="review-section-count">{transferCount} kandidat</span>
+                      </div>
+                      <div className="review-card-list">
+                        {visibleTransferCandidates.map((candidate) => (
+                          <TransferReviewCard
+                            key={candidate.id}
+                            candidate={candidate}
+                            locked={locked}
+                            busy={busyKey === candidate.id}
+                            {...(busyKey === candidate.id &&
+                            (busyAction === 'once' ||
+                              busyAction === 'remember' ||
+                              busyAction === 'not-internal')
+                              ? { busyAction }
+                              : {})}
+                            error={errors[candidate.id] ?? null}
+                            onMarkOnce={() => {
+                              void onTransferDecision?.(candidate.id, 'internal-once');
+                            }}
+                            onRemember={() => {
+                              setRememberError(null);
+                              setRememberTarget(candidate);
+                            }}
+                            onNotInternal={() => {
+                              void onTransferDecision?.(candidate.id, 'not-internal');
+                            }}
+                            {...(onOpenPage ? { onOpenPage } : {})}
+                          />
+                        ))}
+                      </div>
+                      {remainingTransfers > 0 && (
+                        <button
+                          type="button"
+                          className="btn-ghost show-more"
+                          onClick={() => setVisibleTransfers((count) => count + CANDIDATE_LIMIT)}
+                        >
+                          Tampilkan {remainingTransfers} kandidat lainnya
+                        </button>
+                      )}
+                    </section>
+                  )}
                 </>
               )}
             </div>
@@ -392,6 +608,42 @@ export function TinjauanView({
               role="tabpanel"
               aria-labelledby="review-tab-resolved"
             >
+              {editingCandidate && (
+                <section className="review-section" aria-labelledby="editing-transfer-title">
+                  <div className="review-section-head">
+                    <h2 id="editing-transfer-title">Ubah penandaan</h2>
+                  </div>
+                  <TransferReviewCard
+                    candidate={editingCandidate}
+                    editing
+                    locked={locked}
+                    busy={busyKey === editingCandidate.id}
+                    {...(busyKey === editingCandidate.id &&
+                    (busyAction === 'once' ||
+                      busyAction === 'remember' ||
+                      busyAction === 'not-internal')
+                      ? { busyAction }
+                      : {})}
+                    error={errors[editingCandidate.id] ?? null}
+                    onMarkOnce={() => {
+                      void runEditingAction(() =>
+                        onTransferDecision?.(editingCandidate.id, 'internal-once'),
+                      );
+                    }}
+                    onRemember={() => {
+                      setRememberError(null);
+                      setRememberTarget(editingCandidate);
+                    }}
+                    onNotInternal={() => {
+                      void runEditingAction(() =>
+                        onTransferDecision?.(editingCandidate.id, 'not-internal'),
+                      );
+                    }}
+                    onCancelEdit={() => setEditingTransferKey(null)}
+                    {...(onOpenPage ? { onOpenPage } : {})}
+                  />
+                </section>
+              )}
               {resolvedCount === 0 ? (
                 <div className="empty-state empty-state-compact">
                   <h2>Belum ada keputusan tersimpan</h2>
@@ -404,35 +656,69 @@ export function TinjauanView({
                     <span className="review-section-count">{resolvedCount} keputusan</span>
                   </div>
                   <ul className="resolved-list">
-                    {resolvedRows.map((row) =>
-                      row.kind === 'dedupe' ? (
-                        <ResolvedDedupeRow
+                    {resolvedRows.map((row) => {
+                      if (row.kind === 'dedupe') {
+                        return (
+                          <ResolvedDedupeRow
+                            key={row.key}
+                            item={row.item}
+                            onlySession={onlySession}
+                            locked={locked}
+                            busy={busyKey === row.item.key}
+                            error={errors[row.item.key]}
+                            onUndo={() => onUndoDedupe?.(row.item.key)}
+                          />
+                        );
+                      }
+                      if (row.kind === 'match') {
+                        return (
+                          <ResolvedMatchRow
+                            key={row.key}
+                            item={row.item}
+                            onlySession={onlySession}
+                            locked={locked}
+                            busy={busyKey === row.item.key}
+                            error={errors[row.item.key]}
+                            onUndo={() => onUndoMatch?.(row.item.key)}
+                          />
+                        );
+                      }
+                      return (
+                        <ResolvedTransferRow
                           key={row.key}
                           item={row.item}
                           onlySession={onlySession}
                           locked={locked}
                           busy={busyKey === row.item.key}
                           error={errors[row.item.key]}
-                          onUndo={() => onUndoDedupe?.(row.item.key)}
+                          onUndo={() => {
+                            void onUndoTransfer?.(row.item.key);
+                          }}
+                          onEdit={() => {
+                            setEditingTransferKey(row.item.key);
+                            setRememberError(null);
+                          }}
                         />
-                      ) : (
-                        <ResolvedMatchRow
-                          key={row.key}
-                          item={row.item}
-                          onlySession={onlySession}
-                          locked={locked}
-                          busy={busyKey === row.item.key}
-                          error={errors[row.item.key]}
-                          onUndo={() => onUndoMatch?.(row.item.key)}
-                        />
-                      ),
-                    )}
+                      );
+                    })}
                   </ul>
                 </section>
               )}
             </div>
           )}
         </>
+      )}
+
+      {rememberTarget && (
+        <RememberAccountDialog
+          open
+          candidate={rememberTarget}
+          pendingCount={pendingRememberCount}
+          busy={rememberBusy}
+          error={rememberError}
+          onCancel={closeRememberDialog}
+          onConfirm={() => void confirmRemember()}
+        />
       )}
     </section>
   );
