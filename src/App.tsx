@@ -124,7 +124,10 @@ function variantLabel(variant: string): string {
   if (variant === 'rekening-tabungan') return 'Rekening Tabungan';
   if (variant === 'format-lama') return 'Format lama';
   if (variant === 'format-baru') return 'Format baru';
+  if (variant === 'e-statement') return 'E-Statement';
+  if (variant === 'tagihan-bulanan') return 'Tagihan bulanan';
   if (variant === 'dompet-digital') return 'Dompet Digital';
+  if (variant === 'tabungan-jago') return 'Tabungan by Jago';
   if (variant === 'riwayat-pesanan') return 'Riwayat pesanan';
   return variant;
 }

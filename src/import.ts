@@ -1,11 +1,16 @@
 import { detectBcaVariant, isBcaStatement, parseBca } from './adapters/bca';
 import { goPayAdapter } from './adapters/gopay';
+import { goPayJagoAdapter } from './adapters/gopay-jago';
 import { gojekAdapter } from './adapters/gojek';
+import { gojekHistoryAdapter } from './adapters/gojek-history';
 import { jeniusCardAdapter } from './adapters/jenius-cc';
+import { jeniusCardBillingAdapter } from './adapters/jenius-cc-billing';
+import { jeniusEStatementAdapter } from './adapters/jenius-estatement';
 import { jeniusNewAdapter } from './adapters/jenius-new';
 import { jeniusOldAdapter } from './adapters/jenius-old';
 import { selectAdapter, type StatementAdapter } from './adapters/registry';
 import { detectSeaBankVariant, isSeaBankStatement, parseSeaBank } from './adapters/seabank';
+import { seaBankKoranAdapter } from './adapters/seabank-koran';
 import { PdfReadError, extractPdfPages } from './pdf';
 import { sha256Hex } from './sha256';
 import { validate } from './validate';
@@ -30,11 +35,16 @@ const ADAPTERS: readonly StatementAdapter[] = [
     detectVariant: detectSeaBankVariant,
     parse: parseSeaBank,
   },
+  seaBankKoranAdapter,
   jeniusOldAdapter,
   jeniusNewAdapter,
+  jeniusEStatementAdapter,
   jeniusCardAdapter,
+  jeniusCardBillingAdapter,
   goPayAdapter,
+  goPayJagoAdapter,
   gojekAdapter,
+  gojekHistoryAdapter,
 ];
 
 const SUPPORTED_LABELS = (() => {
