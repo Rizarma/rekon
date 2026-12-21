@@ -207,15 +207,29 @@ export type MutationKind = 'debit' | 'credit';
 
 /** Jenis semantik mutasi dari keterangan laporan, terpisah dari arah `kind`. */
 export type MutationEntryType =
-  'transfer' | 'payment' | 'interest' | 'tax' | 'purchase' | 'repayment' | 'fee' | 'other';
+  | 'transfer'
+  | 'payment'
+  | 'interest'
+  | 'tax'
+  | 'purchase'
+  | 'repayment'
+  | 'fee'
+  | 'topup'
+  | 'other';
 
 export interface Row {
   /** Tanggal kalender sumber dalam format YYYY-MM-DD, tanpa konversi zona waktu. */
   date: string;
+  /** Jam transaksi lokal dari dokumen (mis. "HH:mm" / "HH:mm:ss"), tanpa konversi zona waktu. */
+  time?: string;
   description: string;
   kind: MutationKind;
   /** Jenis mutasi yang dikenali adapter dari keterangan laporan, bila tersedia. */
   entryType?: MutationEntryType;
+  /** Metode pembayaran seperti tertulis di berkas (mis. "GoPay Saldo", "QRIS"). */
+  paymentMethod?: string;
+  /** ID transaksi utuh dari dokumen, termasuk hasil pemulihan potongan lintas baris/halaman. */
+  externalId?: string;
   /** Bertanda: debit negatif, kredit positif. */
   amount: Money;
   balance?: Money;

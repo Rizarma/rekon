@@ -2199,3 +2199,52 @@ input:focus-visible,
     gap: 10px 18px;
   }
 }
+
+/* ==========================================================================
+   Issue #6 — GoPay: jam, metode pembayaran, ID transaksi, pill Top-up
+   ========================================================================== */
+
+.entry-tag-topup {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+
+.time-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.desc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 5px;
+}
+
+.method-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: #faf7ef;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.id-sub {
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  overflow-wrap: anywhere;
+}

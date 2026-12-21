@@ -11,6 +11,7 @@ import {
   buildAmbiguousBankPdf,
   buildBcaStatementPdf,
   buildForeignBankPdf,
+  buildGoPayStatementPdf,
   buildImageOnlyPdf,
   buildJeniusCreditCardPdf,
   buildJeniusStatementPdf,
@@ -188,11 +189,14 @@ async function main() {
     path.join(workDir, 'jenius-cc-rollover-sintetis.pdf'),
     buildJeniusCreditCardPdf({ rollover: true }),
   );
+  // Berkas GoPay sintetis: dua blok dompet, ID terpotong lintas baris dan lintas halaman.
+  writeFileSync(path.join(workDir, 'gopay-desember-sintetis.pdf'), buildGoPayStatementPdf());
 
   const screenshotPath = path.join(workDir, 'rekon-import.png');
   const detailScreenshotPath = path.join(workDir, 'rekon-data-tersimpan.png');
   const jeniusScreenshotPath = path.join(workDir, 'rekon-jenius.png');
   const ccScreenshotPath = path.join(workDir, 'rekon-jenius-cc.png');
+  const gopayScreenshotPath = path.join(workDir, 'rekon-gopay.png');
   let server;
   let browser;
 
@@ -1538,6 +1542,195 @@ async function main() {
     assert.ok(!JSON.stringify(ccDump).includes('0000 0000 0000 8842'));
     await page.screenshot({ path: ccScreenshotPath, fullPage: true });
 
+    /* ---------- 13. GoPay: dua blok dompet, ID terpotong lintas baris/halaman, jam, metode, pill Top-up ---------- */
+    const networkBeforeGoPay = requests.length;
+    await page
+      .locator('#pdf-input')
+      .setInputFiles(path.join(workDir, 'gopay-desember-sintetis.pdf'));
+    await waitForCards(page, 7);
+    await waitForIdle(page);
+    assert.equal(
+      requests.length,
+      networkBeforeGoPay,
+      'Impor GoPay tidak boleh memicu permintaan jaringan.',
+    );
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '7 berkas · 21 halaman',
+    );
+
+    const gopayCard = cardByFile(page, 'gopay-desember-sintetis.pdf');
+    assert.equal(
+      normalize(await gopayCard.locator('.file-meta').innerText()),
+      'GoPay · Dompet Digital · 2 dompet · Periode Desember 2026 · 10 transaksi · 3 halaman',
+    );
+    assert.equal(await gopayCard.getAttribute('data-verdict'), 'verified');
+    assert.equal(await gopayCard.getAttribute('data-save-state'), 'saved');
+    assert.equal(normalize(await gopayCard.locator('.status-badge').innerText()), 'Terverifikasi');
+    assert.deepEqual(await textList(gopayCard.locator('.statement-name')), [
+      'GoPay Saldo',
+      'GoPay Tabungan',
+    ]);
+    assert.deepEqual(await textList(gopayCard.locator('.currency-chip')), ['IDR', 'IDR']);
+    assert.deepEqual(await textList(gopayCard.locator('.statement-block .validation')), [
+      'Saldo cocok',
+      'Saldo cocok',
+    ]);
+    assert.equal(await gopayCard.locator('.warnings').count(), 0);
+    assert.equal(await gopayCard.locator('.card-tail').count(), 0);
+    assert.equal(await gopayCard.locator('.card-breakdown').count(), 0);
+    assert.equal(await gopayCard.locator('table.ledger-table--card').count(), 0);
+    const gopayBalances = await textList(gopayCard.locator('.statement-block .balance-facts'));
+    assert.equal(gopayBalances.length, 2);
+    assert.match(gopayBalances[0] ?? '', /Rp150\.000,00.*Rp199\.200,00/i);
+    assert.match(gopayBalances[1] ?? '', /Rp500\.000,00.*Rp551\.600,00/i);
+    const gopayRegions = await gopayCard
+      .locator('.table-scroll')
+      .evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label')));
+    assert.deepEqual(gopayRegions, [
+      'Tabel mutasi GoPay Saldo IDR',
+      'Tabel mutasi GoPay Tabungan IDR',
+    ]);
+    assert.deepEqual(await textList(gopayCard.locator('caption')), [
+      'Mutasi GoPay Saldo (IDR) dari berkas gopay-desember-sintetis.pdf',
+      'Mutasi GoPay Tabungan (IDR) dari berkas gopay-desember-sintetis.pdf',
+    ]);
+
+    assert.deepEqual(await textList(gopayCard.locator('.entry-tag-topup')), ['Top-up', 'Top-up']);
+    assert.equal(await gopayCard.locator('.entry-tag-payment').count(), 4);
+    assert.equal(await gopayCard.locator('.entry-tag-interest').count(), 2);
+    assert.equal(await gopayCard.locator('.entry-tag-tax').count(), 2);
+    assert.deepEqual(await textList(gopayCard.locator('.time-sub')), [
+      '09:15',
+      '21:40',
+      '12:05',
+      '08:30',
+      '10:00',
+      '10:05',
+      '08:00',
+      '19:20',
+      '23:59:59',
+      '23:59:59',
+    ]);
+    assert.deepEqual(await textList(gopayCard.locator('.method-tag')), [
+      'QRIS',
+      'GoPay Saldo',
+      'GoPay Later',
+      'QRIS',
+      'GoPay Saldo',
+      'GoPay Saldo',
+      'GoPay Saldo',
+      'GoPay Tabungan',
+      'GoPay Tabungan',
+      'GoPay Tabungan',
+    ]);
+    assert.deepEqual(await textList(gopayCard.locator('.id-sub')), [
+      'ID GP-20261202-0001',
+      'ID GP-20261205-0002',
+      'ID GP-20261207-0003',
+      'ID GP-20261210-0004',
+      'ID GP-20261220-0005',
+      'ID GP-20261220-0006',
+      'ID GT-20261201-0001',
+      'ID GT-20261215-0002',
+      'ID GT-20261231-0003',
+      'ID GT-20261231-0004',
+    ]);
+    const gopayText = normalize(await gopayCard.innerText());
+    assert.ok(!gopayText.includes('GP-20261205-00 02'));
+    assert.ok(!gopayText.includes('GP-20261207-00 03'));
+
+    const gopayRow0 = await rowCells(gopayCard, 0);
+    assert.match(gopayRow0[0] ?? '', /^02\/12\/2026\s*09:15$/);
+    assert.match(
+      gopayRow0[1] ?? '',
+      /Pembayaran PEMBAYARAN QRIS KEDAI SINTETIS\s*QRIS\s*ID GP-20261202-0001/,
+    );
+    assert.equal(gopayRow0[2], 'Rp32.000,00');
+    assert.equal(gopayRow0[3], '—');
+    assert.equal(gopayRow0[4], '-Rp32.000,00');
+    assert.equal(gopayRow0[5], 'Tidak tersedia');
+    const gopayRow1 = await rowCells(gopayCard, 1);
+    assert.match(gopayRow1[0] ?? '', /^05\/12\/2026\s*21:40$/);
+    assert.match(
+      gopayRow1[1] ?? '',
+      /Top-up TOP UP DARI BANK SINTETIS\s*GoPay Saldo\s*ID GP-20261205-0002/,
+    );
+    assert.equal(gopayRow1[3], 'Rp250.000,00');
+    assert.equal(gopayRow1[4], '+Rp250.000,00');
+    const gopayRow2 = await rowCells(gopayCard, 2);
+    assert.match(gopayRow2[0] ?? '', /^07\/12\/2026\s*12:05$/);
+    assert.match(
+      gopayRow2[1] ?? '',
+      /Pembayaran PEMBAYARAN GOPAY LATER SINTETIS\s*GoPay Later\s*ID GP-20261207-0003/,
+    );
+    assert.equal(gopayRow2[4], '-Rp125.000,00');
+    assert.match(gopayRow2[6] ?? '', /gopay-desember-sintetis\.pdf\s*Halaman 1\s*Halaman 2$/);
+    const gopayRow5 = await rowCells(gopayCard, 5);
+    assert.match(gopayRow5[1] ?? '', /^Pajak PAJAK BUNGA GOPAY SINTETIS/);
+    assert.equal(gopayRow5[4], '-Rp300,00');
+    const gopayRow9 = await rowCells(gopayCard, 9);
+    assert.match(gopayRow9[0] ?? '', /^31\/12\/2026\s*23:59:59$/);
+    assert.match(gopayRow9[1] ?? '', /^Pajak PAJAK BUNGA TABUNGAN SINTETIS/);
+    assert.match(gopayRow9[1] ?? '', /GoPay Tabungan\s*ID GT-20261231-0004/);
+    assert.equal(gopayRow9[4], '-Rp400,00');
+
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^7 laporan · 62 transaksi\s+Terakhir disimpan/,
+    );
+    const gopayVerified = normalize(
+      await page.locator('.batch-summary .summary-bucket-ok').innerText(),
+    );
+    assert.match(gopayVerified, /6 berkas/);
+    assert.match(gopayVerified, /49 transaksi/);
+    assert.match(
+      gopayVerified,
+      /IDR.*43 transaksi.*Masuk Rp5\.878\.500,00.*Keluar Rp9\.120\.325,00/,
+    );
+    assert.match(gopayVerified, /USD.*6 transaksi.*Masuk USD 60,00.*Keluar USD 90,00/);
+
+    // Muat ulang: blok dompet, ID hasil pemulihan, jam, metode, dan halaman sumber tetap utuh.
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitForCards(page, 7);
+    await waitForIdle(page);
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '7 berkas · 21 halaman',
+    );
+    const gopayReloaded = cardByFile(page, 'gopay-desember-sintetis.pdf');
+    assert.equal(
+      normalize(await gopayReloaded.locator('.file-meta').innerText()),
+      'GoPay · Dompet Digital · 2 dompet · Periode Desember 2026 · 10 transaksi · 3 halaman',
+    );
+    assert.deepEqual(await textList(gopayReloaded.locator('.statement-name')), [
+      'GoPay Saldo',
+      'GoPay Tabungan',
+    ]);
+    assert.deepEqual(await textList(gopayReloaded.locator('.entry-tag-topup')), [
+      'Top-up',
+      'Top-up',
+    ]);
+    assert.equal(await gopayReloaded.locator('.time-sub').count(), 10);
+    assert.equal(await gopayReloaded.locator('.id-sub').count(), 10);
+    const gopayReloadRow2 = await rowCells(gopayReloaded, 2);
+    assert.match(gopayReloadRow2[1] ?? '', /GoPay Later\s*ID GP-20261207-0003/);
+    assert.match(gopayReloadRow2[6] ?? '', /gopay-desember-sintetis\.pdf\s*Halaman 1\s*Halaman 2$/);
+    const gopayDump = await readStoreDump(page);
+    assertNoPdfBytesInDump(gopayDump);
+    assert.equal(gopayDump.reports.length, 7);
+    const storedGoPay = gopayDump.reports.find(
+      (report) => report.fileName === 'gopay-desember-sintetis.pdf',
+    );
+    assert.ok(storedGoPay);
+    assert.equal(storedGoPay.result.statements.length, 2);
+    assert.equal(storedGoPay.result.statements[0].account, 'GoPay Saldo');
+    assert.equal(storedGoPay.result.statements[0].rows[1].externalId, 'GP-20261205-0002');
+    assert.deepEqual(storedGoPay.result.statements[0].rows[2].pages, [1, 2]);
+    assert.equal(storedGoPay.result.statements[0].rows[2].externalId, 'GP-20261207-0003');
+    assert.equal(storedGoPay.result.statements[0].rows[5].entryType, 'tax');
+    await page.screenshot({ path: gopayScreenshotPath, fullPage: true });
+
     assert.ok(
       requests.every((request) => new URL(request.url).origin === origin),
       'Semua permintaan harus ke origin lokal.',
@@ -1554,12 +1747,13 @@ async function main() {
       `Permintaan jaringan sesudah unggah batch: ${afterReloadCount - beforeUploadRequests}`,
     );
     console.log(
-      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB, Jenius dua varian (4 blok per berkas, chip mata uang, validasi per blok, muat ulang, blok selisih), Jenius Kartu Kredit (metadata kartu, 4 ubin, chip jenis, nominal asal + kurs, periode lintas tahun, muat ulang).',
+      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB, Jenius dua varian (4 blok per berkas, chip mata uang, validasi per blok, muat ulang, blok selisih), Jenius Kartu Kredit (metadata kartu, 4 ubin, chip jenis, nominal asal + kurs, periode lintas tahun, muat ulang), GoPay (GoPay Saldo + GoPay Tabungan, ID terpotong lintas baris & halaman, jam, metode, pill Top-up, validasi ringkasan, muat ulang).',
     );
     console.log(`Tangkapan layar: ${screenshotPath}`);
     console.log(`Tangkapan layar data tersimpan: ${detailScreenshotPath}`);
     console.log(`Tangkapan layar Jenius: ${jeniusScreenshotPath}`);
     console.log(`Tangkapan layar Jenius CC: ${ccScreenshotPath}`);
+    console.log(`Tangkapan layar GoPay: ${gopayScreenshotPath}`);
   } catch (error) {
     const failurePath = path.join(workDir, 'rekon-import-gagal.png');
     if (browser) {

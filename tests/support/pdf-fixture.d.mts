@@ -93,6 +93,14 @@ export interface FixtureJeniusCardOptions {
   mismatchDebitTotal?: string | null;
 }
 
+export interface FixtureGoPayOptions {
+  omitOneId?: boolean;
+  omitBalances?: boolean;
+  mismatchClosing?: string | null;
+  mismatchTotalMasuk?: string | null;
+  mismatchCount?: string | null;
+}
+
 export function buildPdf(pages: FixturePage[], options?: FixturePdfOptions): Uint8Array;
 export function buildBcaStatementPdf(options?: FixtureBcaOptions): Uint8Array;
 export function buildTahapanStatementPdf(options?: FixtureTahapanOptions): Uint8Array;
@@ -103,3 +111,4 @@ export function buildImageOnlyPdf(): Uint8Array;
 export function buildOverflowStatementPdf(): Uint8Array;
 export function buildJeniusStatementPdf(options?: FixtureJeniusOptions): Uint8Array;
 export function buildJeniusCreditCardPdf(options?: FixtureJeniusCardOptions): Uint8Array;
+export function buildGoPayStatementPdf(options?: FixtureGoPayOptions): Uint8Array;

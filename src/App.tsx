@@ -92,6 +92,7 @@ const ENTRY_TYPE_LABELS: Partial<Record<MutationEntryType, string>> = {
   payment: 'Pembayaran',
   interest: 'Bunga',
   tax: 'Pajak',
+  topup: 'Top-up',
 };
 
 const SAVE_STATE_TITLES: Record<SaveState, string | undefined> = {
@@ -118,10 +119,11 @@ function variantLabel(variant: string): string {
   if (variant === 'rekening-tabungan') return 'Rekening Tabungan';
   if (variant === 'format-lama') return 'Format lama';
   if (variant === 'format-baru') return 'Format baru';
+  if (variant === 'dompet-digital') return 'Dompet Digital';
   return variant;
 }
 
-/** Nama blok pernyataan: nama subrekening dari berkas, atau label varian untuk laporan satu blok. */
+/** Nama blok pernyataan: nama subrekening/blok dari berkas, atau label varian untuk laporan satu blok. */
 function statementName(statement: Statement): string {
   return statement.account ?? variantLabel(statement.variant);
 }
@@ -184,7 +186,9 @@ function metaLine(result: ImportResult): string {
     const providers = [...new Set(statements.map((statement) => statement.provider))];
     const variants = [...new Set(statements.map((statement) => variantLabel(statement.variant)))];
     const periods = [...new Set(statements.map((statement) => periodPhrase(statement.period)))];
-    if (providers.length === 1 && providers[0] === 'Jenius') {
+    const isJenius = providers.length === 1 && providers[0] === 'Jenius';
+    const isGoPay = providers.length === 1 && providers[0] === 'GoPay';
+    if (isJenius) {
       parts.push('Jenius', 'Rekening', variants.join(', '));
     } else {
       parts.push(`${providers.join(', ')} · ${variants.join(', ')}`);
@@ -192,7 +196,7 @@ function metaLine(result: ImportResult): string {
     const accountCount = new Set(statements.map((statement) => statement.account).filter(Boolean))
       .size;
     const currencyCount = new Set(statements.map((statement) => statement.currency)).size;
-    if (accountCount > 1) parts.push(`${accountCount} subrekening`);
+    if (accountCount > 1) parts.push(`${accountCount} ${isGoPay ? 'dompet' : 'subrekening'}`);
     if (currencyCount > 1) parts.push(`${currencyCount} mata uang`);
     parts.push(periods.join(', '));
     parts.push(`${countTransactions(result)} transaksi`);
@@ -514,9 +518,16 @@ function LedgerTable({
             <tr key={`${row.date}-${index}`}>
               <td className="cell-date">
                 <time dateTime={row.date}>{formatDisplayDate(row.date)}</time>
+                {row.time && <span className="time-sub">{row.time}</span>}
               </td>
               <td className="cell-desc">
                 <EntryTypeTag type={row.entryType} /> {row.description || 'Tanpa keterangan'}
+                {(row.paymentMethod || row.externalId) && (
+                  <span className="desc-meta">
+                    {row.paymentMethod && <span className="method-tag">{row.paymentMethod}</span>}
+                    {row.externalId && <span className="id-sub">ID {row.externalId}</span>}
+                  </span>
+                )}
               </td>
               <td className="num cell-debit">
                 {row.kind === 'debit' ? (
@@ -1375,9 +1386,9 @@ export default function App() {
               <em>langsung dari PDF.</em>
             </h1>
             <p className="hero-lead">
-              Pilih laporan rekening BCA, SeaBank, atau Jenius berformat teks. Rekon menampilkan
-              tanggal, keterangan, jenis mutasi, debit atau kredit, nominal presisi, dan saldo,
-              lengkap dengan halaman sumbernya.
+              Pilih laporan rekening atau dompet digital BCA, SeaBank, Jenius, dan GoPay berformat
+              teks. Rekon menampilkan tanggal, keterangan, jenis mutasi, debit atau kredit, nominal
+              presisi, dan saldo, lengkap dengan halaman sumbernya.
             </p>
             <ul className="hero-points">
               <li>
@@ -1428,7 +1439,7 @@ export default function App() {
               <span className="dropzone-sub">
                 {busy
                   ? 'Tunggu sebentar, teks dan saldo sedang diperiksa.'
-                  : 'Laporan rekening BCA, SeaBank, atau Jenius berformat teks, bisa beberapa berkas sekaligus'}
+                  : 'Laporan BCA, SeaBank, Jenius, atau GoPay berformat teks, bisa beberapa berkas sekaligus'}
               </span>
               {!busy && (
                 <span className="btn-primary">
@@ -1522,8 +1533,8 @@ export default function App() {
                 </div>
               </div>
               <p className="info-note">
-                Saat ini Rekon mengenali laporan rekening BCA, SeaBank, dan Jenius berformat teks.
-                PDF pindai, terkunci, rusak, atau format lain akan diberi keterangan tanpa angka
+                Saat ini Rekon mengenali laporan BCA, SeaBank, Jenius, dan GoPay berformat teks. PDF
+                pindai, terkunci, rusak, atau format lain akan diberi keterangan tanpa angka
                 tebakan.
               </p>
             </section>

@@ -1165,3 +1165,227 @@ export function buildJeniusCreditCardPdf(options = {}) {
   if (y >= 790) throw new Error('Tata letak fixture Jenius CC melewati batas halaman.');
   return buildPdf(pages);
 }
+
+const GOPAY = {
+  date: 40,
+  time: 110,
+  method: 170,
+  description: 275,
+  nominal: 440,
+  nominalRight: 560,
+  headerTokens: ['Tanggal', 'Jam', 'Metode', 'Keterangan', 'Nominal'],
+};
+
+function formatSignedUs(minor) {
+  return `${minor > 0 ? '+' : ''}${formatMinorUs(minor)}`;
+}
+
+/**
+ * Laporan mutasi GoPay sintetis tiga halaman dengan dua blok dompet:
+ * `Dompet : GoPay Saldo` dan `Dompet : GoPay Tabungan`. Baris transaksi memuat
+ * tanggal, jam, metode, keterangan, dan nominal bertanda; ID transaksi tercetak
+ * di baris terpisah dan dapat terpotong lintas baris maupun lintas halaman.
+ * Header dan header kolom berulang di setiap halaman; ringkasan footer dipakai
+ * untuk validasi, bukan transaksi. Tidak memakai data nyata.
+ * @param {{
+ *   omitOneId?: boolean,
+ *   omitBalances?: boolean,
+ *   mismatchClosing?: string | null,
+ *   mismatchTotalMasuk?: string | null,
+ *   mismatchCount?: string | null,
+ * }} [options]
+ * @returns {Uint8Array}
+ */
+export function buildGoPayStatementPdf(options = {}) {
+  const omitBalances = options.omitBalances === true;
+  const pages = [];
+  let current = null;
+  let y = 0;
+
+  const startPage = (pageNumber) => {
+    current = { runs: [] };
+    pages.push(current);
+    current.runs.push(
+      textRun('GOPAY', 40, 36, 11),
+      textRun('LAPORAN MUTASI GOPAY', 40, 52, 10),
+      textRun('Nama : NASABAH CONTOH', 40, 68, 9),
+      textRun('Periode : 01/12/2026 - 31/12/2026', 40, 82, 9),
+      textRun('Mata Uang : IDR', 40, 96, 9),
+      textRun(`Halaman ${pageNumber} dari 3`, 470, 36, 9),
+      textRun('Dicetak tanggal 31/12/2026', 40, 812, 8),
+    );
+    y = 130;
+  };
+
+  const addBlockHeading = (account) => {
+    current.runs.push(textRun(`Dompet : ${account}`, 40, y, 10));
+    y += 18;
+    addColumnHeader();
+  };
+
+  const addColumnHeader = () => {
+    current.runs.push(
+      textRun(GOPAY.headerTokens[0], GOPAY.date, y, 8),
+      textRun(GOPAY.headerTokens[1], GOPAY.time, y, 8),
+      textRun(GOPAY.headerTokens[2], GOPAY.method, y, 8),
+      textRun(GOPAY.headerTokens[3], GOPAY.description, y, 8),
+      textRun(GOPAY.headerTokens[4], GOPAY.nominal, y, 8),
+    );
+    y += 20;
+  };
+
+  const emitRow = (row) => {
+    current.runs.push(
+      textRun(row.date, GOPAY.date, y, 9),
+      textRun(row.time, GOPAY.time, y, 9),
+      textRun(row.method, GOPAY.method, y, 9),
+      textRun(row.desc, GOPAY.description, y, 9),
+      rightRun(formatSignedUs(row.minor), GOPAY.nominalRight, y, 9),
+    );
+    y += 16;
+    const skipId = options.omitOneId === true && row.omitId === true;
+    if (!skipId && row.idParts) {
+      current.runs.push(textRun(`ID Transaksi : ${row.idParts[0]}`, 40, y, 8));
+      y += 14;
+      for (const part of row.idParts.slice(1)) {
+        current.runs.push(textRun(part, 40, y, 8));
+        y += 14;
+      }
+    }
+  };
+
+  const emitSummary = (rows, openingMinor, overrides = {}) => {
+    const credit = rows.filter((row) => row.minor > 0).reduce((total, row) => total + row.minor, 0);
+    const debit = rows
+      .filter((row) => row.minor < 0)
+      .reduce((total, row) => total + Math.abs(row.minor), 0);
+    const closing = openingMinor + credit - debit;
+    const lines = [];
+    if (!omitBalances) lines.push(['SALDO AWAL', formatMinorUs(openingMinor)]);
+    lines.push(['TOTAL MASUK', overrides.credit ?? formatMinorUs(credit)]);
+    lines.push(['TOTAL KELUAR', overrides.debit ?? formatMinorUs(debit)]);
+    if (!omitBalances) lines.push(['SALDO AKHIR', overrides.closing ?? formatMinorUs(closing)]);
+    lines.push(['JUMLAH TRANSAKSI', overrides.count ?? String(rows.length)]);
+    for (const [label, value] of lines) {
+      current.runs.push(textRun(`${label} : ${value}`, 40, y, 9));
+      y += 14;
+    }
+    y += 10;
+  };
+
+  const saldoRows = [
+    {
+      date: '02/12/2026',
+      time: '09:15',
+      method: 'QRIS',
+      desc: 'PEMBAYARAN QRIS KEDAI SINTETIS',
+      minor: -3200000,
+      idParts: ['GP-20261202-0001'],
+    },
+    {
+      date: '05/12/2026',
+      time: '21:40',
+      method: 'GoPay Saldo',
+      desc: 'TOP UP DARI BANK SINTETIS',
+      minor: 25000000,
+      idParts: ['GP-20261205-00', '02'],
+    },
+    {
+      date: '07/12/2026',
+      time: '12:05',
+      method: 'GoPay Later',
+      desc: 'PEMBAYARAN GOPAY LATER SINTETIS',
+      minor: -12500000,
+      idParts: ['GP-20261207-00'],
+    },
+    {
+      date: '10/12/2026',
+      time: '08:30',
+      method: 'QRIS',
+      desc: 'PEMBAYARAN QRIS TOKO SINTETIS',
+      minor: -4500000,
+      idParts: ['GP-20261210-0004'],
+      omitId: true,
+    },
+    {
+      date: '20/12/2026',
+      time: '10:00',
+      method: 'GoPay Saldo',
+      desc: 'BUNGA GOPAY SINTETIS',
+      minor: 150000,
+      idParts: ['GP-20261220-0005'],
+    },
+    {
+      date: '20/12/2026',
+      time: '10:05',
+      method: 'GoPay Saldo',
+      desc: 'PAJAK BUNGA GOPAY SINTETIS',
+      minor: -30000,
+      idParts: ['GP-20261220-0006'],
+    },
+  ];
+  const tabunganRows = [
+    {
+      date: '01/12/2026',
+      time: '08:00',
+      method: 'GoPay Saldo',
+      desc: 'SETORAN DARI GOPAY SALDO SINTETIS',
+      minor: 10000000,
+      idParts: ['GT-20261201-0001'],
+    },
+    {
+      date: '15/12/2026',
+      time: '19:20',
+      method: 'GoPay Tabungan',
+      desc: 'PEMBELIAN SINTETIS DARI TABUNGAN',
+      minor: -5000000,
+      idParts: ['GT-20261215-0002'],
+    },
+    {
+      date: '31/12/2026',
+      time: '23:59:59',
+      method: 'GoPay Tabungan',
+      desc: 'BUNGA TABUNGAN GOPAY SINTETIS',
+      minor: 200000,
+      idParts: ['GT-20261231-0003'],
+    },
+    {
+      date: '31/12/2026',
+      time: '23:59:59',
+      method: 'GoPay Tabungan',
+      desc: 'PAJAK BUNGA TABUNGAN SINTETIS',
+      minor: -40000,
+      idParts: ['GT-20261231-0004'],
+    },
+  ];
+
+  // Halaman 1: awal blok GoPay Saldo; ID transaksi ketiga dimulai di sini.
+  startPage(1);
+  addBlockHeading('GoPay Saldo');
+  emitRow(saldoRows[0]);
+  emitRow(saldoRows[1]);
+  emitRow(saldoRows[2]);
+
+  // Halaman 2: lanjutan ID lintas halaman, sisa GoPay Saldo + ringkasan, lalu awal GoPay Tabungan.
+  startPage(2);
+  addColumnHeader();
+  current.runs.push(textRun('03', 40, y, 8));
+  y += 14;
+  for (const row of saldoRows.slice(3)) emitRow(row);
+  emitSummary(saldoRows, 15000000, {
+    ...(options.mismatchClosing ? { closing: options.mismatchClosing } : {}),
+    ...(options.mismatchTotalMasuk ? { credit: options.mismatchTotalMasuk } : {}),
+    ...(options.mismatchCount ? { count: options.mismatchCount } : {}),
+  });
+  addBlockHeading('GoPay Tabungan');
+  emitRow(tabunganRows[0]);
+
+  // Halaman 3: lanjutan GoPay Tabungan dan ringkasannya.
+  startPage(3);
+  addColumnHeader();
+  for (const row of tabunganRows.slice(1)) emitRow(row);
+  emitSummary(tabunganRows, 50000000);
+
+  if (y >= 790) throw new Error('Tata letak fixture GoPay melewati batas halaman.');
+  return buildPdf(pages);
+}

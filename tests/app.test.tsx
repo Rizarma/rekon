@@ -15,6 +15,7 @@ import type { ImportResult, Row, Statement } from '../src/model';
 import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
+  buildGoPayStatementPdf,
   buildImageOnlyPdf,
   buildJeniusCreditCardPdf,
   buildJeniusStatementPdf,
@@ -564,6 +565,141 @@ describe('BatchResults', () => {
     expect(html).not.toContain('28/12/2026');
     expect((html.match(/class="kind-chip kind-purchase">Pembelian/g) ?? []).length).toBe(2);
     expect(html).toContain('class="kind-chip kind-repayment">Pelunasan<');
+  });
+
+  it('menampilkan dua blok dompet GoPay dengan jam, metode pembayaran, ID transaksi, dan pill Top-up', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildGoPayStatementPdf(), 'gopay-desember-sintetis.pdf'),
+    ]);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
+
+    expect(html).toContain(
+      'GoPay · Dompet Digital · 2 dompet · Periode Desember 2026 · 10 transaksi · 3 halaman',
+    );
+    expect(html).toContain('Status berkas: Terverifikasi');
+    const names = [...html.matchAll(/class="statement-name">([^<]+)</g)].map((match) => match[1]);
+    expect(names).toEqual(['GoPay Saldo', 'GoPay Tabungan']);
+    expect((html.match(/class="currency-chip">IDR</g) ?? []).length).toBe(2);
+    expect((html.match(/class="validation validation-ok"/g) ?? []).length).toBe(2);
+    expect(html).not.toContain('class="file-note"');
+    expect(html).toContain('Mutasi GoPay Saldo (IDR) dari berkas gopay-desember-sintetis.pdf');
+    expect(html).toContain('Mutasi GoPay Tabungan (IDR) dari berkas gopay-desember-sintetis.pdf');
+    expect(html).toContain(
+      'role="region" aria-label="Tabel mutasi GoPay Tabungan IDR" tabindex="0"',
+    );
+
+    expect(html).not.toContain('class="warnings"');
+    const topupPills = [...html.matchAll(/class="entry-tag entry-tag-topup">([^<]+)</g)].map(
+      (match) => match[1],
+    );
+    expect(topupPills).toEqual(['Top-up', 'Top-up']);
+    expect((html.match(/entry-tag entry-tag-payment">Pembayaran</g) ?? []).length).toBe(4);
+    expect((html.match(/entry-tag entry-tag-interest">Bunga</g) ?? []).length).toBe(2);
+    expect((html.match(/entry-tag entry-tag-tax">Pajak</g) ?? []).length).toBe(2);
+
+    const times = [...html.matchAll(/class="time-sub">([^<]+)</g)].map((match) => match[1]);
+    expect(times).toEqual([
+      '09:15',
+      '21:40',
+      '12:05',
+      '08:30',
+      '10:00',
+      '10:05',
+      '08:00',
+      '19:20',
+      '23:59:59',
+      '23:59:59',
+    ]);
+    const methods = [...html.matchAll(/class="method-tag">([^<]+)</g)].map((match) => match[1]);
+    expect(methods).toEqual([
+      'QRIS',
+      'GoPay Saldo',
+      'GoPay Later',
+      'QRIS',
+      'GoPay Saldo',
+      'GoPay Saldo',
+      'GoPay Saldo',
+      'GoPay Tabungan',
+      'GoPay Tabungan',
+      'GoPay Tabungan',
+    ]);
+    const ids = [...html.matchAll(/class="id-sub">ID ([^<]+)</g)].map((match) => match[1]);
+    expect(ids).toEqual([
+      'GP-20261202-0001',
+      'GP-20261205-0002',
+      'GP-20261207-0003',
+      'GP-20261210-0004',
+      'GP-20261220-0005',
+      'GP-20261220-0006',
+      'GT-20261201-0001',
+      'GT-20261215-0002',
+      'GT-20261231-0003',
+      'GT-20261231-0004',
+    ]);
+    expect(html).not.toContain('GP-20261205-00 02');
+    expect(html).not.toContain('GP-20261207-00 03');
+
+    expect(html).toContain(
+      '<span class="entry-tag entry-tag-topup">Top-up</span> TOP UP DARI BANK SINTETIS<span class="desc-meta"><span class="method-tag">GoPay Saldo</span><span class="id-sub">ID GP-20261205-0002</span></span>',
+    );
+    expect(html).toContain(
+      '<span class="entry-tag entry-tag-payment">Pembayaran</span> PEMBAYARAN GOPAY LATER SINTETIS<span class="desc-meta"><span class="method-tag">GoPay Later</span><span class="id-sub">ID GP-20261207-0003</span></span>',
+    );
+    expect(html).toMatch(
+      /<span class="entry-tag entry-tag-tax">Pajak<\/span> PAJAK BUNGA GOPAY SINTETIS/,
+    );
+    expect(html).not.toMatch(
+      /<span class="entry-tag entry-tag-interest">Bunga<\/span> PAJAK BUNGA/,
+    );
+    expect(html).toContain('>12:05</span>');
+    expect(html).toContain('-Rp32.000,00');
+    expect(html).toContain('+Rp250.000,00');
+    expect(html).toContain('Rp150.000,00');
+    expect(html).toContain('Rp199.200,00');
+    expect(html).toContain('Rp500.000,00');
+    expect(html).toContain('Rp551.600,00');
+  });
+
+  it('menyembunyikan ID transaksi bila tidak tercetak di berkas GoPay', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildGoPayStatementPdf({ omitOneId: true }), 'gopay-tanpa-id.pdf'),
+    ]);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
+    expect(html).not.toContain('ID GP-20261210-0004');
+    expect((html.match(/class="id-sub">/g) ?? []).length).toBe(9);
+    expect(html).toContain('ID GP-20261220-0005');
+    expect(html).toContain('Status berkas: Terverifikasi');
+  });
+
+  it('menandai selisih saldo hanya pada blok GoPay Saldo yang bermasalah', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildGoPayStatementPdf({ mismatchClosing: '999,000.00' }), 'gopay-selisih.pdf'),
+    ]);
+    const html = renderToStaticMarkup(
+      <BatchResults entries={result ? displayEntries([result]) : []} />,
+    );
+
+    expect(html).toContain('Status berkas: Perlu ditinjau');
+    expect(html).toContain('aria-label="Selisih: 1 berkas"');
+    expect(html).toContain('Diharapkan Rp199.200,00');
+    expect(html).toContain('Tercatat Rp999.000,00');
+    expect(html).toContain('Selisih +Rp799.800,00');
+    expect((html.match(/class="validation validation-danger"/g) ?? []).length).toBe(1);
+    expect((html.match(/class="validation validation-ok"/g) ?? []).length).toBe(1);
+    const saldoStart = html.indexOf('aria-label="Mutasi GoPay Saldo IDR"');
+    expect(saldoStart).toBeGreaterThanOrEqual(0);
+    const saldoHtml = html.slice(saldoStart, html.indexOf('</section>', saldoStart));
+    expect(saldoHtml).toContain('Saldo tidak cocok');
+    expect(saldoHtml).toContain('class="warnings"');
+    expect(saldoHtml).toContain('Rp199.200,00');
+    const tabunganStart = html.indexOf('aria-label="Mutasi GoPay Tabungan IDR"');
+    const tabunganHtml = html.slice(tabunganStart, html.indexOf('</section>', tabunganStart));
+    expect(tabunganHtml).toContain('Saldo cocok');
+    expect(tabunganHtml).not.toContain('class="warnings"');
   });
 
   it('menampilkan penyedia SeaBank, varian, dan label jenis mutasi secara natural', async () => {

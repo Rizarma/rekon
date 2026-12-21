@@ -7,6 +7,7 @@ import {
   buildAmbiguousBankPdf,
   buildBcaStatementPdf,
   buildForeignBankPdf,
+  buildGoPayStatementPdf,
   buildImageOnlyPdf,
   buildJeniusCreditCardPdf,
   buildJeniusStatementPdf,
@@ -628,6 +629,31 @@ describe('readBatch', () => {
     expect(results[2]?.statements[0]?.account).toBe('Kartu Kredit');
     expect(results[2]?.statements[0]?.rows[0]?.date).toBe('2025-12-28');
     expect(JSON.stringify(results)).not.toContain('0000 0000 0000 8842');
+  });
+
+  it('mengimpor GoPay dari isi walau nama berkas tertukar dan memisahkan dompet serta tabungan', async () => {
+    const results = await readBatch([
+      pdfFile(buildGoPayStatementPdf(), 'laporan-bca-desember-2026.pdf'),
+      pdfFile(buildBcaStatementPdf(), 'gopay-desember-2026.pdf'),
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual(['ok', 'ok']);
+    const gopay = results[0];
+    expect(
+      gopay?.statements.map((statement) => [
+        statement.provider,
+        statement.account,
+        statement.variant,
+      ]),
+    ).toEqual([
+      ['GoPay', 'GoPay Saldo', 'dompet-digital'],
+      ['GoPay', 'GoPay Tabungan', 'dompet-digital'],
+    ]);
+    expect(gopay?.statements.flatMap((statement) => statement.rows)).toHaveLength(10);
+    expect(gopay?.statements[0]?.rows[1]?.externalId).toBe('GP-20261205-0002');
+    expect(gopay?.statements[0]?.rows[2]?.pages).toEqual([1, 2]);
+    expect(gopay?.warnings).toEqual([]);
+    expect(results[1]?.statements[0]?.provider).toBe('BCA');
   });
 
   it('mengembalikan daftar kosong untuk batch kosong', async () => {
