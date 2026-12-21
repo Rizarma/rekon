@@ -146,13 +146,13 @@ function renderTransaksi(filters: FilterState = baseFilters()) {
 }
 
 describe('Transaksi, filter bersama, dan Kategori #12', () => {
-  it('mengaktifkan tab Transaksi di navigasi bersama tab Ringkasan tanpa menampilkan Peta yang belum siap', () => {
+  it('mengaktifkan tab Transaksi di navigasi bersama tab Ringkasan dan Peta aliran dana', () => {
     const html = renderToStaticMarkup(<AppNav view="transaksi" pendingReview={0} />);
     expect(html).toContain('href="#/transaksi"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('>Transaksi<');
     expect(html).toContain('Ringkasan bulanan');
-    expect(html).not.toContain('Peta aliran dana');
+    expect(html).toContain('Peta aliran dana');
   });
 
   it('merender filter bersama dengan IDR default, kontrol bulan, dan opsi Penanda proyek', () => {

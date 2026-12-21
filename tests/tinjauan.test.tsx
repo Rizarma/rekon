@@ -158,7 +158,8 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     expect(html).toContain('class="nav-badge"');
     expect(html).toContain('href="#/ringkasan"');
     expect(html).toContain('Ringkasan bulanan');
-    expect(html).not.toContain('Peta aliran dana');
+    expect(html).toContain('href="#/peta"');
+    expect(html).toContain('Peta aliran dana');
     expect(html).toContain('href="#/transaksi"');
     expect(html).toContain('Transaksi');
   });

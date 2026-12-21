@@ -28,6 +28,7 @@ import {
   type EstimateOrder,
   type MatchingAnalysis,
 } from './analysis/matching';
+import { analyzeFlow } from './analysis/flow';
 import { analyzeMonthly } from './analysis/monthly';
 import {
   analyzeOwnership,
@@ -103,6 +104,7 @@ import {
 } from './ui/filters';
 import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
+import { PetaView } from './views/PetaView';
 import { RingkasanView, type RingkasanTransactionKind } from './views/RingkasanView';
 import { StoredRulesPanel } from './views/StoredRulesPanel';
 import { TinjauanView } from './views/TinjauanView';
@@ -130,6 +132,7 @@ function readViewFromHash(): AppView | null {
   if (hash === '#/tinjauan' || hash.startsWith('#/tinjauan?')) return 'tinjauan';
   if (hash === '#/transaksi' || hash.startsWith('#/transaksi?')) return 'transaksi';
   if (hash === '#/ringkasan' || hash.startsWith('#/ringkasan?')) return 'ringkasan';
+  if (hash === '#/peta' || hash.startsWith('#/peta?')) return 'peta';
   if (hash === '#/laporan' || hash.startsWith('#/laporan?')) return 'laporan';
   return null;
 }
@@ -1342,6 +1345,8 @@ export default function App() {
   const [view, setView] = useState<AppView>(() => readViewFromHash() ?? 'laporan');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [txKindFilter, setTxKindFilter] = useState<KindFilter>('semua');
+  const [selectedFlowLinkId, setSelectedFlowLinkId] = useState<string | null>(null);
+  const [reviewFocusRequest, setReviewFocusRequest] = useState<'transfer' | null>(null);
   const keepTxKindRef = useRef(false);
   const defaultViewAppliedRef = useRef(false);
   const [busyDecision, setBusyDecision] = useState<DecisionBusy | null>(null);
@@ -1446,6 +1451,7 @@ export default function App() {
       if (next) {
         setView(next);
         if (next === 'transaksi' && !keepTxKindRef.current) setTxKindFilter('semua');
+        if (next !== 'tinjauan') setReviewFocusRequest(null);
       }
       keepTxKindRef.current = false;
       pendingNavFocusRef.current = true;
@@ -1471,22 +1477,26 @@ export default function App() {
     document.title =
       view === 'ringkasan'
         ? 'Ringkasan bulanan - Rekon'
-        : view === 'tinjauan'
-          ? 'Tinjauan - Rekon'
-          : view === 'transaksi'
-            ? 'Daftar transaksi - Rekon'
-            : 'Laporan & data - Rekon';
+        : view === 'peta'
+          ? 'Peta aliran dana - Rekon'
+          : view === 'tinjauan'
+            ? 'Tinjauan - Rekon'
+            : view === 'transaksi'
+              ? 'Daftar transaksi - Rekon'
+              : 'Laporan & data - Rekon';
     if (!initial && pendingNavFocusRef.current) {
       pendingNavFocusRef.current = false;
       document
         .getElementById(
           view === 'ringkasan'
             ? 'ringkasan-heading'
-            : view === 'tinjauan'
-              ? 'tinjauan-heading'
-              : view === 'transaksi'
-                ? 'transaksi-heading'
-                : 'laporan-heading',
+            : view === 'peta'
+              ? 'peta-heading'
+              : view === 'tinjauan'
+                ? 'tinjauan-heading'
+                : view === 'transaksi'
+                  ? 'transaksi-heading'
+                  : 'laporan-heading',
         )
         ?.focus();
     }
@@ -2169,6 +2179,8 @@ export default function App() {
       setRuleDeleteError(null);
       setFilters(DEFAULT_FILTERS);
       setTxKindFilter('semua');
+      setSelectedFlowLinkId(null);
+      setReviewFocusRequest(null);
       setView('laporan');
       setDeleteAllOpen(false);
       setQuota(null);
@@ -2213,9 +2225,28 @@ export default function App() {
     matches: matchingAnalysis.candidates,
     pendingReviewTotal: pendingReviewCount,
   });
+  const flowMap = analyzeFlow({
+    events: canonicalEvents,
+    rules,
+    ownership: ownershipAnalysis,
+    reports: entries,
+    month: effectiveFilters.month ?? '',
+    currency: effectiveFilters.currency,
+    project: effectiveFilters.project,
+  });
+  useEffect(() => {
+    if (selectedFlowLinkId && !flowMap.links.some((link) => link.id === selectedFlowLinkId)) {
+      setSelectedFlowLinkId(null);
+    }
+  }, [flowMap.links, selectedFlowLinkId]);
   const goToTransaksiWithKind = (kind: RingkasanTransactionKind): void => {
     keepTxKindRef.current = true;
     setTxKindFilter(kind);
+  };
+  const goToReviewTransfers = (): void => {
+    setSelectedFlowLinkId(null);
+    setReviewFocusRequest('transfer');
+    if (typeof window !== 'undefined') window.location.hash = '#/tinjauan';
   };
   const reviewBusyAction =
     busyDecision &&
@@ -2281,10 +2312,33 @@ export default function App() {
             onTransactionLink={goToTransaksiWithKind}
           />
         </main>
+      ) : view === 'peta' ? (
+        <main>
+          <PetaView
+            map={flowMap}
+            filters={effectiveFilters}
+            filterOptions={filterOptions}
+            hasReports={hasData}
+            onlyEstimates={hasData && canonicalEvents.length === 0}
+            selectedLinkId={selectedFlowLinkId}
+            locked={locked || busyDecision !== null}
+            onFiltersChange={setFilters}
+            onClearProjectFilter={() =>
+              setFilters((previous) => ({ ...previous, project: 'semua' }))
+            }
+            onSelectLink={setSelectedFlowLinkId}
+            onOpenPage={(entryKey, page) => {
+              if (lockedRef.current) return;
+              setSourceRequest({ entryKey, page });
+            }}
+            onOpenReview={goToReviewTransfers}
+          />
+        </main>
       ) : view === 'tinjauan' ? (
         <main>
           <TinjauanView
             hasReports={hasData}
+            {...(reviewFocusRequest === 'transfer' ? { initialFocusSection: 'transfer' } : {})}
             eventsAnalysis={eventsAnalysis}
             matchingAnalysis={matchingAnalysis}
             ownershipAnalysis={ownershipAnalysis}

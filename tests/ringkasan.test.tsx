@@ -153,13 +153,15 @@ function renderRingkasan(
 }
 
 describe('Ringkasan bulanan #13: tampilan dan integrasi filter', () => {
-  it('mengaktifkan tab Ringkasan bulanan di urutan pertama tanpa menampilkan tab Peta yang belum siap', () => {
+  it('mengaktifkan tab Ringkasan bulanan di urutan pertama sebelum Peta, Tinjauan, dan Transaksi', () => {
     const html = renderToStaticMarkup(<AppNav view="ringkasan" pendingReview={0} />);
     expect(html).toContain('href="#/ringkasan"');
     expect(html).toContain('Ringkasan bulanan');
     expect(html).toContain('aria-current="page"');
-    expect(html).not.toContain('Peta aliran dana');
-    expect(html.indexOf('Ringkasan bulanan')).toBeLessThan(html.indexOf('Tinjauan'));
+    expect(html).toContain('href="#/peta"');
+    expect(html).toContain('Peta aliran dana');
+    expect(html.indexOf('Ringkasan bulanan')).toBeLessThan(html.indexOf('Peta aliran dana'));
+    expect(html.indexOf('Peta aliran dana')).toBeLessThan(html.indexOf('Tinjauan'));
     expect(html.indexOf('Tinjauan')).toBeLessThan(html.indexOf('Transaksi'));
   });
 

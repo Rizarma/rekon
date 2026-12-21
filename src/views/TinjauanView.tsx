@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import type { EventsAnalysis, ResolvedDedupeDecision } from '../analysis/events';
 import type { MatchingAnalysis, ResolvedMatchDecision } from '../analysis/matching';
@@ -50,6 +50,7 @@ export interface TinjauanViewProps {
   busyAction?: ReviewBusyAction;
   errors?: Record<string, string | undefined>;
   initialTab?: ReviewTab;
+  initialFocusSection?: 'transfer';
   onDedupeDecision?: (key: string, decision: 'merge' | 'separate') => void;
   onUndoDedupe?: (key: string) => void;
   onMatchDecision?: (key: string, decision: 'confirmed' | 'separated') => void;
@@ -283,6 +284,7 @@ export function TinjauanView({
   busyAction,
   errors = {},
   initialTab = 'pending',
+  initialFocusSection,
   onDedupeDecision,
   onUndoDedupe,
   onMatchDecision,
@@ -302,6 +304,16 @@ export function TinjauanView({
   const [editingTransferKey, setEditingTransferKey] = useState<string | null>(null);
   const pendingTabRef = useRef<HTMLButtonElement | null>(null);
   const resolvedTabRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (initialFocusSection !== 'transfer') return;
+    const heading = document.getElementById('transfer-section-title');
+    if (!heading) return;
+    heading.scrollIntoView({ block: 'start' });
+    heading.focus();
+    // Hanya pada pemasangan awal saat datang dari Peta aliran dana.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const duplicateCount = eventsAnalysis.candidates.length;
   const matchCount = matchingAnalysis.candidates.length;
@@ -556,7 +568,9 @@ export function TinjauanView({
                   {visibleTransferCandidates.length > 0 && (
                     <section className="review-section" aria-labelledby="transfer-section-title">
                       <div className="review-section-head">
-                        <h2 id="transfer-section-title">Transfer yang perlu ditinjau</h2>
+                        <h2 id="transfer-section-title" tabIndex={-1}>
+                          Transfer yang perlu ditinjau
+                        </h2>
                         <span className="review-section-count">{transferCount} kandidat</span>
                       </div>
                       <div className="review-card-list">

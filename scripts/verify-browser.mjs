@@ -2033,6 +2033,26 @@ async function main() {
     assert.equal(await page.locator('.estimates-section').count(), 0);
     assert.equal((await readStoreDump(page)).reports.length, 7);
 
+    /* ---------- Peta aliran dana (#14): jalur, keyboard, drawer bukti ---------- */
+    await page.locator('a[href="#/peta"]').click();
+    await page.waitForSelector('#peta-heading');
+    await page.waitForSelector('.flow-link');
+    const flowLinkCount = await page.locator('.flow-link').count();
+    assert.ok(flowLinkCount > 0, 'Peta aliran dana harus menampilkan jalur.');
+    assert.equal(await page.locator('.flow-list-row').count(), flowLinkCount);
+    await page.locator('.flow-link').first().focus();
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.flow-drawer');
+    assert.match(normalize(await page.locator('.flow-drawer').innerText()), /BUKTI SUMBER JALUR/);
+    assert.ok(
+      (await page.locator('.flow-drawer button.source-page-btn').count()) > 0,
+      'Drawer harus menyediakan tombol halaman bukti.',
+    );
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('.flow-drawer') === null, null, {
+      timeout: 10000,
+    });
+
     /* ---------- 15. Konteks terpisah 390px: hanya perkiraan Gojek, tanpa overflow & tanpa header mutasi ---------- */
     const mobileContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
