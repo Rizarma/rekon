@@ -8,6 +8,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildGoPayStatementPdf,
+  buildGojekOrderHistoryPdf,
   buildImageOnlyPdf,
   buildJeniusCreditCardPdf,
   buildJeniusStatementPdf,
@@ -654,6 +655,33 @@ describe('readBatch', () => {
     expect(gopay?.statements[0]?.rows[2]?.pages).toEqual([1, 2]);
     expect(gopay?.warnings).toEqual([]);
     expect(results[1]?.statements[0]?.provider).toBe('BCA');
+  });
+
+  it('mengimpor riwayat pesanan Gojek dari isi walau nama berkas tertukar dan tanpa alamat tersimpan', async () => {
+    const results = await readBatch([
+      pdfFile(buildGojekOrderHistoryPdf(), 'laporan-bca-desember-2026.pdf'),
+      pdfFile(buildGoPayStatementPdf(), 'riwayat-pesanan-gojek.pdf'),
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual(['ok', 'ok']);
+    expect(results[0]?.statements[0]).toMatchObject({
+      provider: 'Gojek',
+      variant: 'riwayat-pesanan',
+      kind: 'estimate',
+    });
+    expect(results[0]?.statements[0]?.rows).toHaveLength(5);
+    expect(results[0]?.statements[0]?.rows[2]).toMatchObject({
+      date: '2026-12-20',
+      time: '20:05',
+      service: 'GoSend',
+      paymentMethod: 'Tunai',
+      externalId: 'ORD-20261220-0031',
+      pages: [1, 2],
+    });
+    expect(JSON.stringify(results[0])).not.toContain('Jl. Contoh Sintetis');
+    expect(JSON.stringify(results[0])).not.toContain('Jl. Tujuan Sintetis');
+    expect(JSON.stringify(results[0])).not.toContain('Jl. Pengantaran Sintetis');
+    expect(results[1]?.statements[0]?.provider).toBe('GoPay');
   });
 
   it('mengembalikan daftar kosong untuk batch kosong', async () => {

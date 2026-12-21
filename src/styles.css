@@ -2248,3 +2248,240 @@ input:focus-visible,
   font-size: 0.7rem;
   overflow-wrap: anywhere;
 }
+
+/* ==========================================================================
+   Issue #7 — Perkiraan pesanan Gojek (di luar total terverifikasi)
+   ========================================================================== */
+
+.estimates-section {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.estimates-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.estimates-head .eyebrow {
+  margin-bottom: 6px;
+  color: var(--ink-soft);
+}
+
+.estimates-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 2.6vw, 2.1rem);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.estimates-head h2:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.estimates-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  text-align: right;
+}
+
+.estimates-count,
+.estimates-total {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-estimate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.estimates-lead {
+  max-width: 62ch;
+  margin: 0 0 16px;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.estimate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.estimate-card {
+  overflow: hidden;
+  border: 1px dashed var(--line-strong);
+  border-radius: 20px;
+  background: var(--estimate-bg);
+  box-shadow: none;
+}
+
+.estimate-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 14px 20px;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+.estimate-head .file-mark {
+  border: 1px solid var(--line);
+  background: #faf7ef;
+  color: var(--ink-soft);
+}
+
+.estimate-head .file-info {
+  flex: 1 1 220px;
+}
+
+.estimate-head .file-info h3 {
+  margin: 0 0 3px;
+  font-size: 1.02rem;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+
+.estimate-card .table-scroll {
+  overscroll-behavior-x: contain;
+}
+
+.estimate-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.estimate-table th {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-strong);
+  background: rgba(255, 253, 248, 0.45);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.estimate-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(201, 192, 171, 0.55);
+  vertical-align: top;
+}
+
+.estimate-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.estimate-table th:first-child,
+.estimate-table td:first-child {
+  padding-left: 20px;
+}
+
+.estimate-table th:last-child,
+.estimate-table td:last-child {
+  padding-right: 20px;
+}
+
+.estimate-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.estimate-time {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.estimate-service {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.estimate-method {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.estimate-order {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.estimate-total {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.estimate-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 10px 2px 0;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.estimate-privacy svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+@media (max-width: 640px) {
+  .estimates-meta {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .estimate-card {
+    border-radius: 16px;
+  }
+
+  .estimate-head {
+    padding: 14px 16px;
+  }
+
+  .estimate-head .card-delete {
+    margin-left: 0;
+  }
+}

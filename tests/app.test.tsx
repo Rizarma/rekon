@@ -1,7 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import App, { BatchResults, ResultCard, type ReportEntry } from '../src/App';
+import App, {
+  BatchResults,
+  EstimateCard,
+  EstimatesSection,
+  ResultCard,
+  type ReportEntry,
+} from '../src/App';
 import {
   DeleteAllDialog,
   DeleteReportDialog,
@@ -16,6 +22,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildGoPayStatementPdf,
+  buildGojekOrderHistoryPdf,
   buildImageOnlyPdf,
   buildJeniusCreditCardPdf,
   buildJeniusStatementPdf,
@@ -801,6 +808,139 @@ describe('BatchResults', () => {
     expect(unsaved).not.toContain('Halaman sumber bisa dibuka dengan memilih ulang PDF aslinya.');
     expect(unsaved).toMatch(/<button[^>]*class="btn-danger-quiet card-delete"[^>]*disabled/);
     expect(unsaved).toMatch(/<button[^>]*class="source-page source-page-btn"[^>]*disabled/);
+  });
+});
+
+describe('EstimatesSection (Gojek)', () => {
+  const addresses = [
+    'Jl. Contoh Sintetis No. 10',
+    'Jl. Tujuan Sintetis No. 20',
+    'Jl. Pengantaran Sintetis No. 40',
+    'Blok Alamat Sintetis A/2',
+  ];
+
+  it('menampilkan seksi perkiraan terpisah dengan badge, meta, total per mata uang, dan tabel tanpa alamat', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildGojekOrderHistoryPdf(), 'contoh-riwayat-pesanan-gojek-des-2026.pdf'),
+    ]);
+    const html = renderToStaticMarkup(
+      <EstimatesSection entries={result ? displayEntries([result]) : []} />,
+    );
+
+    expect(html).toContain('Di luar total terverifikasi');
+    expect(html).toContain('id="estimates-heading"');
+    expect(html).toContain(
+      'Pesanan dari riwayat Gojek yang belum punya bukti pembayaran yang cocok di laporan bank atau dompet. Nominal di sini tidak dihitung ke total terverifikasi.',
+    );
+    expect(html).toContain(
+      'class="badge-estimate"><span aria-hidden="true">≈</span> Perkiraan</span>',
+    );
+    expect(html).toContain('5 pesanan · 1 laporan');
+    expect(html).toMatch(/Jumlah perkiraan Rp194\.500,00 \(di luar total\s+terverifikasi\)/);
+    expect(html).toContain('Alamat jemput dan tujuan tidak disimpan maupun ditampilkan.');
+    expect(html).not.toContain('Terverifikasi');
+    expect(html).not.toContain('class="validation');
+    expect(html).not.toContain('class="result-card"');
+    expect(html).toContain('class="estimate-card"');
+    expect(html).toContain('Gojek · Riwayat pesanan · 5 pesanan · 2 halaman');
+    expect(html).toContain('save-state-saved');
+    expect(html).toContain('>Hapus laporan</button>');
+    expect(html).toContain(
+      'role="region" aria-label="Tabel perkiraan pesanan Gojek dari contoh-riwayat-pesanan-gojek-des-2026.pdf" tabindex="0"',
+    );
+    expect(html).toContain(
+      'Perkiraan pesanan Gojek dari berkas contoh-riwayat-pesanan-gojek-des-2026.pdf, tidak dihitung ke total terverifikasi',
+    );
+
+    const headers = [...html.matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map((m) => m[1]);
+    expect(headers).toEqual(['Waktu', 'Layanan', 'Metode', 'No. pesanan', 'Total']);
+
+    const times = [...html.matchAll(/class="estimate-time">([^<]+)</g)].map((m) => m[1]);
+    expect(times).toEqual([
+      '21/12/2026 · 7:42 AM',
+      '21/12/2026 · 12:15 PM',
+      '20/12/2026 · 8:05 PM',
+      '05/12/2026 · 12:05 AM',
+      '06/12/2026 · 12:10 PM',
+    ]);
+    const services = [...html.matchAll(/class="estimate-service">([^<]+)</g)].map((m) => m[1]);
+    expect(services).toEqual(['GoRide', 'GoFood', 'GoSend', 'GoCar', 'GoRide']);
+    const methods = [...html.matchAll(/class="estimate-method">([^<]+)</g)].map((m) => m[1]);
+    expect(methods).toEqual(['GoPay', 'GoPay', 'Tunai', 'Kartu Kredit', 'GoPay']);
+    const orders = [...html.matchAll(/class="estimate-order">([^<]+)</g)].map((m) => m[1]);
+    expect(orders).toEqual([
+      'ORD-20261221-0042',
+      'ORD-20261221-0057',
+      'ORD-20261220-0031',
+      'ORD-20261205-0088',
+      'ORD-20261206-0091',
+    ]);
+    const totals = [...html.matchAll(/class="estimate-total">([^<]+)</g)].map((m) => m[1]);
+    expect(totals).toEqual([
+      'Rp32.000,00',
+      'Rp78.500,00',
+      'Rp21.000,00',
+      'Rp45.000,00',
+      'Rp18.000,00',
+    ]);
+    expect(html).not.toContain('nominal-credit');
+    expect(html).not.toContain('nominal-debit');
+    for (const address of addresses) {
+      expect(html).not.toContain(address);
+    }
+    expect(html).not.toContain('Jl. ');
+    expect(html).not.toContain('Alamat Jemput');
+  });
+
+  it('menampilkan beberapa mata uang sebagai baris total terpisah dan field kosong sebagai Tidak tersedia', async () => {
+    const [idr] = await readBatch([pdfFile(buildGojekOrderHistoryPdf(), 'gojek-idr.pdf')]);
+    const [usd] = await readBatch([
+      pdfFile(buildGojekOrderHistoryPdf({ currency: 'USD', sparseOrder: true }), 'gojek-usd.pdf'),
+    ]);
+    const entries = [...(idr ? displayEntries([idr]) : []), ...(usd ? displayEntries([usd]) : [])];
+    const html = renderToStaticMarkup(<EstimatesSection entries={entries} />);
+
+    expect(html).toContain('11 pesanan · 2 laporan');
+    expect(html).toContain('Jumlah perkiraan Rp194.500,00 (di luar total terverifikasi)');
+    expect(html).toContain('Jumlah perkiraan USD 209.500,00 (di luar total terverifikasi)');
+    expect(html).not.toContain('Rp194.500,00 (di luar total terverifikasi)Jumlah perkiraan USD');
+    const timeCells = [...html.matchAll(/class="estimate-time">([^<]+)</g)].map((m) => m[1]);
+    expect(timeCells).toHaveLength(11);
+    expect(timeCells[10]).toBe('22/12/2026');
+    const rowMatch = html.match(/<tr><td class="estimate-time">22\/12\/2026<\/td>[\s\S]*?<\/tr>/);
+    expect(rowMatch?.[0]).toContain('GoFood');
+    expect(
+      (rowMatch?.[0].match(/<span class="missing">Tidak tersedia<\/span>/g) ?? []).length,
+    ).toBe(2);
+  });
+
+  it('menampilkan kartu tanpa pesanan dengan notice dan chip Tidak disimpan', async () => {
+    const [result] = await readBatch([
+      pdfFile(buildGojekOrderHistoryPdf({ empty: true }), 'gojek-kosong.pdf'),
+    ]);
+    const entry = result ? displayEntries([result])[0] : undefined;
+    expect(entry).toBeDefined();
+    const html = renderToStaticMarkup(<EstimateCard entry={entry as ReportEntry} />);
+
+    expect(html).toContain('class="notice notice-muted"');
+    expect(html).toContain('Berkas ini tidak berisi pesanan Gojek yang bisa ditampilkan.');
+    expect(html).toContain('Gojek · Riwayat pesanan · 0 pesanan · 1 halaman');
+    expect(html).toContain('Tidak disimpan');
+    expect(html).not.toContain('<table');
+    expect(html).toMatch(/<button[^>]*class="btn-danger-quiet card-delete"[^>]*disabled/);
+  });
+
+  it('menandai catatan duplikat dan mengunci tombol hapus saat sibuk', async () => {
+    const [result] = await readBatch([pdfFile(buildGojekOrderHistoryPdf(), 'gojek.pdf')]);
+    const entry = result ? displayEntries([result])[0] : undefined;
+    expect(entry).toBeDefined();
+    const html = renderToStaticMarkup(
+      <EstimateCard entry={{ ...(entry as ReportEntry), duplicate: true }} locked />,
+    );
+    expect(html).toContain('Berkas ini sudah pernah diimpor sebelumnya.');
+    expect(html).toMatch(/<button[^>]*class="btn-danger-quiet card-delete"[^>]*disabled/);
+    expect(html).not.toContain('Alamat jemput');
+    expect(html).not.toContain('Jl. ');
   });
 });
 

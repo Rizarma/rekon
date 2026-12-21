@@ -36,6 +36,21 @@ interface Discrepancy {
   message: string;
 }
 
+interface EstimateCurrencyTotal {
+  currency: CurrencyCode;
+  orders: number;
+  /** Jumlah total pesanan perkiraan (nilai absolut) dalam satuan terkecil. */
+  totalMinor: bigint;
+}
+
+/** Ringkasan perkiraan pesanan Gojek, terpisah penuh dari bucket terverifikasi. */
+export interface EstimateSummary {
+  reports: number;
+  orders: number;
+  fileNames: string[];
+  currencies: EstimateCurrencyTotal[];
+}
+
 export interface BatchSummary {
   files: number;
   pages: number;
@@ -43,6 +58,7 @@ export interface BatchSummary {
   mismatch: VerdictBucket;
   unverified: VerdictBucket;
   rejected: VerdictBucket;
+  estimates: EstimateSummary;
   discrepancies: Discrepancy[];
 }
 
@@ -60,14 +76,54 @@ const REJECTED_STATUSES: ReadonlySet<ImportStatus> = new Set([
 ]);
 
 /**
- * Menentukan nasib satu berkas. Hanya hasil tanpa peringatan yang dianggap
- * terverifikasi; selisih, data belum lengkap, dan berkas ditolak dipisah.
+ * Menentukan nasib satu berkas laporan mutasi. Hanya hasil tanpa peringatan yang
+ * dianggap terverifikasi; selisih, data belum lengkap, dan berkas ditolak dipisah.
+ * Berkas perkiraan (riwayat pesanan Gojek) tidak pernah dianggap terverifikasi.
  */
 export function classifyResult(result: ImportResult): Verdict {
   if (REJECTED_STATUSES.has(result.status) || result.statements.length === 0) return 'rejected';
+  if (isEstimateResult(result)) return 'unverified';
   if (result.warnings.some((warning) => MISMATCH_CODES.has(warning.code))) return 'mismatch';
   if (result.status !== 'ok' || result.warnings.length > 0) return 'unverified';
   return 'verified';
+}
+
+/**
+ * True bila hasil hanya berisi Statement perkiraan (riwayat pesanan Gojek).
+ * Berkas gagal baca (statements kosong) tetap dianggap laporan biasa agar masuk kartu Ditolak.
+ */
+export function isEstimateResult(result: ImportResult): boolean {
+  return (
+    result.statements.length > 0 &&
+    result.statements.every((statement) => statement.kind === 'estimate')
+  );
+}
+
+/** Menjumlahkan pesanan perkiraan per mata uang tanpa pernah menyentuh total terverifikasi. */
+export function summarizeEstimates(results: ImportResult[]): EstimateSummary {
+  const fileNames: string[] = [];
+  let orders = 0;
+  const currencyMap = new Map<CurrencyCode, EstimateCurrencyTotal>();
+  for (const result of results) {
+    if (!isEstimateResult(result)) continue;
+    fileNames.push(result.fileName);
+    for (const statement of result.statements) {
+      for (const row of statement.rows) {
+        orders += 1;
+        const currency = row.amount.currency;
+        const current = currencyMap.get(currency) ?? { currency, orders: 0, totalMinor: 0n };
+        current.orders += 1;
+        current.totalMinor += BigInt(Math.abs(row.amount.minor));
+        currencyMap.set(currency, current);
+      }
+    }
+  }
+  return {
+    reports: fileNames.length,
+    orders,
+    fileNames,
+    currencies: [...currencyMap.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
+  };
 }
 
 function emptyBucket(): VerdictBucket {
@@ -88,11 +144,14 @@ function addAmount(map: Map<CurrencyCode, CurrencyTotal>, amount: Money): void {
 }
 
 /**
- * Meringkas batch impor: jumlah berkas, transaksi, dan nominal per status dan
- * per mata uang. Nominal dari berkas yang belum terverifikasi, berselisih,
- * atau ditolak tidak pernah masuk ke total terverifikasi.
+ * Meringkas batch impor laporan mutasi: jumlah berkas, transaksi, dan nominal per
+ * status dan per mata uang. Riwayat pesanan Gojek (perkiraan) dipisahkan ke
+ * `estimates` dan tidak pernah masuk bucket atau total terverifikasi. Nominal dari
+ * berkas yang belum terverifikasi, berselisih, atau ditolak juga tidak pernah masuk
+ * ke total terverifikasi.
  */
 export function summarizeBatch(results: ImportResult[]): BatchSummary {
+  const ledgerResults = results.filter((result) => !isEstimateResult(result));
   const buckets: Record<Verdict, VerdictBucket> = {
     verified: emptyBucket(),
     mismatch: emptyBucket(),
@@ -108,7 +167,7 @@ export function summarizeBatch(results: ImportResult[]): BatchSummary {
   const discrepancies: Discrepancy[] = [];
   let pages = 0;
 
-  for (const result of results) {
+  for (const result of ledgerResults) {
     pages += result.pageCount ?? 0;
     const verdict = classifyResult(result);
     const bucket = buckets[verdict];
@@ -144,12 +203,13 @@ export function summarizeBatch(results: ImportResult[]): BatchSummary {
   }
 
   return {
-    files: results.length,
+    files: ledgerResults.length,
     pages,
     verified: buckets.verified,
     mismatch: buckets.mismatch,
     unverified: buckets.unverified,
     rejected: buckets.rejected,
+    estimates: summarizeEstimates(results),
     discrepancies,
   };
 }
@@ -247,4 +307,38 @@ export function formatBillingPeriod(period?: StatementPeriod): string {
   const endLabel = `${end.day} ${endMonth}`;
   if (start.year === end.year) return `${startLabel} – ${endLabel} ${end.year}`;
   return `${startLabel} ${start.year} – ${endLabel} ${end.year}`;
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+function formatTime12h(time: string): string | null {
+  const match = /^(\d{1,2})[:.](\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(time.trim());
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const meridiem = match[4]?.toUpperCase();
+  if (!Number.isInteger(hour) || !Number.isInteger(minute) || minute < 0 || minute > 59)
+    return null;
+  if (meridiem) {
+    if (hour < 1 || hour > 12) return null;
+    if (meridiem === 'AM' && hour === 12) hour = 0;
+    else if (meridiem === 'PM' && hour !== 12) hour += 12;
+  } else if (hour > 23) {
+    return null;
+  }
+  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+  return `${displayHour}:${pad2(minute)} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+/**
+ * Waktu pesanan untuk tampilan: "dd/mm/yyyy · h:mm AM/PM" dari tanggal ISO dan
+ * jam lokal apa adanya (tanpa konversi zona waktu). Tanpa jam → tanggal saja.
+ */
+export function formatOrderTime(date: string, time?: string): string {
+  const parts = parseIsoDateParts(date);
+  const dateLabel = parts ? `${pad2(parts.day)}/${pad2(parts.month)}/${parts.year}` : date;
+  const timeLabel = time ? formatTime12h(time) : null;
+  return timeLabel ? `${dateLabel} · ${timeLabel}` : dateLabel;
 }

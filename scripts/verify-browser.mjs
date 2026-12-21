@@ -12,6 +12,7 @@ import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
   buildGoPayStatementPdf,
+  buildGojekOrderHistoryPdf,
   buildImageOnlyPdf,
   buildJeniusCreditCardPdf,
   buildJeniusStatementPdf,
@@ -191,12 +192,19 @@ async function main() {
   );
   // Berkas GoPay sintetis: dua blok dompet, ID terpotong lintas baris dan lintas halaman.
   writeFileSync(path.join(workDir, 'gopay-desember-sintetis.pdf'), buildGoPayStatementPdf());
+  // Berkas riwayat pesanan Gojek sintetis: memuat baris alamat yang wajib dibuang parser.
+  writeFileSync(
+    path.join(workDir, 'riwayat-pesanan-gojek-sintetis.pdf'),
+    buildGojekOrderHistoryPdf(),
+  );
 
   const screenshotPath = path.join(workDir, 'rekon-import.png');
   const detailScreenshotPath = path.join(workDir, 'rekon-data-tersimpan.png');
   const jeniusScreenshotPath = path.join(workDir, 'rekon-jenius.png');
   const ccScreenshotPath = path.join(workDir, 'rekon-jenius-cc.png');
   const gopayScreenshotPath = path.join(workDir, 'rekon-gopay.png');
+  const gojekScreenshotPath = path.join(workDir, 'rekon-gojek.png');
+  const mobileGojekScreenshotPath = path.join(workDir, 'rekon-gojek-mobile.png');
   let server;
   let browser;
 
@@ -1731,6 +1739,344 @@ async function main() {
     assert.equal(storedGoPay.result.statements[0].rows[5].entryType, 'tax');
     await page.screenshot({ path: gopayScreenshotPath, fullPage: true });
 
+    /* ---------- 14. Gojek: perkiraan pesanan terpisah, tanpa alamat, AM/PM, hapus, muat ulang ---------- */
+    const gojekAddresses = [
+      'Jl. Contoh Sintetis',
+      'Jl. Tujuan Sintetis',
+      'Jl. Pengantaran Sintetis',
+      'Blok Alamat Sintetis',
+      'Alamat Jemput',
+      'Alamat Tujuan',
+    ];
+    const networkBeforeGojek = requests.length;
+    await page
+      .locator('#pdf-input')
+      .setInputFiles(path.join(workDir, 'riwayat-pesanan-gojek-sintetis.pdf'));
+    await page.waitForFunction(
+      () => document.querySelectorAll('.estimate-card').length === 1,
+      null,
+      {
+        timeout: 45000,
+      },
+    );
+    await waitForIdle(page);
+    assert.equal(
+      requests.length,
+      networkBeforeGojek,
+      'Impor Gojek tidak boleh memicu permintaan jaringan.',
+    );
+    assert.equal(await page.locator('.result-card').count(), 7);
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '7 berkas · 21 halaman',
+    );
+
+    const estimatesSection = page.locator('.estimates-section');
+    await estimatesSection.waitFor({ state: 'visible' });
+    assert.deepEqual(await textList(estimatesSection.locator('.estimates-head .eyebrow')), [
+      'Di luar total terverifikasi',
+    ]);
+    assert.match(normalize(await estimatesSection.innerText()), /Perkiraan pesanan Gojek/);
+    assert.match(
+      normalize(await estimatesSection.innerText()),
+      /Pesanan dari riwayat Gojek yang belum punya bukti pembayaran yang cocok di laporan bank atau dompet\. Nominal di sini tidak dihitung ke total terverifikasi\./,
+    );
+    assert.equal(
+      normalize(await estimatesSection.locator('.badge-estimate').innerText()),
+      '≈ Perkiraan',
+    );
+    assert.equal(
+      normalize(await estimatesSection.locator('.estimates-count').innerText()),
+      '5 pesanan · 1 laporan',
+    );
+    assert.deepEqual(await textList(estimatesSection.locator('.estimates-total')), [
+      'Jumlah perkiraan Rp194.500,00 (di luar total terverifikasi)',
+    ]);
+    assert.equal(
+      normalize(await estimatesSection.locator('.estimate-privacy').innerText()),
+      'Alamat jemput dan tujuan tidak disimpan maupun ditampilkan.',
+    );
+
+    const estimateCard = estimatesSection.locator('.estimate-card');
+    assert.equal(estimateCard ? await estimateCard.count() : 0, 1);
+    assert.equal(
+      normalize(await estimateCard.locator('h3').innerText()),
+      'riwayat-pesanan-gojek-sintetis.pdf',
+    );
+    assert.equal(
+      normalize(await estimateCard.locator('.file-meta').innerText()),
+      'Gojek · Riwayat pesanan · 5 pesanan · 2 halaman',
+    );
+    assert.equal(normalize(await estimateCard.locator('.save-state').innerText()), 'Tersimpan');
+    assert.equal(await estimateCard.locator('.status-badge').count(), 0);
+    assert.equal(await estimateCard.locator('.statement-block').count(), 0);
+    assert.equal(await estimateCard.locator('.validation').count(), 0);
+    assert.equal(await estimateCard.locator('.warnings').count(), 0);
+    assert.deepEqual(await textList(estimateCard.locator('caption')), [
+      'Perkiraan pesanan Gojek dari berkas riwayat-pesanan-gojek-sintetis.pdf, tidak dihitung ke total terverifikasi',
+    ]);
+    assert.deepEqual(await textList(estimateCard.locator('thead th')), [
+      'Waktu',
+      'Layanan',
+      'Metode',
+      'No. pesanan',
+      'Total',
+    ]);
+    const estimateRegion = estimateCard.locator('.table-scroll');
+    assert.equal(await estimateRegion.getAttribute('role'), 'region');
+    assert.equal(
+      await estimateRegion.getAttribute('aria-label'),
+      'Tabel perkiraan pesanan Gojek dari riwayat-pesanan-gojek-sintetis.pdf',
+    );
+    assert.equal(await estimateRegion.getAttribute('tabindex'), '0');
+    assert.equal(await estimateCard.locator('tbody tr').count(), 5);
+    assert.deepEqual(await textList(estimateCard.locator('.estimate-time')), [
+      '21/12/2026 · 7:42 AM',
+      '21/12/2026 · 12:15 PM',
+      '20/12/2026 · 8:05 PM',
+      '05/12/2026 · 12:05 AM',
+      '06/12/2026 · 12:10 PM',
+    ]);
+    assert.deepEqual(await textList(estimateCard.locator('.estimate-service')), [
+      'GoRide',
+      'GoFood',
+      'GoSend',
+      'GoCar',
+      'GoRide',
+    ]);
+    assert.deepEqual(await textList(estimateCard.locator('.estimate-method')), [
+      'GoPay',
+      'GoPay',
+      'Tunai',
+      'Kartu Kredit',
+      'GoPay',
+    ]);
+    assert.deepEqual(await textList(estimateCard.locator('.estimate-order')), [
+      'ORD-20261221-0042',
+      'ORD-20261221-0057',
+      'ORD-20261220-0031',
+      'ORD-20261205-0088',
+      'ORD-20261206-0091',
+    ]);
+    assert.deepEqual(await textList(estimateCard.locator('.estimate-total')), [
+      'Rp32.000,00',
+      'Rp78.500,00',
+      'Rp21.000,00',
+      'Rp45.000,00',
+      'Rp18.000,00',
+    ]);
+
+    const estimateStyle = await estimateCard.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        borderTopStyle: style.borderTopStyle,
+        boxShadow: style.boxShadow,
+        backgroundColor: style.backgroundColor,
+      };
+    });
+    assert.equal(estimateStyle.borderTopStyle, 'dashed');
+    assert.equal(estimateStyle.boxShadow, 'none');
+    assert.equal(estimateStyle.backgroundColor, 'rgb(236, 230, 216)');
+    const estimateTotalColor = await estimateCard
+      .locator('.estimate-total')
+      .first()
+      .evaluate((element) => getComputedStyle(element).color);
+    assert.equal(estimateTotalColor, 'rgb(27, 41, 36)');
+
+    const gojekVisibleText = normalize(await page.locator('body').innerText());
+    for (const address of gojekAddresses) {
+      assert.ok(
+        !gojekVisibleText.includes(address),
+        `Alamat tidak boleh tampil di DOM: ${address}`,
+      );
+    }
+    const verifiedWithGojek = normalize(
+      await page.locator('.batch-summary .summary-bucket-ok').innerText(),
+    );
+    assert.match(verifiedWithGojek, /^Terverifikasi\s+6 berkas\s+49 transaksi/);
+    assert.doesNotMatch(verifiedWithGojek, /194\.500/);
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^8 laporan · 67 transaksi\s+Terakhir disimpan/,
+    );
+    assert.equal(await cardByFile(page, 'gopay-desember-sintetis.pdf').count(), 1);
+
+    const dumpWithGojek = await readStoreDump(page);
+    assertNoPdfBytesInDump(dumpWithGojek);
+    assert.equal(dumpWithGojek.reports.length, 8);
+    const storedGojek = dumpWithGojek.reports.find(
+      (report) => report.fileName === 'riwayat-pesanan-gojek-sintetis.pdf',
+    );
+    assert.ok(storedGojek);
+    assert.equal(storedGojek.result.statements[0].kind, 'estimate');
+    assert.equal(storedGojek.result.statements[0].rows.length, 5);
+    assert.equal(storedGojek.result.statements[0].rows[2].externalId, 'ORD-20261220-0031');
+    assert.deepEqual(storedGojek.result.statements[0].rows[2].pages, [1, 2]);
+    assert.equal(storedGojek.result.statements[0].rows[2].time, '20:05');
+    assert.equal(storedGojek.result.statements[0].rows[2].service, 'GoSend');
+    assert.equal(storedGojek.result.statements[0].rows[2].paymentMethod, 'Tunai');
+    const dumpGojekText = JSON.stringify(dumpWithGojek);
+    for (const address of gojekAddresses) {
+      assert.ok(!dumpGojekText.includes(address), `Alamat tidak boleh tersimpan: ${address}`);
+    }
+
+    // Muat ulang: kartu perkiraan, total terpisah, dan data tanpa alamat tetap utuh.
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitForCards(page, 7);
+    await page.waitForFunction(
+      () => document.querySelectorAll('.estimate-card').length === 1,
+      null,
+      {
+        timeout: 45000,
+      },
+    );
+    await waitForIdle(page);
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '7 berkas · 21 halaman',
+    );
+    assert.match(
+      normalize(await page.locator('.batch-summary .summary-bucket-ok').innerText()),
+      /^Terverifikasi\s+6 berkas\s+49 transaksi/,
+    );
+    assert.deepEqual(await textList(page.locator('.estimates-total')), [
+      'Jumlah perkiraan Rp194.500,00 (di luar total terverifikasi)',
+    ]);
+    const reloadedEstimate = page.locator('.estimate-card');
+    assert.equal(
+      normalize(await reloadedEstimate.locator('.file-meta').innerText()),
+      'Gojek · Riwayat pesanan · 5 pesanan · 2 halaman',
+    );
+    assert.deepEqual(await textList(reloadedEstimate.locator('.estimate-time')), [
+      '21/12/2026 · 7:42 AM',
+      '21/12/2026 · 12:15 PM',
+      '20/12/2026 · 8:05 PM',
+      '05/12/2026 · 12:05 AM',
+      '06/12/2026 · 12:10 PM',
+    ]);
+    const reloadedGojekText = normalize(await page.locator('body').innerText());
+    for (const address of gojekAddresses) {
+      assert.ok(!reloadedGojekText.includes(address));
+    }
+    await page.screenshot({ path: gojekScreenshotPath, fullPage: true });
+
+    // Hapus kartu perkiraan: Batal dulu, lalu konfirmasi; total terverifikasi tidak berubah.
+    const estimateDeleteDialog = page.locator('dialog.dialog-danger').filter({
+      has: page.locator('#delete-report-title'),
+    });
+    await reloadedEstimate.locator('.card-delete').click();
+    await estimateDeleteDialog.waitFor({ state: 'visible' });
+    assert.equal(
+      normalize(await estimateDeleteDialog.locator('#delete-report-title').innerText()),
+      'Hapus laporan ini?',
+    );
+    assert.match(
+      normalize(await estimateDeleteDialog.locator('.dialog-subject').innerText()),
+      /riwayat-pesanan-gojek-sintetis\.pdf\s+Gojek · Riwayat pesanan · 5 pesanan/,
+    );
+    await estimateDeleteDialog.locator('.btn-ghost').click();
+    await estimateDeleteDialog.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('.estimate-card').count(), 1);
+
+    await page.locator('.estimate-card .card-delete').click();
+    await estimateDeleteDialog.waitFor({ state: 'visible' });
+    await estimateDeleteDialog.locator('.btn-danger').click();
+    await page.waitForFunction(
+      () => document.querySelectorAll('.estimate-card').length === 0,
+      null,
+      {
+        timeout: 30000,
+      },
+    );
+    await estimateDeleteDialog.waitFor({ state: 'hidden' });
+    await waitForIdle(page);
+    assert.equal(await page.locator('.estimates-section').count(), 0);
+    assert.equal(await page.locator('.result-card').count(), 7);
+    assert.equal(
+      normalize(await page.locator('.results-count').innerText()),
+      '7 berkas · 21 halaman',
+    );
+    assert.match(
+      normalize(await page.locator('.batch-summary .summary-bucket-ok').innerText()),
+      /^Terverifikasi\s+6 berkas\s+49 transaksi/,
+    );
+    assert.match(
+      normalize(await page.locator('.storage-counts').innerText()),
+      /^7 laporan · 62 transaksi\s+Terakhir disimpan/,
+    );
+    assert.equal(
+      normalize(await page.locator('#results-live').innerText()),
+      'Laporan riwayat-pesanan-gojek-sintetis.pdf dihapus. Tersisa 7 laporan tersimpan.',
+    );
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'results-heading');
+    await page.reload({ waitUntil: 'networkidle' });
+    await waitForCards(page, 7);
+    await waitForIdle(page);
+    assert.equal(await page.locator('.estimate-card').count(), 0);
+    assert.equal(await page.locator('.estimates-section').count(), 0);
+    assert.equal((await readStoreDump(page)).reports.length, 7);
+
+    /* ---------- 15. Konteks terpisah 390px: hanya perkiraan Gojek, tanpa overflow & tanpa header mutasi ---------- */
+    const mobileContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 1,
+      isMobile: true,
+      hasTouch: true,
+    });
+    const mobilePage = await mobileContext.newPage();
+    const mobileErrors = [];
+    mobilePage.on('console', (message) => {
+      if (message.type() === 'error') mobileErrors.push(message.text());
+    });
+    mobilePage.on('pageerror', (error) => mobileErrors.push(error.message));
+    await mobilePage.goto(url, { waitUntil: 'networkidle' });
+    await mobilePage.waitForFunction(() => document.querySelector('.dropzone')?.disabled === false);
+    await mobilePage
+      .locator('#pdf-input')
+      .setInputFiles(path.join(workDir, 'riwayat-pesanan-gojek-sintetis.pdf'));
+    await mobilePage.waitForFunction(
+      () =>
+        document.querySelectorAll('.estimate-card').length === 1 &&
+        document.querySelector('.estimate-card')?.getAttribute('data-save-state') === 'saved',
+      null,
+      { timeout: 45000 },
+    );
+    await mobilePage.waitForFunction(() => document.querySelector('.dropzone')?.disabled === false);
+    assert.equal(await mobilePage.locator('.result-card').count(), 0);
+    assert.equal(await mobilePage.locator('.results-head').count(), 0);
+    assert.equal(await mobilePage.locator('.batch-summary').count(), 0);
+    assert.equal(await mobilePage.locator('.info-card').count(), 0);
+    assert.equal(await mobilePage.locator('.estimates-section').count(), 1);
+    assert.equal(await mobilePage.locator('.estimate-card').count(), 1);
+    assert.match(
+      normalize((await mobilePage.locator('.page').getAttribute('class')) ?? ''),
+      /page--has-data/,
+    );
+    const mobileMetrics = await mobilePage.evaluate(() => {
+      const scroll = document.querySelector('.estimate-card .table-scroll');
+      const meta = document.querySelector('.estimates-meta');
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        tableOverflowX: scroll ? getComputedStyle(scroll).overflowX : null,
+        metaTextAlign: meta ? getComputedStyle(meta).textAlign : null,
+      };
+    });
+    assert.equal(mobileMetrics.scrollWidth, mobileMetrics.innerWidth);
+    assert.equal(mobileMetrics.tableOverflowX, 'auto');
+    assert.equal(mobileMetrics.metaTextAlign, 'left');
+    const mobileGojekText = normalize(await mobilePage.locator('body').innerText());
+    assert.ok(
+      mobileGojekText.includes('Jumlah perkiraan Rp194.500,00 (di luar total terverifikasi)'),
+    );
+    assert.ok(mobileGojekText.includes('21/12/2026 · 7:42 AM'));
+    for (const address of gojekAddresses) {
+      assert.ok(!mobileGojekText.includes(address));
+    }
+    assert.deepEqual(mobileErrors, []);
+    await mobilePage.screenshot({ path: mobileGojekScreenshotPath, fullPage: true });
+    await mobileContext.close();
+
     assert.ok(
       requests.every((request) => new URL(request.url).origin === origin),
       'Semua permintaan harus ke origin lokal.',
@@ -1747,13 +2093,15 @@ async function main() {
       `Permintaan jaringan sesudah unggah batch: ${afterReloadCount - beforeUploadRequests}`,
     );
     console.log(
-      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB, Jenius dua varian (4 blok per berkas, chip mata uang, validasi per blok, muat ulang, blok selisih), Jenius Kartu Kredit (metadata kartu, 4 ubin, chip jenis, nominal asal + kurs, periode lintas tahun, muat ulang), GoPay (GoPay Saldo + GoPay Tabungan, ID terpotong lintas baris & halaman, jam, metode, pill Top-up, validasi ringkasan, muat ulang).',
+      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB, Jenius dua varian (4 blok per berkas, chip mata uang, validasi per blok, muat ulang, blok selisih), Jenius Kartu Kredit (metadata kartu, 4 ubin, chip jenis, nominal asal + kurs, periode lintas tahun, muat ulang), GoPay (GoPay Saldo + GoPay Tabungan, ID terpotong lintas baris & halaman, jam, metode, pill Top-up, validasi ringkasan, muat ulang), Gojek (perkiraan terpisah, AM/PM, layanan & metode, nomor pesanan pulih, tanpa alamat di DOM/IndexedDB, hapus kartu, muat ulang, mode hanya-perkiraan 390px).',
     );
     console.log(`Tangkapan layar: ${screenshotPath}`);
     console.log(`Tangkapan layar data tersimpan: ${detailScreenshotPath}`);
     console.log(`Tangkapan layar Jenius: ${jeniusScreenshotPath}`);
     console.log(`Tangkapan layar Jenius CC: ${ccScreenshotPath}`);
     console.log(`Tangkapan layar GoPay: ${gopayScreenshotPath}`);
+    console.log(`Tangkapan layar Gojek: ${gojekScreenshotPath}`);
+    console.log(`Tangkapan layar Gojek 390px: ${mobileGojekScreenshotPath}`);
   } catch (error) {
     const failurePath = path.join(workDir, 'rekon-import-gagal.png');
     if (browser) {

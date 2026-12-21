@@ -13,6 +13,7 @@ import {
   FileIcon,
   InfoIcon,
   LockIcon,
+  ReceiptIcon,
   TrashIcon,
   UploadIcon,
   WarningIcon,
@@ -43,8 +44,11 @@ import {
 import {
   classifyResult,
   formatBillingPeriod,
+  formatOrderTime,
   formatPeriod,
+  isEstimateResult,
   summarizeBatch,
+  summarizeEstimates,
   type BatchSummary,
   type CurrencyTotal,
   type Verdict,
@@ -120,6 +124,7 @@ function variantLabel(variant: string): string {
   if (variant === 'format-lama') return 'Format lama';
   if (variant === 'format-baru') return 'Format baru';
   if (variant === 'dompet-digital') return 'Dompet Digital';
+  if (variant === 'riwayat-pesanan') return 'Riwayat pesanan';
   return variant;
 }
 
@@ -216,13 +221,17 @@ function metaLine(result: ImportResult): string {
 
 function dialogSubjectMeta(result: ImportResult): string {
   const statements = result.statements;
-  const total = `${countTransactions(result)} transaksi`;
+  const count = countTransactions(result);
+  const single = statements.length === 1 ? statements[0] : undefined;
+  if (single?.kind === 'estimate') {
+    return `${single.provider} · Riwayat pesanan · ${count} pesanan`;
+  }
+  const total = `${count} transaksi`;
   if (statements.length === 0) return total;
   const providers = [...new Set(statements.map((statement) => statement.provider))].join(', ');
   const variants = [
     ...new Set(statements.map((statement) => variantLabel(statement.variant))),
   ].join(', ');
-  const single = statements.length === 1 ? statements[0] : undefined;
   if (single?.billing !== undefined) {
     return `${providers} · Kartu Kredit · ${variants} · ${total}`;
   }
@@ -953,6 +962,170 @@ export function BatchResults({
   );
 }
 
+export interface EstimateCardProps {
+  entry: ReportEntry;
+  locked?: boolean;
+  onRequestDelete?: (entryKey: string) => void;
+}
+
+/** Kartu satu berkas riwayat pesanan Gojek; selalu di luar total terverifikasi. */
+export function EstimateCard({ entry, locked = false, onRequestDelete }: EstimateCardProps) {
+  const { result } = entry;
+  const orders = result.statements[0]?.rows ?? [];
+  const orderCount = countTransactions(result);
+  const metaParts = ['Gojek', 'Riwayat pesanan', `${orderCount} pesanan`];
+  if (result.pageCount !== undefined) metaParts.push(`${result.pageCount} halaman`);
+  return (
+    <article
+      className="estimate-card"
+      aria-label={`Perkiraan pesanan Gojek dari ${result.fileName}`}
+      data-save-state={entry.saveState}
+    >
+      <header className="estimate-head">
+        <span className="file-mark" aria-hidden="true">
+          <ReceiptIcon />
+        </span>
+        <div className="file-info">
+          <h3>{result.fileName}</h3>
+          <p className="file-meta">{metaParts.join(' · ')}</p>
+          {entry.duplicate && (
+            <p className="card-hint card-hint-duplicate">
+              <InfoIcon size={13} /> Berkas ini sudah pernah diimpor sebelumnya.
+            </p>
+          )}
+        </div>
+        <div className="result-status">
+          <SaveStateChip state={entry.saveState} />
+        </div>
+        <button
+          type="button"
+          className="btn-danger-quiet card-delete"
+          onClick={() => onRequestDelete?.(entry.key)}
+          disabled={locked || !onRequestDelete}
+          title={locked ? 'Tunggu proses selesai.' : undefined}
+        >
+          <TrashIcon size={14} />
+          Hapus laporan
+        </button>
+      </header>
+
+      {orders.length > 0 ? (
+        <div
+          className="table-scroll"
+          role="region"
+          aria-label={`Tabel perkiraan pesanan Gojek dari ${result.fileName}`}
+          tabIndex={0}
+        >
+          <table className="estimate-table">
+            <caption className="sr-only">
+              Perkiraan pesanan Gojek dari berkas {result.fileName}, tidak dihitung ke total
+              terverifikasi
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Waktu</th>
+                <th scope="col">Layanan</th>
+                <th scope="col">Metode</th>
+                <th scope="col">No. pesanan</th>
+                <th scope="col" className="num">
+                  Total
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((row, index) => (
+                <tr key={`${row.date}-${row.externalId ?? index}`}>
+                  <td className="estimate-time">{formatOrderTime(row.date, row.time)}</td>
+                  <td className="estimate-service">
+                    {row.service ?? <span className="missing">Tidak tersedia</span>}
+                  </td>
+                  <td className="estimate-method">
+                    {row.paymentMethod ?? <span className="missing">Tidak tersedia</span>}
+                  </td>
+                  <td className="estimate-order">
+                    {row.externalId ?? <span className="missing">Tidak tersedia</span>}
+                  </td>
+                  <td className="estimate-total">{formatUnsignedMoney(row.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="result-body">
+          <div className="notice notice-muted" role="status">
+            <span className="notice-icon">
+              <InfoIcon size={18} />
+            </span>
+            <div>
+              <strong>Berkas ini tidak berisi pesanan Gojek yang bisa ditampilkan.</strong>
+            </div>
+          </div>
+        </div>
+      )}
+      <WarningList warnings={result.warnings} />
+    </article>
+  );
+}
+
+export interface EstimatesSectionProps {
+  entries: ReportEntry[];
+  locked?: boolean;
+  onRequestDelete?: (entryKey: string) => void;
+}
+
+/** Seksi "Perkiraan pesanan Gojek": terpisah visual dan data dari total terverifikasi. */
+export function EstimatesSection({
+  entries,
+  locked = false,
+  onRequestDelete,
+}: EstimatesSectionProps) {
+  const summary = summarizeEstimates(entries.map((entry) => entry.result));
+  return (
+    <section className="estimates-section" aria-labelledby="estimates-heading">
+      <div className="estimates-head">
+        <div>
+          <p className="eyebrow">Di luar total terverifikasi</p>
+          <h2 id="estimates-heading" tabIndex={-1}>
+            Perkiraan pesanan Gojek
+          </h2>
+        </div>
+        <div className="estimates-meta">
+          <span className="badge-estimate">
+            <span aria-hidden="true">≈</span> Perkiraan
+          </span>
+          <p className="estimates-count">
+            {summary.orders} pesanan · {summary.reports} laporan
+          </p>
+          {summary.currencies.map((total) => (
+            <p key={total.currency} className="estimates-total">
+              Jumlah perkiraan {formatMinor(total.totalMinor, total.currency)} (di luar total
+              terverifikasi)
+            </p>
+          ))}
+        </div>
+      </div>
+      <p className="estimates-lead">
+        Pesanan dari riwayat Gojek yang belum punya bukti pembayaran yang cocok di laporan bank atau
+        dompet. Nominal di sini tidak dihitung ke total terverifikasi.
+      </p>
+      <div className="estimate-list">
+        {entries.map((entry) => (
+          <EstimateCard
+            key={entry.key}
+            entry={entry}
+            locked={locked}
+            onRequestDelete={onRequestDelete}
+          />
+        ))}
+      </div>
+      <p className="estimate-privacy">
+        <LockIcon size={13} /> Alamat jemput dan tujuan tidak disimpan maupun ditampilkan.
+      </p>
+    </section>
+  );
+}
+
 type FailureVariant = 'quota' | 'other';
 
 function useLatestRef<T>(value: T) {
@@ -961,6 +1134,13 @@ function useLatestRef<T>(value: T) {
     ref.current = value;
   }, [value]);
   return ref;
+}
+
+/** Fokus tujuan setelah kartu dihapus: judul mutasi, judul perkiraan, atau panel tersimpan. */
+function focusTargetAfterDelete(entries: ReportEntry[]): string {
+  if (entries.some((entry) => !isEstimateResult(entry.result))) return 'results-heading';
+  if (entries.some((entry) => isEstimateResult(entry.result))) return 'estimates-heading';
+  return 'storage-title';
 }
 
 export default function App() {
@@ -1297,7 +1477,7 @@ export default function App() {
       } else {
         setLiveMessage(`${target.result.fileName} dihapus dari daftar sesi ini.`);
       }
-      pendingFocusRef.current = entriesRef.current.length > 0 ? 'results-heading' : 'storage-title';
+      pendingFocusRef.current = focusTargetAfterDelete(entriesRef.current);
       if (entriesRef.current.some((entry) => entry.saveState === 'unsaved')) {
         void retryUnsaved();
       }
@@ -1362,6 +1542,8 @@ export default function App() {
   const unsavedCount = entries.filter((entry) => entry.saveState === 'unsaved').length;
   const rulesPresent = hasAnyRule(rules);
   const hasData = entries.length > 0;
+  const ledgerEntries = entries.filter((entry) => !isEstimateResult(entry.result));
+  const estimateEntries = entries.filter((entry) => isEstimateResult(entry.result));
 
   return (
     <div className={`page${hasData ? ' page--has-data' : ''}`}>
@@ -1386,9 +1568,10 @@ export default function App() {
               <em>langsung dari PDF.</em>
             </h1>
             <p className="hero-lead">
-              Pilih laporan rekening atau dompet digital BCA, SeaBank, Jenius, dan GoPay berformat
-              teks. Rekon menampilkan tanggal, keterangan, jenis mutasi, debit atau kredit, nominal
-              presisi, dan saldo, lengkap dengan halaman sumbernya.
+              Pilih laporan rekening, dompet digital, atau riwayat pesanan Gojek berformat teks dari
+              BCA, SeaBank, Jenius, GoPay, dan Gojek. Rekon menampilkan tanggal, keterangan, jenis
+              mutasi, debit atau kredit, nominal presisi, dan saldo, lengkap dengan halaman
+              sumbernya.
             </p>
             <ul className="hero-points">
               <li>
@@ -1439,7 +1622,7 @@ export default function App() {
               <span className="dropzone-sub">
                 {busy
                   ? 'Tunggu sebentar, teks dan saldo sedang diperiksa.'
-                  : 'Laporan BCA, SeaBank, Jenius, atau GoPay berformat teks, bisa beberapa berkas sekaligus'}
+                  : 'Laporan BCA, SeaBank, Jenius, GoPay, atau riwayat pesanan Gojek berformat teks, bisa beberapa berkas sekaligus'}
               </span>
               {!busy && (
                 <span className="btn-primary">
@@ -1494,9 +1677,9 @@ export default function App() {
             </div>
           )}
 
-          {hasData && (
+          {ledgerEntries.length > 0 && (
             <BatchResults
-              entries={entries}
+              entries={ledgerEntries}
               busy={busy}
               locked={locked}
               onRequestDelete={requestDeleteReport}
@@ -1505,6 +1688,21 @@ export default function App() {
                 setSourceRequest({ entryKey, page });
               }}
             />
+          )}
+
+          {estimateEntries.length > 0 && (
+            <EstimatesSection
+              entries={estimateEntries}
+              locked={locked}
+              onRequestDelete={requestDeleteReport}
+            />
+          )}
+
+          {busy && ledgerEntries.length === 0 && estimateEntries.length > 0 && (
+            <div className="reading-inline" role="status" aria-live="polite">
+              <span className="spinner" aria-hidden="true" />
+              Membaca berkas berikutnya…
+            </div>
           )}
 
           {!busy && !hasData && !globalError && storageStatus !== 'loading' && (
@@ -1533,9 +1731,9 @@ export default function App() {
                 </div>
               </div>
               <p className="info-note">
-                Saat ini Rekon mengenali laporan BCA, SeaBank, Jenius, dan GoPay berformat teks. PDF
-                pindai, terkunci, rusak, atau format lain akan diberi keterangan tanpa angka
-                tebakan.
+                Saat ini Rekon mengenali laporan BCA, SeaBank, Jenius, GoPay, dan riwayat pesanan
+                Gojek berformat teks. PDF pindai, terkunci, rusak, atau format lain akan diberi
+                keterangan tanpa angka tebakan.
               </p>
             </section>
           )}

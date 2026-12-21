@@ -126,3 +126,12 @@ export function ArchiveIcon({ size = 20 }: { size?: number }) {
     </Svg>
   );
 }
+
+export function ReceiptIcon({ size = 20 }: { size?: number }) {
+  return (
+    <Svg size={size} strokeWidth={1.7}>
+      <path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4v-17Z" />
+      <path d="M9 8h6M9 11.5h6M9 15h3.5" />
+    </Svg>
+  );
+}

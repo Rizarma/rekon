@@ -1389,3 +1389,175 @@ export function buildGoPayStatementPdf(options = {}) {
   if (y >= 790) throw new Error('Tata letak fixture GoPay melewati batas halaman.');
   return buildPdf(pages);
 }
+
+/**
+ * Riwayat pesanan Gojek sintetis dua halaman berisi lima pesanan (ditambah satu
+ * pesanan opsional tanpa metode/nomor/jam). Setiap pesanan ditulis sebagai blok
+ * berlabel, termasuk baris alamat sintetis yang wajib dibuang parser. Nomor
+ * pesanan pertama terpotong lintas baris dan pesanan ketiga terpotong lintas
+ * halaman; waktu memakai campuran format AM/PM dan 24 jam. Footer ringkasan
+ * memuat JUMLAH PESANAN dan TOTAL PESANAN. Tidak memakai data nyata.
+ * @param {{
+ *   empty?: boolean,
+ *   sparseOrder?: boolean,
+ *   currency?: string,
+ *   mismatchCount?: string | null,
+ *   mismatchTotal?: string | null,
+ * }} [options]
+ * @returns {Uint8Array}
+ */
+export function buildGojekOrderHistoryPdf(options = {}) {
+  const currency = options.currency ?? 'IDR';
+  const empty = options.empty === true;
+  const orders = empty
+    ? []
+    : [
+        {
+          numberWrap: ['ORD-20261221-', '0042'],
+          when: '21/12/2026 7:42 AM',
+          service: 'GoRide',
+          method: 'GoPay',
+          desc: 'Perjalanan GoRide',
+          totalMinor: 3200000,
+          addresses: [
+            'Alamat Jemput : Jl. Contoh Sintetis No. 10',
+            'Alamat Tujuan : Jl. Tujuan Sintetis No. 20',
+          ],
+        },
+        {
+          number: 'ORD-20261221-0057',
+          when: '21/12/2026 12:15 PM',
+          service: 'GoFood',
+          method: 'GoPay',
+          desc: 'Warung Sintetis Contoh',
+          totalMinor: 7850000,
+          addresses: [
+            'Alamat Jemput : Jl. Contoh Sintetis No. 10',
+            'Alamat Pengantaran : Jl. Pengantaran Sintetis No. 40',
+            'Blok Alamat Sintetis A/2',
+          ],
+        },
+        {
+          pageBreakNumber: 'ORD-20261220-',
+          numberTail: '0031',
+          when: '20/12/2026 8:05 PM',
+          service: 'GoSend',
+          method: 'Tunai',
+          desc: 'Kirim Paket Sintetis',
+          totalMinor: 2100000,
+          addresses: [
+            'Alamat Jemput : Jl. Contoh Sintetis No. 10',
+            'Alamat Tujuan : Jl. Tujuan Sintetis No. 20',
+          ],
+        },
+        {
+          number: 'ORD-20261205-0088',
+          when: '05/12/2026 00:05',
+          service: 'GoCar',
+          method: 'Kartu Kredit',
+          desc: 'GoCar Sintetis',
+          totalMinor: 4500000,
+          addresses: [
+            'Alamat Jemput : Jl. Contoh Sintetis No. 10',
+            'Alamat Tujuan : Jl. Tujuan Sintetis No. 20',
+          ],
+        },
+        {
+          number: 'ORD-20261206-0091',
+          when: '06/12/2026 12:10',
+          service: 'GoRide',
+          method: 'GoPay',
+          desc: 'GoRide Sintetis Kedua',
+          totalMinor: 1800000,
+          addresses: [
+            'Alamat Jemput : Jl. Contoh Sintetis No. 10',
+            'Alamat Tujuan : Jl. Tujuan Sintetis No. 20',
+          ],
+        },
+        ...(options.sparseOrder
+          ? [
+              {
+                when: '22/12/2026',
+                service: 'GoFood',
+                desc: 'Tanpa Metode',
+                totalMinor: 1500000,
+                addresses: [],
+              },
+            ]
+          : []),
+      ];
+
+  const totalPages = empty ? 1 : 2;
+  const pages = [];
+  let current = null;
+  let y = 0;
+
+  const startPage = (pageNumber) => {
+    current = { runs: [] };
+    pages.push(current);
+    current.runs.push(
+      textRun('GOJEK', 40, 36, 11),
+      textRun('RIWAYAT PESANAN GOJEK', 40, 52, 10),
+      textRun('Nama : NASABAH CONTOH', 40, 68, 9),
+      textRun('Periode : 01/12/2026 - 31/12/2026', 40, 82, 9),
+      textRun(`Mata Uang : ${currency}`, 40, 96, 9),
+      textRun(`Halaman ${pageNumber} dari ${totalPages}`, 470, 36, 9),
+      textRun('Dicetak tanggal 31/12/2026', 40, 812, 8),
+    );
+    y = 130;
+  };
+
+  const addLine = (text, size = 9, step = 14) => {
+    current.runs.push(textRun(text, 40, y, size));
+    y += step;
+  };
+
+  const emitOrder = (order, index) => {
+    addLine(`PESANAN ${index + 1}`, 10, 18);
+    if (order.numberWrap) {
+      addLine(`No. Pesanan : ${order.numberWrap[0]}`);
+      addLine(order.numberWrap[1]);
+    } else if (order.number) {
+      addLine(`No. Pesanan : ${order.number}`);
+    }
+    addLine(`Waktu : ${order.when}`);
+    addLine(`Layanan : ${order.service}`);
+    if (order.method) addLine(`Metode Pembayaran : ${order.method}`);
+    addLine(`Keterangan : ${order.desc}`);
+    addLine(`Total : ${formatMinorUs(order.totalMinor)}`);
+    for (const address of order.addresses) addLine(address, 8, 13);
+    y += 4;
+  };
+
+  if (empty) {
+    startPage(1);
+    addLine('JUMLAH PESANAN : 0');
+    addLine('TOTAL PESANAN : 0.00');
+  } else {
+    // Halaman 1: pesanan 1 & 2 utuh; pesanan 3 hanya judul dan awal nomor pesanan.
+    startPage(1);
+    emitOrder(orders[0], 0);
+    emitOrder(orders[1], 1);
+    addLine('PESANAN 3', 10, 18);
+    addLine(`No. Pesanan : ${orders[2].pageBreakNumber}`);
+
+    // Halaman 2: lanjutan nomor pesanan 3, sisa pesanan, dan ringkasan.
+    startPage(2);
+    addLine(orders[2].numberTail);
+    addLine(`Waktu : ${orders[2].when}`);
+    addLine(`Layanan : ${orders[2].service}`);
+    if (orders[2].method) addLine(`Metode Pembayaran : ${orders[2].method}`);
+    addLine(`Keterangan : ${orders[2].desc}`);
+    addLine(`Total : ${formatMinorUs(orders[2].totalMinor)}`);
+    for (const address of orders[2].addresses) addLine(address, 8, 13);
+    y += 4;
+    for (let index = 3; index < orders.length; index += 1) emitOrder(orders[index], index);
+
+    const totalMinor = orders.reduce((sum, order) => sum + order.totalMinor, 0);
+    addLine('JUMLAH PESANAN : ' + (options.mismatchCount ?? String(orders.length)));
+    addLine('TOTAL PESANAN : ' + (options.mismatchTotal ?? formatMinorUs(totalMinor)));
+  }
+
+  if (y >= 790) throw new Error('Tata letak fixture Gojek melewati batas halaman.');
+  return buildPdf(pages);
+}

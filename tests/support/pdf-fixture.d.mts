@@ -101,6 +101,14 @@ export interface FixtureGoPayOptions {
   mismatchCount?: string | null;
 }
 
+export interface FixtureGojekOptions {
+  empty?: boolean;
+  sparseOrder?: boolean;
+  currency?: string;
+  mismatchCount?: string | null;
+  mismatchTotal?: string | null;
+}
+
 export function buildPdf(pages: FixturePage[], options?: FixturePdfOptions): Uint8Array;
 export function buildBcaStatementPdf(options?: FixtureBcaOptions): Uint8Array;
 export function buildTahapanStatementPdf(options?: FixtureTahapanOptions): Uint8Array;
@@ -112,3 +120,4 @@ export function buildOverflowStatementPdf(): Uint8Array;
 export function buildJeniusStatementPdf(options?: FixtureJeniusOptions): Uint8Array;
 export function buildJeniusCreditCardPdf(options?: FixtureJeniusCardOptions): Uint8Array;
 export function buildGoPayStatementPdf(options?: FixtureGoPayOptions): Uint8Array;
+export function buildGojekOrderHistoryPdf(options?: FixtureGojekOptions): Uint8Array;

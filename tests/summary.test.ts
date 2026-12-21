@@ -2,10 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import { readBatch } from '../src/import';
 import type { ImportResult, Statement, Warning } from '../src/model';
-import { classifyResult, formatPeriod, summarizeBatch } from '../src/summary';
+import {
+  classifyResult,
+  formatOrderTime,
+  formatPeriod,
+  isEstimateResult,
+  summarizeBatch,
+  summarizeEstimates,
+} from '../src/summary';
 import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
+  buildGojekOrderHistoryPdf,
   buildImageOnlyPdf,
   buildTahapanStatementPdf,
 } from './support/pdf-fixture.mjs';
@@ -29,6 +37,20 @@ describe('formatPeriod', () => {
   it('menandai periode yang tidak tersedia tanpa mengarang bulan', () => {
     expect(formatPeriod()).toBe('Tidak tersedia');
     expect(formatPeriod({ months: [] })).toBe('Tidak tersedia');
+  });
+});
+
+describe('formatOrderTime', () => {
+  it('memformat waktu lokal pesanan menjadi dd/mm/yyyy · h:mm AM/PM tanpa konversi zona waktu', () => {
+    expect(formatOrderTime('2026-12-21', '07:42')).toBe('21/12/2026 · 7:42 AM');
+    expect(formatOrderTime('2026-12-21', '12:15')).toBe('21/12/2026 · 12:15 PM');
+    expect(formatOrderTime('2026-12-20', '20:05')).toBe('20/12/2026 · 8:05 PM');
+    expect(formatOrderTime('2026-12-05', '00:05')).toBe('05/12/2026 · 12:05 AM');
+    expect(formatOrderTime('2026-12-06', '12:10')).toBe('06/12/2026 · 12:10 PM');
+    expect(formatOrderTime('2026-12-05', '00:00')).toBe('05/12/2026 · 12:00 AM');
+    expect(formatOrderTime('2026-12-21')).toBe('21/12/2026');
+    expect(formatOrderTime('2026-12-21', '7:42 AM')).toBe('21/12/2026 · 7:42 AM');
+    expect(formatOrderTime('2026-12-21', 'tidak-valid')).toBe('21/12/2026');
   });
 });
 
@@ -367,5 +389,86 @@ describe('summarizeBatch', () => {
       difference: { minor: 867549900, currency: 'IDR' },
     });
     expect(summary.verified.currencies.map((total) => total.currency)).toEqual(['IDR', 'USD']);
+  });
+});
+
+describe('perkiraan pesanan Gojek pada ringkasan', () => {
+  it('tidak pernah memasukkan berkas perkiraan ke bucket terverifikasi atau hitungan berkas mutasi', async () => {
+    const results = await readBatch([
+      pdfFile(buildBcaStatementPdf(), 'laporan-valid-sintetis.pdf'),
+      pdfFile(buildGojekOrderHistoryPdf(), 'riwayat-pesanan-gojek-sintetis.pdf'),
+    ]);
+    const summary = summarizeBatch(results);
+    const [bca, gojek] = results;
+
+    expect(gojek ? isEstimateResult(gojek) : false).toBe(true);
+    expect(bca ? isEstimateResult(bca) : true).toBe(false);
+    expect(gojek ? classifyResult(gojek) : 'verified').not.toBe('verified');
+    expect(summary.files).toBe(1);
+    expect(summary.pages).toBe(2);
+    expect(summary.verified).toEqual({
+      files: 1,
+      fileNames: ['laporan-valid-sintetis.pdf'],
+      transactions: 5,
+      currencies: [
+        {
+          currency: 'IDR',
+          transactions: 5,
+          creditMinor: 75000000n,
+          debitMinor: 42550000n,
+        },
+      ],
+    });
+    expect(summary.mismatch.files).toBe(0);
+    expect(summary.unverified.files).toBe(0);
+    expect(summary.rejected.files).toBe(0);
+    expect(summary.estimates).toEqual({
+      reports: 1,
+      orders: 5,
+      fileNames: ['riwayat-pesanan-gojek-sintetis.pdf'],
+      currencies: [{ currency: 'IDR', orders: 5, totalMinor: 19450000n }],
+    });
+    expect(summarizeEstimates(results)).toEqual(summary.estimates);
+  });
+
+  it('menjumlahkan perkiraan per mata uang tanpa menjumlahkan lintas mata uang', async () => {
+    const results = await readBatch([
+      pdfFile(buildGojekOrderHistoryPdf(), 'gojek-idr.pdf'),
+      pdfFile(buildGojekOrderHistoryPdf({ currency: 'USD' }), 'gojek-usd.pdf'),
+    ]);
+    const summary = summarizeBatch(results);
+
+    expect(summary.files).toBe(0);
+    expect(summary.verified.files).toBe(0);
+    expect(summary.verified.transactions).toBe(0);
+    expect(summary.verified.currencies).toEqual([]);
+    expect(summary.estimates).toEqual({
+      reports: 2,
+      orders: 10,
+      fileNames: ['gojek-idr.pdf', 'gojek-usd.pdf'],
+      currencies: [
+        { currency: 'IDR', orders: 5, totalMinor: 19450000n },
+        { currency: 'USD', orders: 5, totalMinor: 19450000n },
+      ],
+    });
+  });
+
+  it('tetap menghitung berkas perkiraan bermasalah di estimates, bukan sebagai selisih mutasi', async () => {
+    const results = await readBatch([
+      pdfFile(buildGojekOrderHistoryPdf({ mismatchTotal: '999,000.00' }), 'gojek-selisih.pdf'),
+    ]);
+    const summary = summarizeBatch(results);
+
+    expect(results[0]?.status).toBe('warning');
+    expect(summary.files).toBe(0);
+    expect(summary.mismatch.files).toBe(0);
+    expect(summary.unverified.files).toBe(0);
+    expect(summary.rejected.files).toBe(0);
+    expect(summary.discrepancies).toEqual([]);
+    expect(summary.estimates.orders).toBe(5);
+    expect(summary.estimates.reports).toBe(1);
+    expect(summary.estimates.currencies).toEqual([
+      { currency: 'IDR', orders: 5, totalMinor: 19450000n },
+    ]);
   });
 });

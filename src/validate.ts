@@ -126,6 +126,8 @@ function checkBalanceChain(
  * tidak muat di Money dihilangkan dan diberi peringatan amount-overflow.
  */
 export function validate(statement: Statement): Warning[] {
+  // Riwayat pesanan (perkiraan) bukan rekening bermutasi: tidak ada saldo yang direkonsiliasi.
+  if (statement.kind === 'estimate') return [];
   const warnings: Warning[] = [];
   const { rows, currency } = statement;
   // Blok kartu kredit memakai saldo tagihan: pembelian menambah, pelunasan mengurangi.

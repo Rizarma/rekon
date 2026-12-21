@@ -226,6 +226,8 @@ export interface Row {
   kind: MutationKind;
   /** Jenis mutasi yang dikenali adapter dari keterangan laporan, bila tersedia. */
   entryType?: MutationEntryType;
+  /** Jenis layanan untuk riwayat pesanan (mis. "GoRide", "GoFood", "GoSend"). */
+  service?: string;
   /** Metode pembayaran seperti tertulis di berkas (mis. "GoPay Saldo", "QRIS"). */
   paymentMethod?: string;
   /** ID transaksi utuh dari dokumen, termasuk hasil pemulihan potongan lintas baris/halaman. */
@@ -276,10 +278,14 @@ export interface StatementTotals {
   debitCount?: number;
 }
 
+type StatementKind = 'ledger' | 'estimate';
+
 export interface Statement {
   provider: string;
   variant: string;
   currency: CurrencyCode;
+  /** 'estimate' menandai riwayat pesanan tanpa bukti pembayaran; tidak dihitung ke total terverifikasi. */
+  kind?: StatementKind;
   /** Nama subrekening/blok seperti tertulis di berkas (mis. "Rekening Utama", "Saver", "e-Card"). */
   account?: string;
   /** Empat digit terakhir kartu kredit, bila tercantum di berkas. Nomor lengkap tidak pernah disimpan. */

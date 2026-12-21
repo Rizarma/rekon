@@ -7,8 +7,8 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   build: {
-    // pdf.js lokal ikut dibundel di chunk utama; batas 500 kB bawaan terlalu ketat untuk aplikasi offline ini.
-    chunkSizeWarningLimit: 800,
+    // pdf.js lokal dan keenam adapter ikut dibundel di chunk utama; batas 500 kB bawaan terlalu ketat untuk aplikasi offline ini.
+    chunkSizeWarningLimit: 900,
   },
   resolve: process.env.VITEST
     ? {
