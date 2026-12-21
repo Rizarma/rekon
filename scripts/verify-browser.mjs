@@ -637,7 +637,7 @@ async function main() {
     assert.equal(dump.rules.length, 1);
     assert.equal(dump.rules[0].key, 'default');
     assert.deepEqual(dump.rules[0].value, {
-      version: 3,
+      version: 4,
       rules: [],
       ownership: {},
       categories: {},
@@ -646,6 +646,9 @@ async function main() {
       matches: {},
       transferDecisions: {},
       rememberedAccounts: {},
+      categoryCorrections: {},
+      merchantRules: [],
+      projectTagNames: [],
     });
     assert.equal(dump.meta.length, 1);
     assert.equal(typeof dump.meta[0].lastSavedAt, 'string');

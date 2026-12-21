@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
 import {
+  categoryName,
+  countMerchantRuleUsage,
+  merchantKeyFor,
+  merchantLabelFor,
+  projectTagFor,
+  removeCategoryCorrection,
+  removeMerchantRule,
+  resolveCategory,
+  saveCategoryCorrection,
+  saveMerchantRule,
+  saveProjectTag,
+} from './analysis/categories';
+import {
   analyzeEvents,
   dedupeDeletionImpact,
   evidenceId,
@@ -24,6 +37,7 @@ import {
   type TransferCandidate,
 } from './analysis/ownership';
 import { ForgetAccountDialog } from './dialogs/ForgetAccountDialog';
+import { RuleDeleteDialog } from './dialogs/RuleDeleteDialog';
 import {
   DeleteAllDialog,
   DeleteReportDialog,
@@ -80,22 +94,40 @@ import {
   type Verdict,
 } from './summary';
 import { AppNav, type AppView } from './ui/AppNav';
+import {
+  DEFAULT_FILTERS,
+  buildFilterOptions,
+  normalizeFilters,
+  type FilterState,
+} from './ui/filters';
 import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
 import { StoredRulesPanel } from './views/StoredRulesPanel';
 import { TinjauanView } from './views/TinjauanView';
+import { TransaksiView } from './views/TransaksiView';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
 type DecisionBusy = {
   key: string;
-  action: 'merge' | 'separate' | 'confirm' | 'once' | 'remember' | 'not-internal' | 'undo';
+  action:
+    | 'merge'
+    | 'separate'
+    | 'confirm'
+    | 'once'
+    | 'remember'
+    | 'not-internal'
+    | 'category'
+    | 'tag'
+    | 'merchant'
+    | 'undo';
 };
 
 function readViewFromHash(): AppView {
   if (typeof window === 'undefined') return 'laporan';
-  return window.location.hash === '#/tinjauan' || window.location.hash.startsWith('#/tinjauan?')
-    ? 'tinjauan'
-    : 'laporan';
+  const hash = window.location.hash;
+  if (hash === '#/tinjauan' || hash.startsWith('#/tinjauan?')) return 'tinjauan';
+  if (hash === '#/transaksi' || hash.startsWith('#/transaksi?')) return 'transaksi';
+  return 'laporan';
 }
 
 type SaveState = 'saving' | 'saved' | 'unsaved' | 'not-persisted';
@@ -1304,6 +1336,7 @@ export default function App() {
   const [rules, setRules] = useState<Rules>(emptyRules);
   const rulesRef = useRef<Rules>(emptyRules());
   const [view, setView] = useState<AppView>(() => readViewFromHash());
+  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [busyDecision, setBusyDecision] = useState<DecisionBusy | null>(null);
   const busyDecisionRef = useLatestRef(busyDecision);
   const [decisionErrors, setDecisionErrors] = useState<Record<string, string | undefined>>({});
@@ -1319,6 +1352,8 @@ export default function App() {
   const [deleteTargetKey, setDeleteTargetKey] = useState<string | null>(null);
   const [forgetTargetId, setForgetTargetId] = useState<string | null>(null);
   const [forgetError, setForgetError] = useState<string | null>(null);
+  const [ruleDeleteTargetId, setRuleDeleteTargetId] = useState<string | null>(null);
+  const [ruleDeleteError, setRuleDeleteError] = useState<string | null>(null);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [quota, setQuota] = useState<{
@@ -1412,11 +1447,22 @@ export default function App() {
     if (typeof document === 'undefined') return;
     const initial = firstViewRenderRef.current;
     firstViewRenderRef.current = false;
-    document.title = view === 'tinjauan' ? 'Tinjauan — Rekon' : 'Laporan & data — Rekon';
+    document.title =
+      view === 'tinjauan'
+        ? 'Tinjauan - Rekon'
+        : view === 'transaksi'
+          ? 'Daftar transaksi - Rekon'
+          : 'Laporan & data - Rekon';
     if (!initial && pendingNavFocusRef.current) {
       pendingNavFocusRef.current = false;
       document
-        .getElementById(view === 'tinjauan' ? 'tinjauan-heading' : 'laporan-heading')
+        .getElementById(
+          view === 'tinjauan'
+            ? 'tinjauan-heading'
+            : view === 'transaksi'
+              ? 'transaksi-heading'
+              : 'laporan-heading',
+        )
         ?.focus();
     }
   }, [view]);
@@ -1649,6 +1695,146 @@ export default function App() {
       return;
     }
     setForgetError('Rekening tujuan belum dilupakan. Data tidak berubah. Coba lagi.');
+  };
+
+  const undoRulesSnapshot = async (previous: Rules, key: string): Promise<boolean> => {
+    if (busyDecisionRef.current) return false;
+    const saved = await saveRulesChange(previous, key, 'undo');
+    if (!saved) return false;
+    setToast(null);
+    setLiveMessage('Perubahan diurungkan. Data sebelumnya dipakai kembali.');
+    return true;
+  };
+
+  const commitRulesChange = async (
+    previous: Rules,
+    next: Rules,
+    key: string,
+    action: DecisionBusy['action'],
+    message: string,
+    withUndo: boolean,
+  ): Promise<boolean> => {
+    const saved = await saveRulesChange(next, key, action);
+    if (!saved) return false;
+    setLiveMessage(message);
+    if (withUndo) {
+      setToast({
+        message,
+        actionLabel: 'Urungkan',
+        onAction: () => {
+          setToast(null);
+          void undoRulesSnapshot(previous, key);
+        },
+      });
+    } else {
+      setToast({ message });
+    }
+    return true;
+  };
+
+  const saveCategoryCorrectionFor = async (
+    eventId: string,
+    categoryId: string,
+  ): Promise<boolean> => {
+    if (busyDecisionRef.current || lockedRef.current) return false;
+    const previous = rulesRef.current;
+    const next = saveCategoryCorrection(previous, eventId, categoryId);
+    if (next === previous) return false;
+    return commitRulesChange(
+      previous,
+      next,
+      eventId,
+      'category',
+      'Kategori untuk transaksi ini disimpan.',
+      true,
+    );
+  };
+
+  const removeCategoryCorrectionFor = async (eventId: string): Promise<boolean> => {
+    if (busyDecisionRef.current || lockedRef.current) return false;
+    const previous = rulesRef.current;
+    const next = removeCategoryCorrection(previous, eventId);
+    const event = canonicalEvents.find((item) => item.id === eventId);
+    const resolved = event ? resolveCategory(event, next) : null;
+    const message =
+      resolved?.source === 'merchant-rule' && event
+        ? `Koreksi khusus dihapus. Kategori mengikuti aturan merchant "${merchantLabelFor(event) ?? ''}".`
+        : 'Koreksi khusus dihapus. Kategori bawaan.';
+    return commitRulesChange(previous, next, eventId, 'category', message, true);
+  };
+
+  const saveMerchantRuleFor = async (eventId: string, categoryId: string): Promise<boolean> => {
+    if (busyDecisionRef.current || lockedRef.current) return false;
+    const event = canonicalEvents.find((item) => item.id === eventId);
+    if (!event) return false;
+    const previous = rulesRef.current;
+    const next = saveMerchantRule(previous, event, categoryId, new Date().toISOString());
+    if (next === previous) return false;
+    const key = merchantKeyFor(event);
+    const rule = key ? next.merchantRules.find((item) => item.merchantKey === key) : undefined;
+    const nextOwnership = analyzeOwnership(canonicalEvents, next);
+    const usage = rule
+      ? (countMerchantRuleUsage(canonicalEvents, next, nextOwnership)[rule.id] ?? 0)
+      : 0;
+    const others = Math.max(0, usage - 1);
+    const message = `Aturan merchant tersimpan di browser ini.${others > 0 ? ` ${others} transaksi lain ikut diperbarui.` : ''}`;
+    return commitRulesChange(previous, next, eventId, 'merchant', message, true);
+  };
+
+  const removeMerchantRuleFor = async (ruleId: string): Promise<boolean> => {
+    if (busyDecisionRef.current || lockedRef.current) return false;
+    const previous = rulesRef.current;
+    const next = removeMerchantRule(previous, ruleId);
+    const saved = await saveRulesChange(next, ruleId, 'undo');
+    if (!saved) return false;
+    setToast(null);
+    setLiveMessage('Aturan merchant dihapus.');
+    return true;
+  };
+
+  const saveProjectTagFor = async (eventId: string, tagName: string | null): Promise<boolean> => {
+    if (busyDecisionRef.current || lockedRef.current) return false;
+    const previous = rulesRef.current;
+    const next = saveProjectTag(previous, eventId, tagName);
+    const canonicalTag = projectTagFor(next, eventId);
+    const message = canonicalTag
+      ? `Penanda proyek "${canonicalTag}" disimpan untuk transaksi ini.`
+      : 'Penanda proyek dihapus dari transaksi ini.';
+    return commitRulesChange(previous, next, eventId, 'tag', message, false);
+  };
+
+  const ruleDeleteTarget = ruleDeleteTargetId
+    ? ((rules.merchantRules ?? []).find((item) => item.id === ruleDeleteTargetId) ?? null)
+    : null;
+  const ruleDeleteUsage = ruleDeleteTarget
+    ? (countMerchantRuleUsage(canonicalEvents, rules, ownershipAnalysis)[ruleDeleteTarget.id] ?? 0)
+    : 0;
+  const ruleDeleteSubject = ruleDeleteTarget
+    ? `${ruleDeleteTarget.merchantLabel} → ${categoryName(ruleDeleteTarget.categoryId) ?? 'Lainnya'}`
+    : '';
+
+  const requestRuleDelete = (ruleId: string): void => {
+    if (lockedRef.current) return;
+    setRuleDeleteError(null);
+    setRuleDeleteTargetId(ruleId);
+  };
+
+  const cancelRuleDelete = (): void => {
+    if (busyDecisionRef.current?.action === 'undo') return;
+    setRuleDeleteTargetId(null);
+    setRuleDeleteError(null);
+  };
+
+  const confirmRuleDelete = async (): Promise<void> => {
+    const target = ruleDeleteTarget;
+    if (!target || busyDecisionRef.current) return;
+    setRuleDeleteError(null);
+    const saved = await removeMerchantRuleFor(target.id);
+    if (saved) {
+      setRuleDeleteTargetId(null);
+      return;
+    }
+    setRuleDeleteError('Aturan merchant belum dihapus. Data tidak berubah. Coba lagi.');
   };
 
   const goToLaporan = (): void => {
@@ -1954,6 +2140,9 @@ export default function App() {
       setToast(null);
       setForgetTargetId(null);
       setForgetError(null);
+      setRuleDeleteTargetId(null);
+      setRuleDeleteError(null);
+      setFilters(DEFAULT_FILTERS);
       setDeleteAllOpen(false);
       setQuota(null);
       setSourceRequest(null);
@@ -1983,6 +2172,18 @@ export default function App() {
     eventsAnalysis.candidates.length +
     matchingAnalysis.candidates.length +
     ownershipAnalysis.candidates.length;
+  const filterOptions = buildFilterOptions(canonicalEvents, rules, ownershipAnalysis);
+  const effectiveFilters = normalizeFilters(filters, filterOptions);
+  const reviewBusyAction =
+    busyDecision &&
+    (busyDecision.action === 'merge' ||
+      busyDecision.action === 'separate' ||
+      busyDecision.action === 'confirm' ||
+      busyDecision.action === 'once' ||
+      busyDecision.action === 'remember' ||
+      busyDecision.action === 'not-internal')
+      ? busyDecision.action
+      : undefined;
   const deleteImpact = deleteTarget ? dedupeDeletionImpact(eventsAnalysis, deleteTarget.key) : null;
   const deleteImpactLines = [
     ...(deleteImpact && deleteImpact.keptEvents > 0
@@ -2031,9 +2232,7 @@ export default function App() {
             storageStatus={storageStatus}
             locked={locked || busyDecision !== null}
             busyKey={busyDecision?.key ?? null}
-            {...(busyDecision && busyDecision.action !== 'undo'
-              ? { busyAction: busyDecision.action }
-              : {})}
+            {...(reviewBusyAction ? { busyAction: reviewBusyAction } : {})}
             errors={decisionErrors}
             onDedupeDecision={(key, decision) => void decideDedupe(key, decision)}
             onUndoDedupe={(key) => void undoDedupe(key)}
@@ -2042,6 +2241,30 @@ export default function App() {
             onTransferDecision={decideTransfer}
             onUndoTransfer={undoTransfer}
             onRememberTransfer={rememberTransfer}
+            onOpenPage={(entryKey, page) => {
+              if (lockedRef.current) return;
+              setSourceRequest({ entryKey, page });
+            }}
+          />
+        </main>
+      ) : view === 'transaksi' ? (
+        <main>
+          <TransaksiView
+            events={canonicalEvents}
+            rules={rules}
+            ownershipAnalysis={ownershipAnalysis}
+            filters={effectiveFilters}
+            filterOptions={filterOptions}
+            locked={locked || busyDecision !== null}
+            onFiltersChange={setFilters}
+            onClearProjectFilter={() =>
+              setFilters((previous) => ({ ...previous, project: 'semua' }))
+            }
+            onSaveCategoryCorrection={saveCategoryCorrectionFor}
+            onRemoveCategoryCorrection={removeCategoryCorrectionFor}
+            onSaveMerchantRule={saveMerchantRuleFor}
+            onRemoveMerchantRule={removeMerchantRuleFor}
+            onSaveProjectTag={saveProjectTagFor}
             onOpenPage={(entryKey, page) => {
               if (lockedRef.current) return;
               setSourceRequest({ entryKey, page });
@@ -2248,6 +2471,7 @@ export default function App() {
               canonicalEvents={canonicalEvents}
               locked={locked || busyDecision !== null}
               onForgetAccount={requestForgetAccount}
+              onRemoveMerchantRule={requestRuleDelete}
             />
           )}
 
@@ -2307,6 +2531,15 @@ export default function App() {
         error={forgetError}
         onCancel={cancelForgetAccount}
         onConfirm={() => void confirmForgetAccount()}
+      />
+      <RuleDeleteDialog
+        open={ruleDeleteTarget !== null}
+        subjectLabel={ruleDeleteSubject}
+        affectedCount={ruleDeleteUsage}
+        busy={busyDecision?.action === 'undo' && busyDecision.key === (ruleDeleteTarget?.id ?? '')}
+        error={ruleDeleteError}
+        onCancel={cancelRuleDelete}
+        onConfirm={() => void confirmRuleDelete()}
       />
       <QuotaDialog
         open={quota !== null}

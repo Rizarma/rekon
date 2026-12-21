@@ -305,7 +305,7 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
   it('memisahkan tarik tunai dan top-up dompet tanpa rincian sebagai Dana belum terlacak, serta menyatukan kedua sisi saat laporan dompet tersedia', () => {
     const bank = report('bank', 'rekening-bank.pdf', [
       statement([
-        row('2026-12-10', -20_000_000, 'TARIK TUNAI ATM', { entryType: 'transfer' }),
+        row('2026-12-10', -20_000_000, 'TARIK TUNAI ATM', { entryType: 'other' }),
         row('2026-12-11', -10_000_000, 'TOP UP GOPAY', { entryType: 'topup' }),
         row('2026-12-11', -250_000, 'BIAYA ADMINISTRASI TOP UP', { entryType: 'fee' }),
       ]),

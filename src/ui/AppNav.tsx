@@ -1,11 +1,11 @@
-export type AppView = 'laporan' | 'tinjauan';
+export type AppView = 'laporan' | 'tinjauan' | 'transaksi';
 
 export interface AppNavProps {
   view: AppView;
   pendingReview: number;
 }
 
-/** Navigasi tab Wave 2: hanya tujuan yang view-nya sudah siap pada tahap ini. */
+/** Navigasi tab Wave 2: tujuan yang view-nya sudah siap. */
 export function AppNav({ view, pendingReview }: AppNavProps) {
   const badgeText = pendingReview > 99 ? '99+' : String(pendingReview);
   return (
@@ -20,6 +20,13 @@ export function AppNav({ view, pendingReview }: AppNavProps) {
         <span className={`nav-badge${pendingReview === 0 ? ' is-empty' : ''}`} aria-hidden="true">
           {badgeText}
         </span>
+      </a>
+      <a
+        className={`nav-tab${view === 'transaksi' ? ' is-active' : ''}`}
+        href="#/transaksi"
+        aria-current={view === 'transaksi' ? 'page' : undefined}
+      >
+        Transaksi
       </a>
       <a
         className={`nav-tab${view === 'laporan' ? ' is-active' : ''}`}

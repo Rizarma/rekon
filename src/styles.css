@@ -3342,3 +3342,405 @@ input:focus-visible,
     border-radius: 16px;
   }
 }
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 16px 0 20px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 253, 248, 0.72);
+}
+
+.filter-field {
+  display: grid;
+  gap: 5px;
+  min-width: 180px;
+}
+
+.filter-field label {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.filter-field select,
+.form-field input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.filter-field-month {
+  flex: 1 1 260px;
+}
+
+.filter-field-project {
+  flex: 1 1 220px;
+}
+
+.month-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.month-stepper select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.month-step {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 1.15rem;
+}
+
+.filter-clear {
+  justify-self: start;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+}
+
+.transaksi-view {
+  padding: 28px 0 36px;
+}
+
+.transaksi-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.transaksi-range {
+  margin: 0 auto 0 0;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.kind-filter-label {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.kind-filter {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.transaksi-table-scroll {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
+.transaksi-table {
+  width: 100%;
+  min-width: 1000px;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.transaksi-table th {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line-strong);
+  background: rgba(255, 253, 248, 0.55);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.transaksi-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(201, 192, 171, 0.55);
+  vertical-align: top;
+}
+
+.transaksi-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.transaksi-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tx-date {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.cell-time,
+.cell-posted {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.tx-desc-main {
+  max-width: 24rem;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tx-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.tx-account {
+  color: var(--ink-soft);
+  font-size: 0.76rem;
+}
+
+.match-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #faf7ef;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.entry-tag-dana-belum-terlacak,
+.entry-tag-perlu-ditinjau,
+.entry-tag-transfer-internal {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.category-trigger,
+.project-trigger,
+.evidence-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.project-trigger-empty {
+  border-style: dashed;
+  border-color: var(--control-line);
+  color: var(--ink-soft);
+  max-width: 13rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-source {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 0.74rem;
+}
+
+.tx-nominal {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.tx-evidence-row td {
+  background: #faf7ef;
+}
+
+.transaksi-done {
+  margin: 14px 2px 0;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+
+.priority-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 14px;
+}
+
+.priority-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.priority-chip {
+  display: inline-flex;
+  padding: 4px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.priority-chip.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fffdf6;
+}
+
+.priority-arrow {
+  color: var(--ink-soft);
+}
+
+.category-fieldset,
+.project-tag-fieldset {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.category-fieldset legend {
+  margin-bottom: 8px;
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+
+.category-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
+.category-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.category-option:hover {
+  background: var(--accent-soft);
+}
+
+.category-option input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.category-rule-help,
+.category-rule-count {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.category-rule-count {
+  font-weight: 600;
+}
+
+.category-rule-save {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.category-dialog-actions {
+  justify-content: space-between;
+}
+
+.dialog-actions-left,
+.dialog-actions-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.form-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.stored-rules-summary {
+  margin: 16px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 640px) {
+  .filter-field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .category-options {
+    grid-template-columns: 1fr;
+  }
+
+  .category-dialog-actions,
+  .dialog-actions-left,
+  .dialog-actions-right {
+    width: 100%;
+  }
+
+  .dialog-actions-right {
+    flex-direction: column-reverse;
+  }
+
+  .dialog-actions-right > button {
+    width: 100%;
+  }
+
+  .transaksi-controls {
+    align-items: stretch;
+  }
+
+  .kind-filter {
+    width: 100%;
+  }
+}

@@ -402,6 +402,34 @@ describe('store lokal Rekon', () => {
     ).toBe(true);
   });
 
+  it('menyimpan koreksi Kategori, aturan merchant, dan registry Penanda proyek di Rules lalu memuatnya kembali', async () => {
+    const store = createStore(new IDBFactory());
+    const rules: Rules = {
+      ...emptyRules(),
+      categoryCorrections: { 'baris-a': 'lainnya' },
+      merchantRules: [
+        {
+          id: 'merchant:kedai-contoh',
+          merchantKey: 'KEDAI CONTOH',
+          merchantLabel: 'Kedai Contoh',
+          categoryId: 'makan-minum',
+          createdAt: '2026-12-22T09:00:00.000Z',
+        },
+      ],
+      projectTags: { 'baris-a': 'Proyek Contoh A' },
+      projectTagNames: ['Proyek Contoh A'],
+    };
+
+    await store.saveRules(rules);
+
+    expect((await store.load()).rules).toEqual(rules);
+    expect(hasAnyRule({ ...emptyRules(), categoryCorrections: rules.categoryCorrections })).toBe(
+      true,
+    );
+    expect(hasAnyRule({ ...emptyRules(), merchantRules: rules.merchantRules })).toBe(true);
+    expect(hasAnyRule({ ...emptyRules(), projectTagNames: rules.projectTagNames })).toBe(true);
+  });
+
   it('memuat Rules versi lama tanpa field dedupe/matches sebagai wadah kosong backward-compatible', async () => {
     const factory = new IDBFactory();
     const store = createStore(factory);

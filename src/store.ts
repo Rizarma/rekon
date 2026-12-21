@@ -7,7 +7,7 @@ const STORE_RULES = 'rules';
 const STORE_META = 'meta';
 const RULES_KEY = 'default';
 const META_KEY = 'meta';
-const RULES_VERSION = 3;
+const RULES_VERSION = 4;
 
 export type DedupeDecision = 'merge' | 'separate';
 export type MatchDecision = 'confirmed' | 'separated';
@@ -30,6 +30,14 @@ export interface RememberedAccountRecord {
   createdAt: string;
 }
 
+export interface MerchantRuleRecord {
+  id: string;
+  merchantKey: string;
+  merchantLabel: string;
+  categoryId: string;
+  createdAt: string;
+}
+
 /** Wadah aturan, koreksi, kepemilikan, kategori, penanda proyek, dan keputusan tinjauan. */
 export interface Rules {
   version: number;
@@ -41,6 +49,9 @@ export interface Rules {
   matches: Record<string, MatchDecisionRecord>;
   transferDecisions: Record<string, TransferDecisionRecord>;
   rememberedAccounts: Record<string, RememberedAccountRecord>;
+  categoryCorrections: Record<string, string>;
+  merchantRules: MerchantRuleRecord[];
+  projectTagNames: string[];
 }
 
 /** Satu laporan tersimpan: hanya hasil ekstraksi teks + metadata, tanpa byte PDF. */
@@ -93,6 +104,9 @@ export function emptyRules(): Rules {
     matches: {},
     transferDecisions: {},
     rememberedAccounts: {},
+    categoryCorrections: {},
+    merchantRules: [],
+    projectTagNames: [],
   };
 }
 
@@ -143,6 +157,40 @@ function normalizeRememberedAccounts(value: unknown): Record<string, RememberedA
   return out;
 }
 
+function normalizeStringMap(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof entry === 'string' && entry.trim()) out[key] = entry;
+  }
+  return out;
+}
+
+function normalizeMerchantRules(value: unknown): MerchantRuleRecord[] {
+  if (!Array.isArray(value)) return [];
+  const out: MerchantRuleRecord[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const raw = entry as Record<string, unknown>;
+    if (
+      typeof raw.id === 'string' &&
+      typeof raw.merchantKey === 'string' &&
+      typeof raw.merchantLabel === 'string' &&
+      typeof raw.categoryId === 'string' &&
+      typeof raw.createdAt === 'string'
+    ) {
+      out.push({
+        id: raw.id,
+        merchantKey: raw.merchantKey,
+        merchantLabel: raw.merchantLabel,
+        categoryId: raw.categoryId,
+        createdAt: raw.createdAt,
+      });
+    }
+  }
+  return out;
+}
+
 function normalizeRules(value: unknown): Rules {
   if (!value || typeof value !== 'object') return emptyRules();
   const raw = value as Partial<Rules>;
@@ -162,6 +210,18 @@ function normalizeRules(value: unknown): Rules {
     matches: normalizeDecisions(raw.matches, ['confirmed', 'separated']),
     transferDecisions: normalizeDecisions(raw.transferDecisions, ['internal-once', 'not-internal']),
     rememberedAccounts: normalizeRememberedAccounts(raw.rememberedAccounts),
+    categoryCorrections: normalizeStringMap(raw.categoryCorrections),
+    merchantRules: normalizeMerchantRules(raw.merchantRules),
+    projectTagNames: Array.isArray(raw.projectTagNames)
+      ? [
+          ...new Set(
+            raw.projectTagNames
+              .filter((entry): entry is string => typeof entry === 'string')
+              .map((entry) => entry.trim())
+              .filter(Boolean),
+          ),
+        ]
+      : [],
   };
 }
 
@@ -174,7 +234,10 @@ export function hasAnyRule(rules: Rules): boolean {
     Object.keys(rules.dedupe ?? {}).length > 0 ||
     Object.keys(rules.matches ?? {}).length > 0 ||
     Object.keys(rules.transferDecisions ?? {}).length > 0 ||
-    Object.keys(rules.rememberedAccounts ?? {}).length > 0
+    Object.keys(rules.rememberedAccounts ?? {}).length > 0 ||
+    Object.keys(rules.categoryCorrections ?? {}).length > 0 ||
+    (rules.merchantRules ?? []).length > 0 ||
+    (rules.projectTagNames ?? []).length > 0
   );
 }
 

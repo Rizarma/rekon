@@ -158,7 +158,8 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     expect(html).toContain('class="nav-badge"');
     expect(html).not.toContain('Ringkasan bulanan');
     expect(html).not.toContain('Peta aliran dana');
-    expect(html).not.toContain('>Transaksi<');
+    expect(html).toContain('href="#/transaksi"');
+    expect(html).toContain('Transaksi');
   });
 
   it('menampilkan empty state Tinjauan tanpa laporan dan tetap menyediakan tautan impor', () => {

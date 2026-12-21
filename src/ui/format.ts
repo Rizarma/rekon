@@ -1,3 +1,26 @@
+const MONTH_NAMES = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+/** Label bulan tampilan, mis. "Desember 2026". */
+export function formatMonthLabel(month: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) return month;
+  const name = MONTH_NAMES[Number(match[2]) - 1];
+  return name ? `${name} ${match[1]}` : month;
+}
+
 /** Format tanggal tampilan DD/MM/YYYY dari tanggal ISO sumber. */
 export function formatDisplayDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-');

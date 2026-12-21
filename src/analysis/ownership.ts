@@ -90,6 +90,7 @@ function isTopupOutgoing(event: CanonicalEvent): boolean {
 
 function isOutgoingTransferLike(event: CanonicalEvent): boolean {
   if (event.kind !== 'debit' || isAdminFeeEvent(event)) return false;
+  if (isCashWithdrawal(event)) return true;
   if (event.entryType === 'payment' || event.entryType === 'purchase') return false;
   return (
     event.entryType === 'transfer' ||
