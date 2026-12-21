@@ -22,6 +22,7 @@ import type { StatementAdapter } from './registry';
 
 const PERIOD_MARKER = /Periode\s+transaksi\s*:/i;
 const ESTATEMENT_MARKER = /\bE-STATEMENT\b/i;
+const PROVIDER_MARKER = /\b(?:GOPAY|JAGO)\b/i;
 const REQUIRED_LABELS = ['TANGGAL', 'TRANSAKSI', 'ID TRANSAKSI', 'METODE PEMBAYARAN', 'JUMLAH'];
 
 const MONTH_NUMBERS: Record<string, number> = {
@@ -256,7 +257,9 @@ function isIdFragment(token: string): boolean {
  */
 export function isGoPayJagoStatement(pages: Page[]): boolean {
   const text = allText(pages);
-  if (!ESTATEMENT_MARKER.test(text) || !PERIOD_MARKER.test(text)) return false;
+  if (!ESTATEMENT_MARKER.test(text) || !PERIOD_MARKER.test(text) || !PROVIDER_MARKER.test(text)) {
+    return false;
+  }
   return pages.some((page) => page.lines.some((line) => headerAnchors(line) !== null));
 }
 

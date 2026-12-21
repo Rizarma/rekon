@@ -1,6 +1,29 @@
 import { BUILT_IN_CATEGORIES, categoryName, resolveCategory } from './categories';
 import type { AnalysisReport, CanonicalEvent } from './events';
 import type { OwnershipAnalysis } from './ownership';
+import {
+  EXPENSE_ANALYSIS_ROLES,
+  absMinor,
+  cardRepaymentEventIds,
+  daysInMonth,
+  disambiguateAccountLabels,
+  eventIsCard,
+  eventIsWallet,
+  fallbackAccountLabel,
+  isEventMismatched,
+  isStatementMismatched,
+  matchCardRepaymentLegs,
+  mismatchedReportKeys,
+  monthEnd,
+  previousMonth,
+  projectMatches,
+  resolveAnalysisRole,
+  statementAccountKey,
+  statementCoveredDays,
+  statementCoversMonth,
+  statementIsCard,
+  type AnalysisRole,
+} from './shared';
 import type { Statement } from '../model';
 import type { Rules } from '../store';
 
@@ -116,29 +139,6 @@ export interface MonthlyAnalysisInput {
   pendingReviewTotal?: number;
 }
 
-type MonthlyRole =
-  | 'expense-shopping'
-  | 'interest-paid'
-  | 'fee'
-  | 'tax'
-  | 'interest-received'
-  | 'income'
-  | 'internal-transfer'
-  | 'untracked'
-  | 'needs-review'
-  | 'principal-repayment';
-
-const EXPENSE_ROLES: ReadonlySet<MonthlyRole> = new Set([
-  'expense-shopping',
-  'interest-paid',
-  'fee',
-  'tax',
-]);
-
-const FEE_LIKE_WORD = /\b(?:BIAYA\s+ADMIN|BIAYA\s+ADMINISTRASI|ADMINISTRASI|DENDA|MATERAI)\b/i;
-const CARD_VARIANT_WORD = /tagihan|billing|kartu[- ]kredit|credit[- ]card/i;
-const WALLET_WORD = /gopay|gojek|dompet|jago|ovo|dana|shopeepay/i;
-
 const LONG_MONTHS = [
   'Jan',
   'Feb',
@@ -154,44 +154,12 @@ const LONG_MONTHS = [
   'Des',
 ];
 
-function absMinor(event: CanonicalEvent): bigint {
-  const minor = BigInt(event.amount.minor);
-  return minor < 0n ? -minor : minor;
-}
-
-function daysInMonth(month: string): number {
-  const [year, monthNumber] = month.split('-').map(Number);
-  if (!year || !monthNumber) return 31;
-  return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-}
-
-function monthEnd(month: string): string {
-  return `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
-}
-
 /** Tanggal panjang singkat, mis. "25 Des 2026". */
 function formatLongDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-');
   if (!year || !month || !day) return isoDate;
   const name = LONG_MONTHS[Number(month) - 1];
   return name ? `${Number(day)} ${name} ${year}` : isoDate;
-}
-
-function dayNumber(isoDate: string): number {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  if (!year || !month || !day) return Number.NaN;
-  return Date.UTC(year, month - 1, day) / 86_400_000;
-}
-
-function statementAccountKey(statement: Statement): string {
-  const provider = statement.provider.trim().toLowerCase();
-  const account = (statement.account ?? statement.variant).trim().toLowerCase();
-  return `${provider}::${account}::${statement.currency.toUpperCase()}::${statement.cardLast4 ?? ''}`;
-}
-
-function statementIsCard(statement: Statement): boolean {
-  if (statement.billing !== undefined || statement.cardLast4 !== undefined) return true;
-  return CARD_VARIANT_WORD.test(statement.variant);
 }
 
 interface IndexedStatement {
@@ -219,118 +187,40 @@ function buildReportIndex(reports: readonly AnalysisReport[]): ReportIndex {
   return { statements, cardAccountKeys };
 }
 
-function statementCoversMonth(statement: Statement, month: string): boolean {
-  if (statement.period?.months?.includes(month)) return true;
-  const start = statement.period?.startDate;
-  const end = statement.period?.endDate;
-  if (start && end) return start.slice(0, 7) <= month && end.slice(0, 7) >= month;
-  if (start) return start.slice(0, 7) <= month;
-  if (end) return end.slice(0, 7) >= month;
-  return statement.rows.some((row) => row.date.startsWith(month));
-}
-
-function statementCoversFullMonth(statement: Statement, month: string): boolean {
-  if (!statementCoversMonth(statement, month)) return false;
-  const start = statement.period?.startDate;
-  const end = statement.period?.endDate;
-  if (start && start > `${month}-01`) return false;
-  if (end && end < monthEnd(month)) return false;
-  return true;
-}
-
-function eventIsCard(event: CanonicalEvent, index: ReportIndex): boolean {
-  if (index.cardAccountKeys.has(event.accountKey)) return true;
-  if (CARD_VARIANT_WORD.test(event.variant)) return true;
-  return /kartu/i.test(event.provider) && /kartu/i.test(event.account ?? '');
-}
-
-function eventIsWallet(event: CanonicalEvent): boolean {
-  return WALLET_WORD.test(event.provider) || WALLET_WORD.test(event.variant);
-}
-
-function fallbackAccountLabel(event: CanonicalEvent): string {
-  const account = event.account?.trim();
-  if (account) return account;
-  const name = [event.provider, event.variant].filter(Boolean).join(' · ');
-  return name || 'Rekening';
-}
-
-function projectMatches(event: CanonicalEvent, rules: Rules, project: string): boolean {
-  if (project === 'semua') return true;
-  const tag = rules.projectTags?.[event.id];
-  if (project === 'tanpa') return !tag;
-  return tag === project;
-}
-
-function roleFor(
-  event: CanonicalEvent,
-  ownershipClass: string | undefined,
-  rules: Rules,
-): MonthlyRole {
-  if (event.entryType === 'repayment') return 'principal-repayment';
-  if (ownershipClass === 'internal-transfer') return 'internal-transfer';
-  if (ownershipClass === 'untracked') return 'untracked';
-  if (ownershipClass === 'needs-review') return 'needs-review';
-  if (ownershipClass === 'income') {
-    if (event.entryType === 'interest') return 'interest-received';
-    return 'income';
-  }
-  if (event.entryType === 'interest') return 'interest-paid';
-  if (event.entryType === 'tax') return 'tax';
-  if (event.entryType === 'fee') return 'fee';
-  const resolved = resolveCategory(event, rules);
-  if (resolved.categoryId === 'biaya-administrasi') return 'fee';
-  if (FEE_LIKE_WORD.test(event.description)) return 'fee';
-  return 'expense-shopping';
-}
-
-/** Pasangkan sisi kredit pelunasan kartu dengan sisi debitnya agar Arus kas gabungan tidak menghitung dua kali. */
-function matchedRepaymentCreditIds(
-  events: readonly CanonicalEvent[],
-  currency: string,
-): Set<string> {
-  const debits = events
-    .filter(
-      (event) =>
-        event.amount.currency === currency &&
-        event.entryType === 'repayment' &&
-        event.kind === 'debit',
-    )
-    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-  const credits = events
-    .filter(
-      (event) =>
-        event.amount.currency === currency &&
-        event.entryType === 'repayment' &&
-        event.kind === 'credit',
-    )
-    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-  const usedDebits = new Set<string>();
-  const matched = new Set<string>();
-  for (const credit of credits) {
-    const creditDay = dayNumber(credit.date);
-    const creditAbs = absMinor(credit);
-    const debit = debits.find((candidate) => {
-      if (usedDebits.has(candidate.id)) return false;
-      if (absMinor(candidate) !== creditAbs) return false;
-      const diff = Math.abs(dayNumber(candidate.date) - creditDay);
-      return Number.isFinite(diff) && diff <= 3;
-    });
-    if (!debit) continue;
-    usedDebits.add(debit.id);
-    matched.add(credit.id);
-  }
-  return matched;
-}
-
 /**
  * Ringkasan bulanan: Pengeluaran menurut Tanggal belanja, Arus kas menurut tanggal
  * perpindahan dana, Bunga & biaya terpisah, Dana belum terlacak, dan alasan Hasil sementara.
+ * Angka dari laporan gagal validasi ditahan dari seluruh total terverifikasi.
  */
 export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
   const { events, rules, ownership, reports, month, currency, project } = input;
   const reportIndex = buildReportIndex(reports);
-  const monthEvents = events.filter(
+  const mismatchKeys = mismatchedReportKeys(reports);
+  const verifiedEvents = events.filter((event) => !isEventMismatched(event, mismatchKeys));
+  const repaymentIds = cardRepaymentEventIds(verifiedEvents);
+  const rawRepaymentIds = cardRepaymentEventIds(events);
+
+  const roleById = new Map<string, AnalysisRole>();
+  for (const event of verifiedEvents) {
+    if (event.amount.currency !== currency) continue;
+    roleById.set(
+      event.id,
+      resolveAnalysisRole(event, ownership.classifications[event.id], rules, repaymentIds),
+    );
+  }
+  const rawRoleById = new Map<string, AnalysisRole>();
+  for (const event of events) {
+    if (event.amount.currency !== currency) continue;
+    rawRoleById.set(
+      event.id,
+      resolveAnalysisRole(event, ownership.classifications[event.id], rules, rawRepaymentIds),
+    );
+  }
+
+  const allMonthEvents = events.filter(
+    (event) => event.amount.currency === currency && event.date.slice(0, 7) === month,
+  );
+  const monthEvents = verifiedEvents.filter(
     (event) => event.amount.currency === currency && event.date.slice(0, 7) === month,
   );
 
@@ -352,7 +242,7 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       accountKey: event.accountKey,
       provider: event.provider,
       label: fallbackAccountLabel(event),
-      isCard: eventIsCard(event, reportIndex),
+      isCard: eventIsCard(event, reportIndex.cardAccountKeys),
       isWallet: eventIsWallet(event),
       inflowMinor: 0n,
       outflowMinor: 0n,
@@ -362,10 +252,7 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
   };
 
   const categoryAmounts = new Map<string, { amountMinor: bigint; count: number }>();
-  const untrackedByAccount = new Map<
-    string,
-    { label: string; amountMinor: bigint; count: number }
-  >();
+  const untrackedByAccount = new Map<string, { amountMinor: bigint; count: number }>();
 
   let expenseTotal = 0n;
   let expenseCount = 0;
@@ -383,22 +270,16 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
 
   const repaymentDebitsInMonth: CanonicalEvent[] = [];
   const repaymentCreditsInMonth: CanonicalEvent[] = [];
-  const matchedCredits = matchedRepaymentCreditIds(events, currency);
-
-  const roleById = new Map<string, MonthlyRole>();
-  for (const event of events) {
-    if (event.amount.currency !== currency) continue;
-    roleById.set(event.id, roleFor(event, ownership.classifications[event.id], rules));
-  }
+  const repaymentLegs = matchCardRepaymentLegs(verifiedEvents, repaymentIds, currency);
 
   for (const event of monthEvents) {
-    const role =
-      roleById.get(event.id) ?? roleFor(event, ownership.classifications[event.id], rules);
+    const role = roleById.get(event.id);
+    if (!role) continue;
     const magnitude = absMinor(event);
     const account = accountFor(event);
     const isCard = account.isCard;
 
-    if (EXPENSE_ROLES.has(role)) {
+    if (EXPENSE_ANALYSIS_ROLES.has(role)) {
       if (role === 'interest-paid') bungaDibayar += magnitude;
       else if (role === 'fee') biaya += magnitude;
       else if (role === 'tax') pajakBunga += magnitude;
@@ -450,7 +331,6 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       untrackedTotal += magnitude;
       untrackedCount += 1;
       const bucket = untrackedByAccount.get(account.accountKey) ?? {
-        label: account.label,
         amountMinor: 0n,
         count: 0,
       };
@@ -482,9 +362,20 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
   let principalRepaymentMinor = 0n;
   for (const event of repaymentDebitsInMonth) principalRepaymentMinor += absMinor(event);
   for (const event of repaymentCreditsInMonth) {
-    if (!matchedCredits.has(event.id)) principalRepaymentMinor += absMinor(event);
+    if (!repaymentLegs.matchedCreditIds.has(event.id)) principalRepaymentMinor += absMinor(event);
   }
   combinedOutflow += principalRepaymentMinor;
+
+  const labelMap = disambiguateAccountLabels(
+    [...accounts.values()].map((account) => ({
+      accountKey: account.accountKey,
+      label: account.label,
+      provider: account.provider,
+    })),
+  );
+  for (const account of accounts.values()) {
+    account.label = labelMap.get(account.accountKey) ?? account.label;
+  }
 
   const builtInOrder = new Map(BUILT_IN_CATEGORIES.map((category, index) => [category.id, index]));
   let categoryTotal = 0n;
@@ -566,25 +457,62 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       netMinor: account.inflowMinor - account.outflowMinor,
     }));
 
-  const untrackedAccounts: MonthlyUntrackedAccount[] = [...untrackedByAccount.values()].sort(
-    (a, b) =>
-      (b.amountMinor > a.amountMinor ? 1 : b.amountMinor < a.amountMinor ? -1 : 0) ||
-      a.label.localeCompare(b.label, 'id'),
-  );
+  const untrackedAccounts: MonthlyUntrackedAccount[] = [...untrackedByAccount.entries()]
+    .map(([accountKey, bucket]) => ({
+      label: accounts.get(accountKey)?.label ?? accountKey,
+      amountMinor: bucket.amountMinor,
+      count: bucket.count,
+    }))
+    .sort(
+      (a, b) =>
+        (b.amountMinor > a.amountMinor ? 1 : b.amountMinor < a.amountMinor ? -1 : 0) ||
+        a.label.localeCompare(b.label, 'id'),
+    );
 
   const reportKeys = [
     ...new Set(
-      monthEvents.flatMap((event) => event.evidence.map((evidence) => evidence.reportKey)),
+      allMonthEvents.flatMap((event) => event.evidence.map((evidence) => evidence.reportKey)),
     ),
   ].sort();
 
   const relevantStatements = reportIndex.statements.filter(
     (item) => item.statement.currency === currency && statementCoversMonth(item.statement, month),
   );
-  const hasFullCoverage = reportIndex.statements.some(
-    (item) =>
-      item.statement.currency === currency && statementCoversFullMonth(item.statement, month),
-  );
+
+  // Cakupan diperiksa per rekening/sumber, bukan sekadar salah satu laporan penuh.
+  const statementsByAccount = new Map<string, IndexedStatement[]>();
+  for (const item of reportIndex.statements) {
+    if (item.statement.currency !== currency) continue;
+    const key = statementAccountKey(item.statement);
+    const list = statementsByAccount.get(key) ?? [];
+    list.push(item);
+    statementsByAccount.set(key, list);
+  }
+  const incompleteAccountItems: IndexedStatement[] = [];
+  const coveredDaysByAccount = new Map<string, Set<number>>();
+  for (const [accountKey, items] of statementsByAccount) {
+    const covered = new Set<number>();
+    for (const item of items) {
+      for (const day of statementCoveredDays(item.statement, month)) covered.add(day);
+    }
+    coveredDaysByAccount.set(accountKey, covered);
+    if (covered.size < daysInMonth(month)) incompleteAccountItems.push(...items);
+  }
+  const hasFullCoverage = statementsByAccount.size > 0 && incompleteAccountItems.length === 0;
+  const coverageReportKeys = [
+    ...new Set(
+      relevantStatements.length > 0
+        ? relevantStatements.map((item) => item.report.key)
+        : incompleteAccountItems.map((item) => item.report.key),
+    ),
+  ];
+  const coverageReportFiles = [
+    ...new Set(
+      relevantStatements.length > 0
+        ? relevantStatements.map((item) => item.report.result.fileName)
+        : incompleteAccountItems.map((item) => item.report.result.fileName),
+    ),
+  ];
 
   const pendingDuplicateCount = (input.duplicates ?? []).filter(
     (candidate) => candidate.date.startsWith(month) && candidate.amount.currency === currency,
@@ -592,12 +520,12 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
   const pendingMatchCount = (input.matches ?? []).filter(
     (candidate) => candidate.date.startsWith(month) && candidate.amount.currency === currency,
   ).length;
-  const pendingTransferCount = monthEvents.filter(
-    (event) => roleById.get(event.id) === 'needs-review',
+  const pendingTransferCount = allMonthEvents.filter(
+    (event) => rawRoleById.get(event.id) === 'needs-review',
   ).length;
 
   const provisionalReasons: MonthlyProvisionalReason[] = [];
-  const hasMonthCurrencyData = monthEvents.length > 0;
+  const hasMonthCurrencyData = allMonthEvents.length > 0;
 
   if (!hasMonthCurrencyData) {
     if (!hasFullCoverage) {
@@ -606,9 +534,7 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
         message:
           'Belum ada data laporan untuk sebagian atau seluruh bulan ini. Ringkasan hanya mencakup periode yang datanya tersedia.',
         action: relevantStatements.length > 0 ? 'lihat-laporan' : 'tambah-laporan',
-        ...(relevantStatements.length > 0
-          ? { reportKeys: [...new Set(relevantStatements.map((item) => item.report.key))] }
-          : {}),
+        ...(coverageReportKeys.length > 0 ? { reportKeys: coverageReportKeys } : {}),
       });
     }
   } else {
@@ -618,58 +544,65 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
         message:
           'Belum ada data laporan untuk sebagian atau seluruh bulan ini. Ringkasan hanya mencakup periode yang datanya tersedia.',
         action: relevantStatements.length > 0 ? 'lihat-laporan' : 'tambah-laporan',
-        ...(relevantStatements.length > 0
-          ? {
-              reportKeys: [...new Set(relevantStatements.map((item) => item.report.key))],
-              reportFiles: [
-                ...new Set(relevantStatements.map((item) => item.report.result.fileName)),
-              ],
-            }
-          : {}),
+        ...(coverageReportKeys.length > 0 ? { reportKeys: coverageReportKeys } : {}),
+        ...(coverageReportFiles.length > 0 ? { reportFiles: coverageReportFiles } : {}),
       });
     }
 
-    const mismatchKeys: string[] = [];
+    const mismatchKeysInMonth: string[] = [];
     const mismatchFiles: string[] = [];
     for (const item of relevantStatements) {
-      const hasMismatch =
-        item.report.result.warnings.some((warning) => warning.code === 'balance-mismatch') ||
-        item.statement.warnings.some((warning) => warning.code === 'balance-mismatch');
-      if (!hasMismatch) continue;
-      if (!mismatchKeys.includes(item.report.key)) {
-        mismatchKeys.push(item.report.key);
+      if (!isStatementMismatched(item.report, item.statement)) continue;
+      if (!mismatchKeysInMonth.includes(item.report.key)) {
+        mismatchKeysInMonth.push(item.report.key);
         mismatchFiles.push(item.report.result.fileName);
       }
     }
-    if (mismatchKeys.length > 0) {
+    if (mismatchKeysInMonth.length > 0) {
       provisionalReasons.push({
         kind: 'balance-mismatch',
         message:
           'Saldo awal, uang masuk, dan uang keluar di salah satu laporan tidak sesuai dengan saldo akhirnya. Angka yang bermasalah belum masuk total terverifikasi.',
         action: 'lihat-laporan',
-        reportKeys: mismatchKeys,
+        reportKeys: mismatchKeysInMonth,
         reportFiles: mismatchFiles,
       });
     }
 
     const cutoffs = new Map<string, { keys: string[]; files: string[] }>();
-    for (const item of relevantStatements) {
-      if (!item.card) continue;
-      const endDate = item.statement.period?.endDate;
-      const statementDate = item.statement.billing?.statementDate;
-      const cutoff =
-        endDate && endDate.startsWith(month)
-          ? endDate
-          : statementDate && statementDate.startsWith(month)
-            ? statementDate
-            : undefined;
-      if (!cutoff || cutoff >= monthEnd(month)) continue;
-      const bucket = cutoffs.get(cutoff) ?? { keys: [], files: [] };
-      if (!bucket.keys.includes(item.report.key)) {
-        bucket.keys.push(item.report.key);
-        bucket.files.push(item.report.result.fileName);
+    for (const [accountKey, items] of statementsByAccount) {
+      const cardItems = items.filter(
+        (item) => item.card && statementCoversMonth(item.statement, month),
+      );
+      if (cardItems.length === 0) continue;
+      const covered = coveredDaysByAccount.get(accountKey) ?? new Set<number>();
+      const totalDays = daysInMonth(month);
+      for (const item of cardItems) {
+        const endDate = item.statement.period?.endDate;
+        const statementDate = item.statement.billing?.statementDate;
+        const cutoff =
+          endDate && endDate.startsWith(month)
+            ? endDate
+            : statementDate && statementDate.startsWith(month)
+              ? statementDate
+              : undefined;
+        if (!cutoff || cutoff >= monthEnd(month)) continue;
+        const cutoffDay = Number(cutoff.slice(8, 10));
+        let remainderCovered = true;
+        for (let day = cutoffDay + 1; day <= totalDays; day += 1) {
+          if (!covered.has(day)) {
+            remainderCovered = false;
+            break;
+          }
+        }
+        if (remainderCovered) continue;
+        const bucket = cutoffs.get(cutoff) ?? { keys: [], files: [] };
+        if (!bucket.keys.includes(item.report.key)) {
+          bucket.keys.push(item.report.key);
+          bucket.files.push(item.report.result.fileName);
+        }
+        cutoffs.set(cutoff, bucket);
       }
-      cutoffs.set(cutoff, bucket);
     }
     for (const [cutoff, bucket] of [...cutoffs.entries()].sort(([a], [b]) => a.localeCompare(b))) {
       provisionalReasons.push({
@@ -681,11 +614,18 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       });
     }
 
-    const repaymentEvents = monthEvents.filter(
-      (event) => roleById.get(event.id) === 'principal-repayment',
+    const repaymentEvents = allMonthEvents.filter(
+      (event) => rawRoleById.get(event.id) === 'principal-repayment',
     );
     if (repaymentEvents.length > 0) {
-      const hasWarning = relevantStatements.some(
+      const previous = previousMonth(month);
+      const cycleStatements = reportIndex.statements.filter(
+        (item) =>
+          item.statement.currency === currency &&
+          (statementCoversMonth(item.statement, month) ||
+            statementCoversMonth(item.statement, previous)),
+      );
+      const hasWarning = cycleStatements.some(
         (item) =>
           item.statement.warnings.some(
             (warning) => warning.code === 'repayment-without-purchases',
@@ -694,24 +634,19 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
             (warning) => warning.code === 'repayment-without-purchases',
           ),
       );
-      const hasCardPurchaseDetails = relevantStatements.some(
+      const hasCardPurchaseDetails = cycleStatements.some(
         (item) =>
           item.card &&
           item.statement.rows.some(
-            (row) => row.date.startsWith(month) && row.entryType === 'purchase',
+            (row) =>
+              row.entryType === 'purchase' &&
+              (row.date.startsWith(month) || row.date.startsWith(previous)),
           ),
       );
       if (hasWarning || !hasCardPurchaseDetails) {
-        const cardKeys = [
-          ...new Set(relevantStatements.filter((item) => item.card).map((item) => item.report.key)),
-        ];
-        const cardFiles = [
-          ...new Set(
-            relevantStatements
-              .filter((item) => item.card)
-              .map((item) => item.report.result.fileName),
-          ),
-        ];
+        const cardStatements = cycleStatements.filter((item) => item.card);
+        const cardKeys = [...new Set(cardStatements.map((item) => item.report.key))];
+        const cardFiles = [...new Set(cardStatements.map((item) => item.report.result.fileName))];
         provisionalReasons.push({
           kind: 'repayment-without-details',
           message:

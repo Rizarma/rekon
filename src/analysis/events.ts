@@ -7,6 +7,7 @@ import type {
   Row,
   Statement,
 } from '../model';
+import { statementAccountKey } from './shared';
 import type { DedupeDecision, Rules } from '../store';
 
 /** Input minimal untuk analisis: kunci entri UI, id laporan, dan hasil ekstraksi. */
@@ -112,12 +113,6 @@ function uniqueReports(reports: readonly AnalysisReport[]): AnalysisReport[] {
     out.push(report);
   }
   return out;
-}
-
-function statementAccountKey(statement: Statement): string {
-  const provider = statement.provider.trim().toLowerCase();
-  const account = (statement.account ?? statement.variant).trim().toLowerCase();
-  return `${provider}::${account}::${statement.currency.toUpperCase()}::${statement.cardLast4 ?? ''}`;
 }
 
 function unique<T>(values: readonly T[]): T[] {
@@ -262,7 +257,7 @@ function collectEvents(
 }
 
 /** Kejadian dasar dari laporan mutasi (bukan perkiraan pesanan). */
-export function collectLedgerBaseEvents(reports: readonly AnalysisReport[]): BaseEvent[] {
+function collectLedgerBaseEvents(reports: readonly AnalysisReport[]): BaseEvent[] {
   return collectEvents(reports, 'ledger');
 }
 

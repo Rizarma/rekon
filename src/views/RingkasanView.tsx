@@ -1,4 +1,5 @@
 import type { MonthlyProvisionalReason, MonthlySummaryVM } from '../analysis/monthly';
+import type { StorageStatus } from '../Data';
 import { WarningIcon } from '../icons';
 import { formatMinor } from '../model';
 import { FilterBar } from '../ui/FilterBar';
@@ -19,7 +20,7 @@ export interface RingkasanViewProps {
   filters: FilterState;
   filterOptions: FilterOptions;
   locked?: boolean;
-  storageUnavailable?: boolean;
+  storageStatus?: StorageStatus;
   error?: string | null;
   onFiltersChange: (next: FilterState) => void;
   onClearProjectFilter: () => void;
@@ -55,7 +56,7 @@ export function RingkasanView({
   filters,
   filterOptions,
   locked = false,
-  storageUnavailable = false,
+  storageStatus = 'ready',
   error = null,
   onFiltersChange,
   onClearProjectFilter,
@@ -64,8 +65,10 @@ export function RingkasanView({
 }: RingkasanViewProps) {
   const projectActive = filters.project !== 'semua';
   const projectLabel = filters.project === 'tanpa' ? 'Tanpa penanda proyek' : filters.project;
-  const monthName = formatMonthLabel(summary.month);
+  const monthName = summary.month ? formatMonthLabel(summary.month) : null;
   const currency = summary.currency;
+  const storageLoading = storageStatus === 'loading';
+  const storageUnavailable = storageStatus === 'unavailable';
   const actions = bannerActions(summary.provisionalReasons);
   const projectEmpty =
     projectActive && summary.hasMonthCurrencyData && summary.expense.transactionCount === 0;
@@ -88,7 +91,21 @@ export function RingkasanView({
         </p>
       </header>
 
-      {!hasReports ? (
+      {storageLoading ? (
+        <>
+          <FilterBar
+            filters={filters}
+            options={filterOptions}
+            disabled
+            onChange={onFiltersChange}
+            onClearProject={onClearProjectFilter}
+          />
+          <div className="storage-loading-card" role="status">
+            <span className="spinner" aria-hidden="true" />
+            <span>Memuat laporan tersimpan...</span>
+          </div>
+        </>
+      ) : !hasReports ? (
         <div className="empty-state">
           <h2>Belum ada laporan untuk diringkas</h2>
           <p>
@@ -184,16 +201,19 @@ export function RingkasanView({
             <div className="empty-state empty-state-compact">
               <h2>Belum ada data untuk ditampilkan</h2>
               <p>
-                Tidak ada transaksi {currency} pada {monthName}.
+                Tidak ada transaksi {currency} {monthName ? `pada ${monthName}` : 'untuk diringkas'}
+                .
               </p>
               <div className="empty-actions">
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => document.getElementById('filter-month')?.focus()}
-                >
-                  Pilih bulan lain
-                </button>
+                {filterOptions.months.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => document.getElementById('filter-month')?.focus()}
+                  >
+                    Pilih bulan lain
+                  </button>
+                )}
                 {filterOptions.currencies.length > 1 && (
                   <button
                     type="button"
@@ -280,7 +300,9 @@ export function RingkasanView({
                   <div className="summary-card-head">
                     <h2 id="ringkasan-income-title">Pemasukan</h2>
                     {projectActive && (
-                      <span className="unaffected-note">Tidak terpengaruh filter proyek</span>
+                      <span className="unaffected-note">
+                        Tidak terpengaruh filter Penanda proyek
+                      </span>
                     )}
                   </div>
                   <p className="summary-card-sub">
@@ -300,7 +322,9 @@ export function RingkasanView({
                   <div className="summary-card-head">
                     <h2 id="ringkasan-cashflow-title">Arus kas</h2>
                     {projectActive && (
-                      <span className="unaffected-note">Tidak terpengaruh filter proyek</span>
+                      <span className="unaffected-note">
+                        Tidak terpengaruh filter Penanda proyek
+                      </span>
                     )}
                   </div>
                   <p className="summary-card-sub">
@@ -376,7 +400,9 @@ export function RingkasanView({
                   <div className="summary-card-head">
                     <h2 id="ringkasan-interest-title">Bunga &amp; biaya</h2>
                     {projectActive && (
-                      <span className="unaffected-note">Tidak terpengaruh filter proyek</span>
+                      <span className="unaffected-note">
+                        Tidak terpengaruh filter Penanda proyek
+                      </span>
                     )}
                   </div>
                   <p className="summary-card-sub">
@@ -413,7 +439,9 @@ export function RingkasanView({
                   <div className="summary-card-head">
                     <h2 id="ringkasan-untracked-title">Dana belum terlacak</h2>
                     {projectActive && (
-                      <span className="unaffected-note">Tidak terpengaruh filter proyek</span>
+                      <span className="unaffected-note">
+                        Tidak terpengaruh filter Penanda proyek
+                      </span>
                     )}
                   </div>
                   <p className="summary-card-sub">

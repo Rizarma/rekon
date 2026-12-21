@@ -24,7 +24,11 @@ export function StoredRulesPanel({
   const remembered = ownershipAnalysis.rememberedAccounts;
   const merchantRules = rules.merchantRules ?? [];
   const usage = countMerchantRuleUsage(canonicalEvents, rules, ownershipAnalysis);
-  const correctionCount = Object.keys(rules.categoryCorrections ?? {}).length;
+  const correctionCount = canonicalEvents.filter(
+    (event) =>
+      ownershipAnalysis.classifications[event.id] === 'expense' &&
+      Boolean(rules.categoryCorrections?.[event.id]),
+  ).length;
   const projectTaggedCount = canonicalEvents.filter(
     (event) =>
       ownershipAnalysis.classifications[event.id] === 'expense' &&

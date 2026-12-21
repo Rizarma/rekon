@@ -62,6 +62,41 @@ describe('Varian laporan ekspor nyata', () => {
     expect(parseJeniusCardBilling(empty)).toEqual([]);
   });
 
+  it('menolak halaman mirip GoPay Jago tanpa penanda penyedia GoPay/Jago (ADR-0002)', () => {
+    const barePage = [
+      {
+        number: 1,
+        width: 595,
+        height: 842,
+        lines: [
+          {
+            y: 800,
+            text: 'E-statement Periode transaksi : 1 Januari 2026 - 31 Januari 2026',
+            runs: [
+              {
+                text: 'E-statement Periode transaksi : 1 Januari 2026 - 31 Januari 2026',
+                x: 100,
+                width: 300,
+              },
+            ],
+          },
+          {
+            y: 700,
+            text: 'Tanggal Transaksi ID transaksi Metode pembayaran Jumlah',
+            runs: [
+              { text: 'Tanggal', x: 21, width: 30 },
+              { text: 'Transaksi', x: 95, width: 40 },
+              { text: 'ID transaksi', x: 267, width: 50 },
+              { text: 'Metode pembayaran', x: 381, width: 60 },
+              { text: 'Jumlah', x: 507, width: 30 },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(isGoPayJagoStatement(barePage)).toBe(false);
+  });
+
   it('membaca SeaBank REKENING KORAN dengan kolom Keluar/Masuk/Saldo Akhir dan tanggal tanpa tahun', async () => {
     const page: LineSpec[] = [
       L(802, run('REKENING KORAN', 460)),

@@ -139,7 +139,6 @@ function renderTransaksi(filters: FilterState = baseFilters()) {
       onSaveCategoryCorrection={async () => true}
       onRemoveCategoryCorrection={async () => true}
       onSaveMerchantRule={async () => true}
-      onRemoveMerchantRule={async () => true}
       onSaveProjectTag={async () => true}
     />,
   );
@@ -240,7 +239,6 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onSaveCategoryCorrection={async () => true}
         onRemoveCategoryCorrection={async () => true}
         onSaveMerchantRule={async () => true}
-        onRemoveMerchantRule={async () => true}
         onSaveProjectTag={async () => true}
       />,
     );
@@ -260,7 +258,6 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onSaveCategoryCorrection={async () => true}
         onRemoveCategoryCorrection={async () => true}
         onSaveMerchantRule={async () => true}
-        onRemoveMerchantRule={async () => true}
         onSaveProjectTag={async () => true}
       />,
     );

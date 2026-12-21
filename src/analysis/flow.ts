@@ -1,6 +1,24 @@
 import { BUILT_IN_CATEGORIES, categoryName, resolveCategory } from './categories';
 import type { AnalysisReport, CanonicalEvent, EvidenceRef } from './events';
 import type { OwnershipAnalysis } from './ownership';
+import {
+  EXPENSE_ANALYSIS_ROLES,
+  absMinor,
+  cardRepaymentEventIds,
+  disambiguateAccountLabels,
+  eventIsCard,
+  eventIsWallet,
+  fallbackAccountLabel,
+  isEventMismatched,
+  matchCardRepaymentLegs,
+  mismatchedReportKeys,
+  projectMatches,
+  resolveAnalysisRole,
+  statementAccountKey,
+  statementCoversMonth,
+  statementIsCard,
+  type AnalysisRole,
+} from './shared';
 import { formatMinor, type Statement } from '../model';
 import type { Rules } from '../store';
 
@@ -102,16 +120,6 @@ export interface FlowAnalysisInput {
   project: string;
 }
 
-type FlowRole =
-  | 'expense'
-  | 'fee'
-  | 'income'
-  | 'interest-received'
-  | 'internal-transfer'
-  | 'untracked'
-  | 'needs-review'
-  | 'principal-repayment';
-
 const ROLE_NOTES: Record<FlowLinkKind, string> = {
   income: 'Jalur ini menunjukkan pemasukan dari luar rekening dan dompet milik sendiri.',
   expense:
@@ -153,10 +161,6 @@ const MIXED_FUNDING_NOTE =
 const NEEDS_REVIEW_NOTE =
   'Transfer keluar yang belum ditandai sebagai Transfer internal atau bukan. Untuk sementara tidak dihitung sebagai Pengeluaran.';
 
-const FEE_LIKE_WORD = /\b(?:BIAYA\s+ADMIN|BIAYA\s+ADMINISTRASI|ADMINISTRASI|DENDA|MATERAI)\b/i;
-const CARD_VARIANT_WORD = /tagihan|billing|kartu[- ]kredit|credit[- ]card/i;
-const WALLET_WORD = /gopay|gojek|dompet|jago|ovo|dana|shopeepay/i;
-
 const SPECIAL_TARGETS: {
   nodeId: string;
   kind: FlowNodeKind;
@@ -189,93 +193,30 @@ const SPECIAL_TARGETS: {
   },
 ];
 
-function absMinor(value: { amount: { minor: number } }): bigint {
-  const minor = BigInt(value.amount.minor);
-  return minor < 0n ? -minor : minor;
-}
-
-function dayNumber(isoDate: string): number {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  if (!year || !month || !day) return Number.NaN;
-  return Date.UTC(year, month - 1, day) / 86_400_000;
-}
-
-function statementAccountKey(statement: Statement): string {
-  const provider = statement.provider.trim().toLowerCase();
-  const account = (statement.account ?? statement.variant).trim().toLowerCase();
-  return `${provider}::${account}::${statement.currency.toUpperCase()}::${statement.cardLast4 ?? ''}`;
-}
-
-function statementIsCard(statement: Statement): boolean {
-  if (statement.billing !== undefined || statement.cardLast4 !== undefined) return true;
-  return CARD_VARIANT_WORD.test(statement.variant);
-}
-
-function statementCoversMonth(statement: Statement, month: string): boolean {
-  if (statement.period?.months?.includes(month)) return true;
-  const start = statement.period?.startDate;
-  const end = statement.period?.endDate;
-  if (start && end) return start.slice(0, 7) <= month && end.slice(0, 7) >= month;
-  if (start) return start.slice(0, 7) <= month;
-  if (end) return end.slice(0, 7) >= month;
-  return statement.rows.some((row) => row.date.startsWith(month));
+interface IndexedStatement {
+  report: AnalysisReport;
+  statement: Statement;
 }
 
 interface ReportIndex {
   cardAccountKeys: Set<string>;
-  statementsByAccount: Map<string, Statement[]>;
+  statementsByAccount: Map<string, IndexedStatement[]>;
 }
 
 function buildReportIndex(reports: readonly AnalysisReport[]): ReportIndex {
   const cardAccountKeys = new Set<string>();
-  const statementsByAccount = new Map<string, Statement[]>();
+  const statementsByAccount = new Map<string, IndexedStatement[]>();
   for (const report of reports) {
     for (const statement of report.result.statements) {
       if (statement.kind === 'estimate') continue;
       const key = statementAccountKey(statement);
       if (statementIsCard(statement)) cardAccountKeys.add(key);
       const list = statementsByAccount.get(key) ?? [];
-      list.push(statement);
+      list.push({ report, statement });
       statementsByAccount.set(key, list);
     }
   }
   return { cardAccountKeys, statementsByAccount };
-}
-
-function fallbackAccountLabel(event: CanonicalEvent): string {
-  const account = event.account?.trim();
-  if (account) return account;
-  const name = [event.provider, event.variant].filter(Boolean).join(' · ');
-  return name || 'Rekening';
-}
-
-function projectMatches(event: CanonicalEvent, rules: Rules, project: string): boolean {
-  if (project === 'semua') return true;
-  const tag = rules.projectTags?.[event.id];
-  if (project === 'tanpa') return !tag;
-  return tag === project;
-}
-
-function roleFor(
-  event: CanonicalEvent,
-  ownershipClass: string | undefined,
-  rules: Rules,
-): FlowRole {
-  if (event.entryType === 'repayment') return 'principal-repayment';
-  if (ownershipClass === 'internal-transfer') return 'internal-transfer';
-  if (ownershipClass === 'untracked') return 'untracked';
-  if (ownershipClass === 'needs-review') return 'needs-review';
-  if (ownershipClass === 'income') {
-    return event.entryType === 'interest' ? 'interest-received' : 'income';
-  }
-  if (event.entryType === 'fee' || event.entryType === 'interest' || event.entryType === 'tax') {
-    return 'fee';
-  }
-  const resolved = resolveCategory(event, rules);
-  if (resolved.categoryId === 'biaya-administrasi' || FEE_LIKE_WORD.test(event.description)) {
-    return 'fee';
-  }
-  return 'expense';
 }
 
 function accountNodeId(accountKey: string): string {
@@ -323,12 +264,16 @@ interface InternalBucket {
 /**
  * Peta aliran dana: simpul tiga kolom (sumber luar, rekening/dompet, tujuan),
  * jalur berpindah dana dengan bukti sumber, dan ketidakpastian Dana bercampur.
+ * Angka dari laporan gagal validasi ditahan dari seluruh jalur dan metrik.
  */
 export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
   const { events, rules, ownership, reports, month, currency, project } = input;
   const reportIndex = buildReportIndex(reports);
-  const eventById = new Map(events.map((event) => [event.id, event]));
-  const monthEvents = events.filter(
+  const mismatchKeys = mismatchedReportKeys(reports);
+  const verifiedEvents = events.filter((event) => !isEventMismatched(event, mismatchKeys));
+  const repaymentIds = cardRepaymentEventIds(verifiedEvents);
+  const eventById = new Map(verifiedEvents.map((event) => [event.id, event]));
+  const monthEvents = verifiedEvents.filter(
     (event) => event.amount.currency === currency && event.date.slice(0, 7) === month,
   );
   const monthById = new Map(monthEvents.map((event) => [event.id, event]));
@@ -337,16 +282,12 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
   const ensureAccount = (event: CanonicalEvent): AccountInfo => {
     const existing = accounts.get(event.accountKey);
     if (existing) return existing;
-    const isCard =
-      reportIndex.cardAccountKeys.has(event.accountKey) ||
-      CARD_VARIANT_WORD.test(event.variant) ||
-      (/kartu/i.test(event.provider) && /kartu/i.test(event.account ?? ''));
     const created: AccountInfo = {
       accountKey: event.accountKey,
       provider: event.provider,
       label: fallbackAccountLabel(event),
-      isCard,
-      isWallet: WALLET_WORD.test(event.provider) || WALLET_WORD.test(event.variant),
+      isCard: eventIsCard(event, reportIndex.cardAccountKeys),
+      isWallet: eventIsWallet(event),
       funding: [],
       hasOpeningBalance: false,
       mixedFunding: false,
@@ -356,23 +297,35 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
   };
 
   for (const event of monthEvents) ensureAccount(event);
+  const labelMap = disambiguateAccountLabels(
+    [...accounts.values()].map((account) => ({
+      accountKey: account.accountKey,
+      label: account.label,
+      provider: account.provider,
+    })),
+  );
   for (const account of accounts.values()) {
+    account.label = labelMap.get(account.accountKey) ?? account.label;
     const statements = reportIndex.statementsByAccount.get(account.accountKey) ?? [];
     account.hasOpeningBalance =
       !account.isCard &&
       statements.some(
-        (statement) =>
-          statement.currency === currency &&
-          !statementIsCard(statement) &&
-          statementCoversMonth(statement, month) &&
-          statement.openingBalance !== undefined &&
-          statement.openingBalance.minor > 0,
+        (item) =>
+          !mismatchKeys.has(item.report.key) &&
+          item.statement.currency === currency &&
+          !statementIsCard(item.statement) &&
+          statementCoversMonth(item.statement, month) &&
+          item.statement.openingBalance !== undefined &&
+          item.statement.openingBalance.minor > 0,
       );
   }
 
-  const roleById = new Map<string, FlowRole>();
+  const roleById = new Map<string, AnalysisRole>();
   for (const event of monthEvents) {
-    roleById.set(event.id, roleFor(event, ownership.classifications[event.id], rules));
+    roleById.set(
+      event.id,
+      resolveAnalysisRole(event, ownership.classifications[event.id], rules, repaymentIds),
+    );
   }
 
   // Sumber dana masuk per rekening untuk Dana bercampur.
@@ -402,7 +355,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
   for (const event of monthEvents) {
     const role = roleById.get(event.id);
     const fromNodeId = accountNodeId(event.accountKey);
-    if (role === 'expense') {
+    if (role === 'expense-shopping') {
       if (!projectMatches(event, rules, project)) continue;
       const resolved = resolveCategory(event, rules);
       const id = `expense:${event.accountKey}->${resolved.categoryId}`;
@@ -414,7 +367,8 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       };
       bucket.events.push(event);
       expenseBuckets.set(id, bucket);
-    } else if (role === 'fee') {
+    } else if (role === 'fee' || role === 'interest-paid' || role === 'tax') {
+      // Tujuan khusus disembunyikan selama filter Penanda proyek aktif (UX §2.4).
       if (project !== 'semua') continue;
       const list = feeBuckets.get(event.accountKey) ?? [];
       list.push(event);
@@ -543,6 +497,9 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
   const repaymentCredits = monthEvents
     .filter((event) => roleById.get(event.id) === 'principal-repayment' && event.kind === 'credit')
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const legs = matchCardRepaymentLegs(verifiedEvents, repaymentIds, currency);
+  const debitToCredit = new Map<string, string>();
+  for (const [creditId, debitId] of legs.creditToDebit) debitToCredit.set(debitId, creditId);
   const usedCredits = new Set<string>();
   const principalTransactionsByAccount = new Map<string, FlowTransactionVM[]>();
   const addPrincipalPayment = (debit?: CanonicalEvent, credit?: CanonicalEvent): void => {
@@ -569,16 +526,13 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
     list.push(transaction);
     principalTransactionsByAccount.set(source.accountKey, list);
   };
+  // Tujuan khusus disembunyikan selama filter Penanda proyek aktif (UX §2.4).
   if (project === 'semua') {
     for (const debit of repaymentDebits) {
-      const match = repaymentCredits.find(
-        (credit) =>
-          !usedCredits.has(credit.id) &&
-          absMinor(credit) === absMinor(debit) &&
-          Math.abs(dayNumber(credit.date) - dayNumber(debit.date)) <= 3,
-      );
-      if (match) usedCredits.add(match.id);
-      addPrincipalPayment(debit, match);
+      const creditId = debitToCredit.get(debit.id);
+      const credit = creditId ? eventById.get(creditId) : undefined;
+      if (credit) usedCredits.add(credit.id);
+      addPrincipalPayment(debit, credit);
     }
     for (const credit of repaymentCredits) {
       if (!usedCredits.has(credit.id)) addPrincipalPayment(undefined, credit);
@@ -753,10 +707,8 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       const fromAccount = raw.fromNodeId.startsWith('account:')
         ? accounts.get(raw.fromNodeId.slice('account:'.length))
         : undefined;
-      const toAccount = raw.toNodeId.startsWith('account:')
-        ? accounts.get(raw.toNodeId.slice('account:'.length))
-        : undefined;
-      const mixedFunding = Boolean(fromAccount?.mixedFunding || toAccount?.mixedFunding);
+      // Hanya jalur keluar dari simpul asal yang bercampur yang mewarisi Dana bercampur.
+      const mixedFunding = Boolean(fromAccount?.mixedFunding);
       const isNeedsReview = raw.kind === 'needs-review';
       const uncertaintyNote =
         mixedFunding && isNeedsReview
@@ -767,16 +719,11 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
               ? NEEDS_REVIEW_NOTE
               : undefined;
       const dates = raw.transactions.map((transaction) => transaction.date).sort();
-      const withFunding =
-        fromAccount &&
-        (raw.kind === 'expense' ||
-          raw.kind === 'untracked' ||
-          raw.kind === 'needs-review' ||
-          raw.kind === 'internal-transfer' ||
-          raw.kind === 'principal-repayment');
       const fundingContext =
-        withFunding && fromAccount.funding.length > 0 ? fundingContextFor(fromAccount) : undefined;
-      const fundingSummary = withFunding ? fundingSummaryFor(fromAccount) : undefined;
+        fromAccount?.mixedFunding && fromAccount.funding.length > 0
+          ? fundingContextFor(fromAccount)
+          : undefined;
+      const fundingSummary = fromAccount?.mixedFunding ? fundingSummaryFor(fromAccount) : undefined;
       const kindLabel = raw.kindLabel ?? KIND_LABELS[raw.kind];
       return {
         id: raw.id,
@@ -951,13 +898,15 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
     (a, b) => a.column - b.column || a.order - b.order || a.id.localeCompare(b.id),
   );
 
-  const expenseMinor =
-    links
-      .filter((link) => link.kind === 'expense')
-      .reduce((sum, link) => sum + link.amountMinor, 0n) +
-    links
-      .filter((link) => link.kind === 'interest-fee' && link.toNodeId === 'target:interest-fee')
-      .reduce((sum, link) => sum + link.amountMinor, 0n);
+  // Metrik Pengeluaran memakai aturan yang sama persis dengan Ringkasan bulanan,
+  // termasuk biaya/bunga/pajak bertag saat filter Penanda proyek aktif.
+  let expenseMinor = 0n;
+  for (const event of monthEvents) {
+    const role = roleById.get(event.id);
+    if (!role || !EXPENSE_ANALYSIS_ROLES.has(role)) continue;
+    if (!projectMatches(event, rules, project)) continue;
+    expenseMinor += absMinor(event);
+  }
   const internalTransferMinor = links
     .filter((link) => link.kind === 'internal-transfer')
     .reduce((sum, link) => sum + link.amountMinor, 0n);

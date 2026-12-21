@@ -1,7 +1,7 @@
 import type { MatchDecision, Rules } from '../store';
 import {
+  analyzeEvents,
   collectEstimateBaseEvents,
-  collectLedgerBaseEvents,
   parseDecisionKey,
   type AnalysisReport,
   type BaseEvent,
@@ -151,6 +151,7 @@ function isGoPayPayment(event: BaseEvent): boolean {
     event.amount.minor < 0 &&
     (event.entryType === 'payment' ||
       event.entryType === 'purchase' ||
+      event.entryType === 'other' ||
       event.entryType === undefined) &&
     !/\bcoins?\b/i.test(event.description)
   );
@@ -242,10 +243,18 @@ function fallbackReasons(gopay: BaseEvent, gojek: BaseEvent): MatchReasons {
 export function analyzeMatching(
   reports: readonly AnalysisReport[],
   rules: Rules,
+  canonicalEvents?: readonly CanonicalEvent[],
 ): MatchingAnalysis {
-  const gopayEvents = collectLedgerBaseEvents(reports).filter(isGoPayPayment);
+  const ledgerEvents = canonicalEvents ?? analyzeEvents(reports, rules).events;
+  const gopayEvents = ledgerEvents.filter(isGoPayPayment);
   const gojekEvents = collectEstimateBaseEvents(reports).filter(isGojekOrder);
-  const gopayById = new Map(gopayEvents.map((event) => [event.id, event]));
+  const gopayById = new Map<string, BaseEvent>();
+  for (const event of gopayEvents) {
+    gopayById.set(event.id, event);
+    for (const memberId of event.memberIds) {
+      if (!gopayById.has(memberId)) gopayById.set(memberId, event);
+    }
+  }
   const gojekById = new Map(gojekEvents.map((event) => [event.id, event]));
 
   const matchedPairs: MatchedPair[] = [];

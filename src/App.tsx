@@ -1290,10 +1290,25 @@ export function EstimatesSection({
       <div className="estimate-list">
         {prepared.map(({ entry, visibleOrders, totalOrders }) =>
           hasMatching && (visibleOrders?.length ?? 0) === 0 ? (
-            <p key={entry.key} className="estimate-matched-note">
-              Semua {totalOrders ?? 0} pesanan di berkas ini sudah cocok dengan pembayaran GoPay.
-              Rinciannya ada di daftar transaksi.
-            </p>
+            <div key={entry.key} className="estimate-matched-note">
+              <div className="estimate-matched-info">
+                <strong className="estimate-matched-file">{entry.result.fileName}</strong>
+                <p>
+                  Semua {totalOrders ?? 0} pesanan di berkas ini sudah cocok dengan pembayaran
+                  GoPay. Rinciannya ada di daftar transaksi.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-danger-quiet card-delete"
+                onClick={() => onRequestDelete?.(entry.key)}
+                disabled={locked || !onRequestDelete}
+                title={locked ? 'Tunggu proses selesai.' : undefined}
+              >
+                <TrashIcon size={14} />
+                Hapus laporan
+              </button>
+            </div>
           ) : (
             <EstimateCard
               key={entry.key}
@@ -1388,7 +1403,7 @@ export default function App() {
   const locked = busy || retrying || deleting || storageStatus === 'loading';
   const lockedRef = useLatestRef(locked);
   const eventsAnalysis = analyzeEvents(entries, rules);
-  const matchingAnalysis = analyzeMatching(entries, rules);
+  const matchingAnalysis = analyzeMatching(entries, rules, eventsAnalysis.events);
   const canonicalEvents = applyMatchesToEvents(eventsAnalysis.events, matchingAnalysis);
   const ownershipAnalysis = analyzeOwnership(canonicalEvents, rules);
 
@@ -2304,7 +2319,7 @@ export default function App() {
             filters={effectiveFilters}
             filterOptions={filterOptions}
             locked={locked || busyDecision !== null}
-            storageUnavailable={storageStatus === 'unavailable'}
+            storageStatus={storageStatus}
             onFiltersChange={setFilters}
             onClearProjectFilter={() =>
               setFilters((previous) => ({ ...previous, project: 'semua' }))
@@ -2378,7 +2393,6 @@ export default function App() {
             onSaveCategoryCorrection={saveCategoryCorrectionFor}
             onRemoveCategoryCorrection={removeCategoryCorrectionFor}
             onSaveMerchantRule={saveMerchantRuleFor}
-            onRemoveMerchantRule={removeMerchantRuleFor}
             onSaveProjectTag={saveProjectTagFor}
             onOpenPage={(entryKey, page) => {
               if (lockedRef.current) return;

@@ -379,15 +379,7 @@ export function parseJeniusCardBilling(pages: Page[]): Statement[] {
           if (!exchangeRate && foreign.exchangeRate) exchangeRate = foreign.exchangeRate;
           continue;
         }
-        let cleaned = textPart;
-        const inlineForeign = parseForeignAmount(cleaned, currency);
-        if (inlineForeign) {
-          if (!originalAmount) originalAmount = inlineForeign.originalAmount;
-          if (!exchangeRate && inlineForeign.exchangeRate)
-            exchangeRate = inlineForeign.exchangeRate;
-          cleaned = cleaned.replace(/\s*\([^)]*\)\s*$/, '').trim();
-        }
-        if (cleaned && !descriptionParts.includes(cleaned)) descriptionParts.push(cleaned);
+        if (textPart && !descriptionParts.includes(textPart)) descriptionParts.push(textPart);
       }
 
       const description = descriptionParts.join(' ').replace(/\s+/g, ' ').trim();

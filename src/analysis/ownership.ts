@@ -1,4 +1,5 @@
 import type { CanonicalEvent } from './events';
+import { FEE_LIKE_WORD, dayNumber } from './shared';
 import type { RememberedAccountRecord, Rules, TransferDecision } from '../store';
 
 type OwnershipClassification =
@@ -60,8 +61,9 @@ const CASH_WITHDRAWAL_WORD = /\b(?:TARIK\s+TUNAI|PENARIKAN\s+TUNAI|ATM|CASH\s+WI
 const TOPUP_WORD = /\b(?:TOP\s*UP|TOPUP|ISI\s+SALDO)\b/i;
 const INCOMING_TRANSFER_WORD =
   /\b(?:TRANSFER|TRSF|TRF|BI-?FAST|RTGS|SKN|TERIMA|MASUK|TOP\s*UP|TOPUP|SETORAN)\b/i;
-const ADMIN_FEE_WORD = /\b(?:BIAYA\s+ADMIN|BIAYA\s+ADMINISTRASI|ADMINISTRASI|FEE|DENDA|MATERAI)\b/i;
-const DESTINATION_TOKEN = /\b(?:REK|ACCT|AKUN|ACCOUNT)[-_][A-Z0-9-]{3,}\b/i;
+const DESTINATION_ALNUM_TOKEN = /\b(?:REK|ACCT|AKUN|ACCOUNT)[-_][A-Z0-9-]{3,}\b/i;
+const DESTINATION_NUMERIC_TOKEN =
+  /\b(?:NO\.?\s*)?(?:REK(?:ENING)?|ACCT|AKUN|ACCOUNT)\s*[:.-]?\s*((?:\d[\s.-]?){5,}\d)\b/i;
 
 function normalizeDescription(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -69,7 +71,7 @@ function normalizeDescription(text: string): string {
 
 function isAdminFeeEvent(event: CanonicalEvent): boolean {
   if (event.entryType === 'fee') return true;
-  return event.entryType === undefined && ADMIN_FEE_WORD.test(event.description);
+  return FEE_LIKE_WORD.test(event.description);
 }
 
 function isCashWithdrawal(event: CanonicalEvent): boolean {
@@ -119,10 +121,14 @@ function isIncomingTransferLike(event: CanonicalEvent): boolean {
   );
 }
 
-function dayNumber(isoDate: string): number {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  if (!year || !month || !day) return Number.NaN;
-  return Date.UTC(year, month - 1, day) / 86_400_000;
+function destinationToken(description: string): string | undefined {
+  const numeric = DESTINATION_NUMERIC_TOKEN.exec(description);
+  if (numeric) {
+    const digits = (numeric[1] ?? '').replace(/\D/g, '');
+    if (digits.length >= 6) return `REK:${digits}`;
+  }
+  const alnum = DESTINATION_ALNUM_TOKEN.exec(description);
+  return alnum ? alnum[0].toUpperCase() : undefined;
 }
 
 function destinationInfo(description: string): {
@@ -131,8 +137,7 @@ function destinationInfo(description: string): {
   key: string;
   canRemember: boolean;
 } {
-  const match = DESTINATION_TOKEN.exec(description);
-  const token = match ? match[0].toUpperCase() : undefined;
+  const token = destinationToken(description);
   const stripped = normalizeDescription(description)
     .replace(/^(?:TRANSFER|TRSF|TRF|KIRIM|PINDAH)\s+(?:KE\s+)?/i, '')
     .replace(/^TOP\s*UP\s+/i, '')
@@ -183,8 +188,11 @@ export function withRememberedAccount(
     sourceExternalId: candidate.destinationExternalId,
     createdAt: decidedAt,
   };
+  const transferDecisions = { ...(rules.transferDecisions ?? {}) };
+  delete transferDecisions[candidate.id];
   return {
     ...rules,
+    transferDecisions,
     rememberedAccounts: { ...(rules.rememberedAccounts ?? {}), [record.id]: record },
   };
 }
@@ -213,7 +221,6 @@ export function analyzeOwnership(
   const incoming = events.filter(isIncomingTransferLike);
 
   const possibleByDebit = new Map<string, CanonicalEvent[]>();
-  const possibleByCredit = new Map<string, CanonicalEvent[]>();
   for (const debit of outgoing) {
     const decision = decisions[debit.id]?.decision;
     if (decision === 'not-internal' || isCashWithdrawal(debit)) continue;
@@ -229,23 +236,24 @@ export function analyzeOwnership(
       return Number.isFinite(diff) && diff <= 1;
     });
     if (matches.length > 0) possibleByDebit.set(debit.id, matches);
-    for (const credit of matches) {
-      const bucket = possibleByCredit.get(credit.id);
-      if (bucket) bucket.push(debit);
-      else possibleByCredit.set(credit.id, [debit]);
-    }
   }
 
   const debitToCredit = new Map<string, string>();
   const creditToDebit = new Map<string, string>();
-  for (const [debitId, credits] of possibleByDebit) {
-    if (credits.length !== 1) continue;
-    const credit = credits[0];
+  const usedCredits = new Set<string>();
+  const orderedDebits = [...outgoing].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
+  );
+  for (const debit of orderedDebits) {
+    const credits = possibleByDebit.get(debit.id);
+    if (!credits || credits.length === 0) continue;
+    const credit = credits
+      .filter((candidate) => !usedCredits.has(candidate.id))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))[0];
     if (!credit) continue;
-    const back = possibleByCredit.get(credit.id) ?? [];
-    if (back.length !== 1 || back[0]?.id !== debitId) continue;
-    debitToCredit.set(debitId, credit.id);
-    creditToDebit.set(credit.id, debitId);
+    usedCredits.add(credit.id);
+    debitToCredit.set(debit.id, credit.id);
+    creditToDebit.set(credit.id, debit.id);
   }
 
   for (const [debitId, creditId] of debitToCredit) {

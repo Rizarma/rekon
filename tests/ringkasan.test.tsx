@@ -245,7 +245,7 @@ describe('Ringkasan bulanan #13: tampilan dan integrasi filter', () => {
       />,
     );
     expect(html).toContain('Penanda proyek: Proyek Contoh A');
-    expect(html.match(/Tidak terpengaruh filter proyek/g)?.length).toBe(4);
+    expect(html.match(/Tidak terpengaruh filter Penanda proyek/g)?.length).toBe(4);
     expect(html).toContain('Rp45.000,00');
     expect(html).toContain('Rp8.000.000,00');
     expect(html).toContain('Hapus filter Penanda proyek');
@@ -321,9 +321,11 @@ describe('Ringkasan bulanan #13: tampilan dan integrasi filter', () => {
     };
     const ownership = analyzeOwnership(events, rules);
     const options = buildFilterOptions(events, rules, ownership);
+    // Filter sesi bisa menunjuk tag yang belum dipakai transaksi; dropdown hanya memuat tag terpakai.
+    const filterOptions = { ...options, projectTags: ['Proyek Kosong'] };
     const normalized = normalizeFilters(
       { month: '2026-12', currency: 'IDR', project: 'Proyek Kosong' },
-      options,
+      filterOptions,
     );
     const summary = analyzeMonthly({
       events,
@@ -339,7 +341,7 @@ describe('Ringkasan bulanan #13: tampilan dan integrasi filter', () => {
         hasReports
         summary={summary}
         filters={normalized}
-        filterOptions={options}
+        filterOptions={filterOptions}
         onFiltersChange={() => undefined}
         onClearProjectFilter={() => undefined}
       />,

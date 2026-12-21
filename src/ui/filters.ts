@@ -1,5 +1,5 @@
 import type { CanonicalEvent } from '../analysis/events';
-import { allProjectTagNames, usedProjectTags } from '../analysis/categories';
+import { usedProjectTags } from '../analysis/categories';
 import type { OwnershipAnalysis } from '../analysis/ownership';
 import type { Rules } from '../store';
 
@@ -31,14 +31,8 @@ export function buildFilterOptions(
   ].sort();
   const currencySet = new Set(events.map((event) => event.amount.currency));
   const currencies = ['IDR', ...[...currencySet].filter((currency) => currency !== 'IDR').sort()];
-  const used = usedProjectTags(events, rules, ownership);
-  const registry = allProjectTagNames(rules);
-  const projectTags = [
-    ...used,
-    ...registry.filter(
-      (name) => !used.some((usedName) => usedName.toUpperCase() === name.toUpperCase()),
-    ),
-  ];
+  // Filter hanya menampilkan Penanda proyek yang sedang dipakai minimal satu transaksi.
+  const projectTags = usedProjectTags(events, rules, ownership);
   return { months, currencies, projectTags };
 }
 

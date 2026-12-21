@@ -9,6 +9,7 @@ import {
 } from '../analysis/categories';
 import type { CanonicalEvent } from '../analysis/events';
 import type { OwnershipAnalysis } from '../analysis/ownership';
+import { FEE_LIKE_WORD, cardRepaymentEventIds } from '../analysis/shared';
 import { CategoryDialog } from '../dialogs/CategoryDialog';
 import { ProjectTagDialog } from '../dialogs/ProjectTagDialog';
 import { formatSignedMoney } from '../model';
@@ -23,6 +24,7 @@ export type KindFilter =
   | 'pengeluaran'
   | 'pemasukan'
   | 'transfer-internal'
+  | 'pelunasan-pokok'
   | 'bunga-biaya'
   | 'dana-belum-terlacak'
   | 'perlu-ditinjau';
@@ -32,6 +34,7 @@ const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
   { value: 'pengeluaran', label: 'Pengeluaran' },
   { value: 'pemasukan', label: 'Pemasukan' },
   { value: 'transfer-internal', label: 'Transfer internal' },
+  { value: 'pelunasan-pokok', label: 'Pelunasan pokok kartu' },
   { value: 'bunga-biaya', label: 'Bunga & biaya' },
   { value: 'dana-belum-terlacak', label: 'Dana belum terlacak' },
   { value: 'perlu-ditinjau', label: 'Perlu ditinjau' },
@@ -51,7 +54,6 @@ export interface TransaksiViewProps {
   onSaveCategoryCorrection: (eventId: string, categoryId: string) => Promise<boolean>;
   onRemoveCategoryCorrection: (eventId: string) => Promise<boolean>;
   onSaveMerchantRule: (eventId: string, categoryId: string) => Promise<boolean>;
-  onRemoveMerchantRule: (ruleId: string) => Promise<boolean>;
   onSaveProjectTag: (eventId: string, tagName: string | null) => Promise<boolean>;
   onOpenPage?: (reportKey: string, page: number) => void;
 }
@@ -61,23 +63,25 @@ function isFeeLike(event: CanonicalEvent): boolean {
     event.entryType === 'fee' ||
     event.entryType === 'tax' ||
     event.entryType === 'interest' ||
-    /\b(?:BIAYA\s+ADMIN|ADMINISTRASI|DENDA|MATERAI)\b/i.test(event.description)
+    FEE_LIKE_WORD.test(event.description) ||
+    /\bBUNGA\b/i.test(event.description)
   );
 }
 
 function displayKind(
   event: CanonicalEvent,
   classification: OwnershipAnalysis['classifications'][string] | undefined,
+  repaymentIds: ReadonlySet<string>,
 ): { kind: KindFilter; label: string } {
+  if (repaymentIds.has(event.id))
+    return { kind: 'pelunasan-pokok', label: 'Pelunasan pokok kartu' };
   if (classification === 'internal-transfer')
     return { kind: 'transfer-internal', label: 'Transfer internal' };
   if (classification === 'untracked')
     return { kind: 'dana-belum-terlacak', label: 'Dana belum terlacak' };
   if (classification === 'needs-review') return { kind: 'perlu-ditinjau', label: 'Perlu ditinjau' };
+  if (isFeeLike(event)) return { kind: 'bunga-biaya', label: 'Bunga & biaya' };
   if (classification === 'income') return { kind: 'pemasukan', label: 'Pemasukan' };
-  if (classification === 'expense' && isFeeLike(event)) {
-    return { kind: 'bunga-biaya', label: 'Bunga & biaya' };
-  }
   return { kind: 'pengeluaran', label: 'Pengeluaran' };
 }
 
@@ -85,10 +89,13 @@ function matchesKindFilter(
   event: CanonicalEvent,
   classification: OwnershipAnalysis['classifications'][string] | undefined,
   kindFilter: KindFilter,
+  repaymentIds: ReadonlySet<string>,
 ): boolean {
   if (kindFilter === 'semua') return true;
-  if (kindFilter === 'pengeluaran') return classification === 'expense';
-  const display = displayKind(event, classification);
+  if (kindFilter === 'pengeluaran') {
+    return classification === 'expense' && !repaymentIds.has(event.id);
+  }
+  const display = displayKind(event, classification, repaymentIds);
   return display.kind === kindFilter;
 }
 
@@ -124,12 +131,13 @@ export function TransaksiView({
   );
   const [dialogError, setDialogError] = useState<string | null>(null);
   const doneRef = useRef<HTMLParagraphElement | null>(null);
+  const repaymentIds = cardRepaymentEventIds(events);
 
   const matchesFilters = (event: CanonicalEvent): boolean => {
     if (filters.month && event.date.slice(0, 7) !== filters.month) return false;
     if (event.amount.currency !== filters.currency) return false;
     const classification = ownershipAnalysis.classifications[event.id];
-    if (!matchesKindFilter(event, classification, kindFilter)) return false;
+    if (!matchesKindFilter(event, classification, kindFilter, repaymentIds)) return false;
     if (filters.project !== 'semua') {
       if (classification !== 'expense') return false;
       const tag = projectTagFor(rules, event.id);
@@ -288,8 +296,8 @@ export function TransaksiView({
               <tbody>
                 {visible.map((event) => {
                   const classification = ownershipAnalysis.classifications[event.id];
-                  const display = displayKind(event, classification);
-                  const expense = classification === 'expense';
+                  const display = displayKind(event, classification, repaymentIds);
+                  const expense = classification === 'expense' && !repaymentIds.has(event.id);
                   const resolution = expense ? resolveCategory(event, rules) : undefined;
                   const tag = expense ? projectTagFor(rules, event.id) : undefined;
                   const isExpanded = Boolean(expanded[event.id]);
@@ -299,7 +307,7 @@ export function TransaksiView({
                   return (
                     <Fragment key={event.id}>
                       <tr className="tx-row" data-transaction-id={event.id}>
-                        <td className="tx-date">
+                        <td className="tx-date" data-label="Tanggal">
                           <span className="cell-date">{formatDisplayDate(event.date)}</span>
                           {event.row.time && <span className="cell-time">{event.row.time}</span>}
                           {event.row.postedDate && event.row.postedDate !== event.date && (
@@ -308,7 +316,7 @@ export function TransaksiView({
                             </span>
                           )}
                         </td>
-                        <td className="tx-description">
+                        <td className="tx-description" data-label="Keterangan">
                           <div className="tx-desc-main">{event.description || 'Transaksi'}</div>
                           <div className="tx-tags">
                             <span className={`entry-tag entry-tag-${display.kind}`}>
@@ -320,7 +328,7 @@ export function TransaksiView({
                             <span className="tx-account">{accountLabel}</span>
                           </div>
                         </td>
-                        <td className="tx-category">
+                        <td className="tx-category" data-label="Kategori">
                           {expense && resolution ? (
                             <>
                               <button
@@ -340,7 +348,7 @@ export function TransaksiView({
                             <span className="missing">Tidak berlaku</span>
                           )}
                         </td>
-                        <td className="tx-project">
+                        <td className="tx-project" data-label="Penanda proyek">
                           {expense ? (
                             <button
                               type="button"
@@ -356,14 +364,14 @@ export function TransaksiView({
                             <span className="missing">Tidak berlaku</span>
                           )}
                         </td>
-                        <td className="num tx-nominal">
+                        <td className="num tx-nominal" data-label="Nominal">
                           <span
                             className={event.amount.minor < 0 ? 'nominal-debit' : 'nominal-credit'}
                           >
                             {formatSignedMoney(event.amount)}
                           </span>
                         </td>
-                        <td className="tx-evidence">
+                        <td className="tx-evidence" data-label="Bukti">
                           <button
                             type="button"
                             className="evidence-toggle"

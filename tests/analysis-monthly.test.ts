@@ -459,7 +459,8 @@ describe('Ringkasan bulanan #13: Hasil sementara dan keputusan tertunda', () => 
     expect(reason?.message).toBe(
       'Tagihan kartu ini mencakup transaksi sampai 25 Des 2026. Belanja setelah tanggal itu mungkin belum tercakup dalam ringkasan.',
     );
-    expect(summary.provisionalReasons.some((item) => item.kind === 'coverage-gap')).toBe(false);
+    // Rekening kartu belum menutup 26-31 Des, jadi celah cakupan per rekening tetap dilaporkan.
+    expect(summary.provisionalReasons.some((item) => item.kind === 'coverage-gap')).toBe(true);
   });
 
   it('menampilkan alasan pelunasan kartu tanpa rincian pembelian', () => {
