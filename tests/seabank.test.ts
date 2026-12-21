@@ -414,6 +414,72 @@ describe('parseSeaBank', () => {
     });
   });
 
+  it('hanya menganggap header/footer sebagai baris berulang, bukan baris tubuh tabel', () => {
+    const footer = seaBankText(60, 'Dokumen sintetis tanpa data nyata');
+    const repeatedBody = (y: number) => seaBankContinuation(y, 'A/N NASABAH CONTOH');
+    const pages = [
+      makePage(1, [
+        ...seaBankHeader(1, 2),
+        seaBankRow(690, '02/01/2026', 'TRANSFER KE REKENING LAIN', {
+          keluar: '250,000.00',
+          saldo: '750,000.00',
+        }),
+        repeatedBody(676),
+        seaBankRow(660, '03/01/2026', 'TRANSFER KE REKENING LAIN', {
+          keluar: '125,000.00',
+          saldo: '625,000.00',
+        }),
+        repeatedBody(646),
+        footer,
+      ]),
+      makePage(2, [
+        ...seaBankHeader(2, 2),
+        seaBankRow(690, '04/01/2026', 'TRANSFER KE REKENING LAIN', {
+          keluar: '75,000.00',
+          saldo: '550,000.00',
+        }),
+        repeatedBody(676),
+        footer,
+      ]),
+    ];
+
+    const [statement] = parseSeaBank(pages);
+    expect(statement?.rows).toHaveLength(3);
+    expect(statement?.rows.map((row) => row.description)).toEqual([
+      'TRANSFER KE REKENING LAIN A/N NASABAH CONTOH',
+      'TRANSFER KE REKENING LAIN A/N NASABAH CONTOH',
+      'TRANSFER KE REKENING LAIN A/N NASABAH CONTOH',
+    ]);
+    expect(JSON.stringify(statement)).not.toContain('Dokumen sintetis tanpa data nyata');
+    expect(statement?.warnings).toEqual([]);
+  });
+
+  it('mengklasifikasikan angka panjang rata kanan berdasarkan tepi kanan ke kolom Keluar/Masuk/Saldo', () => {
+    const page = makePage(1, [
+      ...seaBankHeader(1, 1),
+      {
+        y: 690,
+        runs: [
+          run('02/01/2026', 40),
+          run('TRANSFER MASUK PANJANG', 95),
+          { text: '1,000,000.00', x: 494 - 180, width: 180 },
+          { text: '9,000,000.00', x: 588 - 200, width: 200 },
+        ],
+      },
+    ]);
+
+    const [statement] = parseSeaBank([page]);
+    expect(statement?.warnings).toEqual([]);
+    expect(statement?.rows).toHaveLength(1);
+    expect(statement?.rows[0]).toMatchObject({
+      date: '2026-01-02',
+      description: 'TRANSFER MASUK PANJANG',
+      kind: 'credit',
+      amount: { minor: 100_000_000, currency: 'IDR' },
+      balance: { minor: 900_000_000, currency: 'IDR' },
+    });
+  });
+
   it('mengembalikan daftar kosong untuk halaman kosong', () => {
     expect(parseSeaBank([])).toEqual([]);
   });

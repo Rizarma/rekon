@@ -205,9 +205,12 @@ export async function renderPdfPageToCanvas(
   canvas: HTMLCanvasElement,
   maxWidth: number,
 ): Promise<{ width: number; height: number }> {
+  // Salinan aman: PDF.js memindahkan (detach) buffer ke worker, jadi buffer milik
+  // pemanggil tetap utuh meski fungsi ini dipanggil ulang (mis. StrictMode).
+  const safeData = data.slice(0);
   const worker = getSharedWorker();
   const loadingTask = getDocument({
-    data: new Uint8Array(data),
+    data: new Uint8Array(safeData),
     useSystemFonts: true,
     disableAutoFetch: true,
     disableStream: true,

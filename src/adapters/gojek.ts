@@ -156,13 +156,14 @@ function parseYearToken(token: string): number | null {
 
 /**
  * Menyeragamkan jam lokal dari berkas menjadi HH:mm 24 jam tanpa konversi zona waktu.
- * Menerima "7:42 AM", "12:15 PM", "00:05", "12:10", "23:59:59", dengan akhiran WIB/WITA/WIT.
+ * Menerima "7:42 AM", "12:15 PM", "00:05", "12:10", "23:59:59". Penanda zona
+ * WIB/WITA/WIT yang tercantum di berkas dipertahankan apa adanya di belakang jam.
  */
 function normalizeTime(raw: string): string | null {
-  const cleaned = raw
-    .trim()
-    .replace(/\s*(?:WIB|WITA|WIT)$/i, '')
-    .trim();
+  const trimmed = raw.trim();
+  const zoneMatch = /^(.*?)\s+(WIB|WITA|WIT)$/i.exec(trimmed);
+  const cleaned = zoneMatch ? (zoneMatch[1] ?? '').trim() : trimmed;
+  const zone = zoneMatch ? ` ${(zoneMatch[2] ?? '').toUpperCase()}` : '';
   const match = /^(\d{1,2})[:.](\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(cleaned);
   if (!match) return null;
   let hour = Number(match[1]);
@@ -179,7 +180,25 @@ function normalizeTime(raw: string): string | null {
   } else if (hour > 23) {
     return null;
   }
-  return `${pad2(hour)}:${pad2(minute)}`;
+  return `${pad2(hour)}:${pad2(minute)}${zone}`;
+}
+
+/** Fragmen lanjutan nomor pesanan: satu token mirip ID, bukan prosa atau alamat. */
+function isOrderIdFragment(trimmed: string): boolean {
+  if (!trimmed || /\s/.test(trimmed) || trimmed.length > 24) return false;
+  if (!/^[A-Za-z0-9-]+$/.test(trimmed)) return false;
+  return /[0-9]/.test(trimmed) || trimmed.endsWith('-');
+}
+
+function draftHasContent(draft: OrderDraft): boolean {
+  return Boolean(
+    draft.date ||
+    draft.externalId ||
+    draft.service ||
+    draft.paymentMethod ||
+    draft.description ||
+    draft.totalMinor !== undefined,
+  );
 }
 
 function parsePeriodRaw(raw: string): MonthYear[] {
@@ -379,11 +398,14 @@ export function parseGojek(pages: Page[]): Statement[] {
 
       const orderNoMatch = ORDER_NO_LINE.exec(trimmed);
       if (orderNoMatch) {
+        // Tanpa pemisah "PESANAN n", No. Pesanan baru memulai pesanan baru.
+        if (currentDraft && draftHasContent(currentDraft)) finalize();
         const draft = ensureDraft(page.number);
         inSummary = false;
         const value = (orderNoMatch[1] ?? '').replace(/\s+/g, '');
         draft.externalId = `${draft.externalId ?? ''}${value}`;
-        pendingId = value === '' || value.endsWith('-');
+        // Nomor pesanan bisa terpotong ke baris berikutnya meski tanpa tanda '-'.
+        pendingId = true;
         continue;
       }
 
@@ -477,11 +499,12 @@ export function parseGojek(pages: Page[]): Statement[] {
       }
 
       if (pendingId && currentDraft && !inSummary) {
-        const fragment = trimmed.replace(/\s+/g, '');
-        if (fragment) {
+        if (isOrderIdFragment(trimmed)) {
+          const fragment = trimmed.replace(/\s+/g, '');
           const draft = ensureDraft(page.number);
           draft.externalId = `${draft.externalId ?? ''}${fragment}`;
-          pendingId = fragment.endsWith('-');
+        } else {
+          pendingId = false;
         }
         continue;
       }

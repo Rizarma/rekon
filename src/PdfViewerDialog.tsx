@@ -6,8 +6,51 @@ import { computeFileFingerprint, computePageFingerprints } from './import';
 import type { ImportResult } from './model';
 import { PdfReadError, extractPdfPages, renderPdfPageToCanvas } from './pdf';
 
-type CheckState = 'idle' | 'checking' | 'mismatch' | 'unreadable' | 'matched';
+export type PickerCheckState = 'idle' | 'checking' | 'mismatch' | 'unreadable' | 'matched';
+type CheckState = PickerCheckState;
 type RenderState = 'idle' | 'loading' | 'ready' | 'error';
+
+/** Isi slot status dialog pilih ulang PDF (PK-3 sampai PK-7). */
+export function PickerSlot({
+  state,
+  unreadableDetail,
+}: {
+  state: PickerCheckState;
+  unreadableDetail: string;
+}) {
+  return (
+    <>
+      {state === 'idle' && (
+        <p className="dialog-hint">Berkas hanya dibaca di browser ini dan tidak diunggah.</p>
+      )}
+      {state === 'checking' && (
+        <p className="dialog-hint dialog-hint-checking">
+          <span className="spinner spinner-xs" aria-hidden="true" /> Memeriksa kecocokan berkas…
+        </p>
+      )}
+      {state === 'matched' && (
+        <p className="dialog-hint dialog-hint-matched" role="status">
+          <CheckIcon size={14} /> Berkas cocok dengan laporan tersimpan.
+        </p>
+      )}
+      {state === 'mismatch' && (
+        <div className="dialog-error" role="alert">
+          <strong>Berkas tidak cocok</strong>
+          <p>
+            Isi berkas ini tidak sama dengan laporan yang tersimpan, jadi halaman sumbernya tidak
+            dibuka. Data tersimpan tidak berubah.
+          </p>
+        </div>
+      )}
+      {state === 'unreadable' && (
+        <div className="dialog-error" role="alert">
+          <strong>Berkas tidak bisa dibaca</strong>
+          <p>{unreadableDetail || UNREADABLE_FALLBACK}</p>
+        </div>
+      )}
+    </>
+  );
+}
 
 interface ViewerState {
   fileName: string;
@@ -77,7 +120,9 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
     setRenderState('loading');
     const stageWidth = stageRef.current?.clientWidth ?? 0;
     const availableWidth = Math.max(240, (stageWidth > 0 ? stageWidth : 860) - 24);
-    renderPdfPageToCanvas(viewer.buffer, viewer.page, canvas, availableWidth)
+    // Selalu kirim salinan: React StrictMode menjalankan effect dua kali di dev dan
+    // PDF.js worker men-detach buffer yang diberikan, jadi buffer asli harus utuh.
+    renderPdfPageToCanvas(viewer.buffer.slice(0), viewer.page, canvas, availableWidth)
       .then(() => {
         if (!cancelled) setRenderState('ready');
       })
@@ -172,29 +217,7 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
           </p>
         </div>
         <div className="dialog-slot dialog-slot--picker" aria-live="polite">
-          {checkState === 'idle' && (
-            <p className="dialog-hint">Berkas hanya dibaca di browser ini dan tidak diunggah.</p>
-          )}
-          {checkState === 'checking' && (
-            <p className="dialog-hint dialog-hint-checking">
-              <span className="spinner spinner-xs" aria-hidden="true" /> Memeriksa kecocokan berkas…
-            </p>
-          )}
-          {checkState === 'mismatch' && (
-            <div className="dialog-error" role="alert">
-              <strong>Berkas tidak cocok</strong>
-              <p>
-                Isi berkas ini tidak sama dengan laporan yang tersimpan, jadi halaman sumbernya
-                tidak dibuka. Data tersimpan tidak berubah.
-              </p>
-            </div>
-          )}
-          {checkState === 'unreadable' && (
-            <div className="dialog-error" role="alert">
-              <strong>Berkas tidak bisa dibaca</strong>
-              <p>{unreadableDetail || UNREADABLE_FALLBACK}</p>
-            </div>
-          )}
+          <PickerSlot state={checkState} unreadableDetail={unreadableDetail} />
         </div>
         <div className="dialog-actions">
           <input

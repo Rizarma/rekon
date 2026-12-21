@@ -1,4 +1,5 @@
 import {
+  formatMoney,
   money,
   parseMoney,
   type BillingInfo,
@@ -145,7 +146,11 @@ function updateAnchors(line: TextLine, anchors: CardAnchors): void {
   }
 }
 
-function bandFor(centerX: number, anchors: CardAnchors): CardBand {
+/**
+ * Kolom angka dicetak rata kanan. Batas antarkolom ditentukan dari tepi kanan
+ * angka terhadap awal kolom berikutnya agar angka panjang tetap di kolomnya.
+ */
+function bandFor(rightEdge: number, anchors: CardAnchors): CardBand {
   if (anchors.nominalX === undefined || anchors.saldoX === undefined) return 'unknown';
   const entries: { x: number; band: 'nominal' | 'saldo' }[] = [
     { x: anchors.nominalX, band: 'nominal' },
@@ -154,10 +159,10 @@ function bandFor(centerX: number, anchors: CardAnchors): CardBand {
   entries.sort((a, b) => a.x - b.x);
   const first = entries[0];
   if (!first) return 'unknown';
-  if (centerX < first.x - EDGE_TOLERANCE) return 'description';
+  if (rightEdge < first.x - EDGE_TOLERANCE) return 'description';
   let chosen: CardBand = first.band;
   for (const entry of entries) {
-    if (centerX >= entry.x - EDGE_TOLERANCE) chosen = entry.band;
+    if (rightEdge >= entry.x - EDGE_TOLERANCE) chosen = entry.band;
   }
   return chosen;
 }
@@ -354,8 +359,7 @@ function readCardLineContent(
       continue;
     }
 
-    const centerX = run.x + run.width / 2;
-    const band = bandFor(centerX, anchors);
+    const band = bandFor(run.x + run.width, anchors);
     if (band === 'description') {
       texts.push(text);
       continue;
@@ -394,7 +398,8 @@ function readCardLineContent(
       if (balance) {
         warn('unparsed-line', `Saldo ganda pada halaman ${pageNumber} diabaikan.`, pageNumber);
       } else {
-        balance = money(Math.abs(value.minor), currency);
+        // Saldo dipertahankan bertanda agar saldo lebih bayar (negatif) tetap akurat.
+        balance = value;
       }
     } else if (nominal) {
       fail('unparsed-line', `Satu baris halaman ${pageNumber} memuat lebih dari satu nominal.`);
@@ -502,7 +507,9 @@ export function parseCard(pages: Page[]): Statement[] {
   let opening: Money | undefined;
   let closing: Money | undefined;
   let declaredCredit: Money | undefined;
-  const declaredDebits: Money[] = [];
+  // Ringkasan bisa berulang di beberapa halaman: simpan total debit per label agar
+  // Total Pembelian/Bunga/Biaya tidak dijumlahkan dua kali.
+  const declaredDebits = new Map<string, Money>();
 
   const warn: Warn = (code, message, page) => {
     warnings.push(
@@ -538,7 +545,7 @@ export function parseCard(pages: Page[]): Statement[] {
       if (opening.minor !== value.minor || opening.currency !== value.currency) {
         warn(
           'balance-mismatch',
-          `Tagihan sebelumnya pada halaman ${pageNumber} (${value.minor}) berbeda dari yang sudah tercatat; nilai pertama dipakai.`,
+          `Tagihan sebelumnya pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari yang sudah tercatat (${formatMoney(opening)}); nilai pertama dipakai.`,
           pageNumber,
         );
       }
@@ -552,7 +559,7 @@ export function parseCard(pages: Page[]): Statement[] {
       if (closing.minor !== value.minor || closing.currency !== value.currency) {
         warn(
           'balance-mismatch',
-          `Tagihan baru pada halaman ${pageNumber} berbeda dari yang sudah tercatat; nilai pertama dipakai.`,
+          `Tagihan baru pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari yang sudah tercatat (${formatMoney(closing)}); nilai pertama dipakai.`,
           pageNumber,
         );
       }
@@ -565,13 +572,13 @@ export function parseCard(pages: Page[]): Statement[] {
     const token = /[-+]?\(?\d[\d.,]*\)?-?/.exec(raw)?.[0];
     if (!token) return null;
     const parsed = parseMoney(token, currency);
-    return parsed ? money(Math.abs(parsed.minor), currency) : null;
+    return parsed ?? null;
   };
 
   const handleSummary = (labelText: string, rawValue: string, pageNumber: number): void => {
     const label = labelText.replace(/\s+/g, ' ').trim().toLowerCase();
-    const amount = parseSummaryAmount(rawValue);
-    if (!amount) {
+    const parsed = parseSummaryAmount(rawValue);
+    if (!parsed) {
       warn(
         'invalid-amount',
         `Nilai ringkasan "${labelText}" pada halaman ${pageNumber} tidak dapat dibaca: "${rawValue}".`,
@@ -579,9 +586,11 @@ export function parseCard(pages: Page[]): Statement[] {
       );
       return;
     }
-    if (label === 'tagihan sebelumnya') assignOpening(amount, pageNumber);
-    else if (label === 'tagihan baru') assignClosing(amount, pageNumber);
+    // Tagihan sebelumnya/baru dipertahankan bertanda (bisa negatif saat lebih bayar).
+    if (label === 'tagihan sebelumnya') assignOpening(parsed, pageNumber);
+    else if (label === 'tagihan baru') assignClosing(parsed, pageNumber);
     else if (label === 'total pembayaran') {
+      const amount = money(Math.abs(parsed.minor), currency);
       if (
         declaredCredit &&
         (declaredCredit.minor !== amount.minor || declaredCredit.currency !== amount.currency)
@@ -595,7 +604,19 @@ export function parseCard(pages: Page[]): Statement[] {
         declaredCredit = amount;
       }
     } else {
-      declaredDebits.push(amount);
+      const amount = money(Math.abs(parsed.minor), currency);
+      const existing = declaredDebits.get(label);
+      if (existing) {
+        if (existing.minor !== amount.minor || existing.currency !== amount.currency) {
+          warn(
+            'total-mismatch',
+            `Nilai "${labelText}" pada halaman ${pageNumber} berbeda dari ringkasan sebelumnya; nilai pertama dipakai.`,
+            pageNumber,
+          );
+        }
+      } else {
+        declaredDebits.set(label, amount);
+      }
     }
   };
 
@@ -789,17 +810,20 @@ export function parseCard(pages: Page[]): Statement[] {
   }
 
   let totals: StatementTotals | undefined;
-  if (declaredCredit || declaredDebits.length > 0) {
-    const debitTotalMinor = declaredDebits.reduce((sum, item) => sum + BigInt(item.minor), 0n);
+  if (declaredCredit || declaredDebits.size > 0) {
+    const debitTotalMinor = [...declaredDebits.values()].reduce(
+      (sum, item) => sum + BigInt(item.minor),
+      0n,
+    );
     const canRepresent =
       debitTotalMinor >= 0n && debitTotalMinor <= BigInt(Number.MAX_SAFE_INTEGER);
     totals = {
       ...(declaredCredit ? { credit: declaredCredit } : {}),
-      ...(declaredDebits.length > 0 && canRepresent
+      ...(declaredDebits.size > 0 && canRepresent
         ? { debit: money(Number(debitTotalMinor), currency) }
         : {}),
     };
-    if (declaredDebits.length > 0 && !canRepresent) {
+    if (declaredDebits.size > 0 && !canRepresent) {
       warn(
         'amount-overflow',
         'Sebagian perhitungan total pada laporan ini melebihi batas bilangan bulat aman; total tidak ditampilkan agar tidak dibulatkan.',

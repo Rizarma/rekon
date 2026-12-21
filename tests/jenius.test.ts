@@ -22,6 +22,7 @@ import {
   buildJeniusStatementPdf,
   buildSeaBankStatementPdf,
 } from './support/pdf-fixture.mjs';
+import { makePage, run, type RunSpec } from './support/pages';
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength);
@@ -479,6 +480,113 @@ describe('Adapter Jenius Rekening', () => {
       expect(sgd?.rows[0]?.balance).toEqual({ minor: 55_000, currency: 'SGD' });
       expect(statements.every((statement) => validate(statement).length === 0)).toBe(true);
     }
+  });
+
+  it('mengabaikan baris "Kartu Kredit Tertaut · IDR" di dalam Ringkasan Portofolio tanpa membuka blok palsu', async () => {
+    for (const format of ['lama', 'baru'] as const) {
+      const [result] = await readBatch([
+        pdfFile(
+          buildJeniusStatementPdf({ format, summaryWithLinkedCard: true }),
+          `jenius-ringkasan-tertaut-${format}.pdf`,
+        ),
+      ]);
+      expect(result?.status).toBe('ok');
+      expect(result?.warnings).toEqual([]);
+      const statements = result?.statements ?? [];
+      expect(statements).toHaveLength(4);
+      expect(statements.map((statement) => [statement.account, statement.currency])).toEqual([
+        ['Rekening Utama', 'IDR'],
+        ['Saver', 'IDR'],
+        ['e-Card', 'IDR'],
+        ['Rekening Utama', 'USD'],
+      ]);
+      expect(statements.flatMap((statement) => statement.rows)).toHaveLength(13);
+      for (const statement of statements) {
+        expect(statement.account).not.toMatch(/Tertaut|Kartu Kredit|·/i);
+        expect(statement.rows.some((row) => /Tertaut/i.test(row.description))).toBe(false);
+        expect(validate(statement)).toEqual([]);
+      }
+    }
+  });
+
+  it('mengklasifikasikan angka panjang rata kanan berdasarkan tepi kanan, bukan titik tengah', () => {
+    const rightAt = (text: string, rightEdge: number, width: number): RunSpec => ({
+      text,
+      x: rightEdge - width,
+      width,
+    });
+    const oldPages = [
+      makePage(1, [
+        { y: 800, runs: [run('JENIUS', 40)] },
+        { y: 788, runs: [run('LAPORAN REKENING', 40)] },
+        { y: 772, runs: [run('Periode : 01/11/2026 - 30/11/2026', 40)] },
+        { y: 752, runs: [run('Rekening Utama', 40)] },
+        { y: 738, runs: [run('Mata Uang : IDR', 40)] },
+        {
+          y: 712,
+          runs: [
+            run('Tanggal', 40),
+            run('Keterangan', 95),
+            run('Debit', 292),
+            run('Kredit', 392),
+            run('Saldo', 492),
+          ],
+        },
+        {
+          y: 692,
+          runs: [
+            run('02/11/2026', 40),
+            run('SETORAN PANJANG', 95),
+            rightAt('1,000,000.00', 472, 180),
+            rightAt('9,500,000.00', 585, 200),
+          ],
+        },
+      ]),
+    ];
+    const oldStatements = parseOld(oldPages);
+    expect(oldStatements).toHaveLength(1);
+    expect(oldStatements[0]?.warnings).toEqual([]);
+    expect(oldStatements[0]?.rows).toHaveLength(1);
+    expect(oldStatements[0]?.rows[0]).toMatchObject({
+      date: '2026-11-02',
+      description: 'SETORAN PANJANG',
+      kind: 'credit',
+      amount: { minor: 100_000_000, currency: 'IDR' },
+      balance: { minor: 950_000_000, currency: 'IDR' },
+    });
+
+    const newPages = [
+      makePage(1, [
+        { y: 800, runs: [run('JENIUS', 40)] },
+        { y: 788, runs: [run('LAPORAN REKENING', 40)] },
+        { y: 772, runs: [run('Periode : 01/11/2026 - 30/11/2026', 40)] },
+        { y: 752, runs: [run('Rekening Utama · IDR', 40)] },
+        {
+          y: 726,
+          runs: [run('Tanggal', 40), run('Keterangan', 95), run('Nominal', 392), run('Saldo', 492)],
+        },
+        {
+          y: 706,
+          runs: [
+            run('03/11/2026', 40),
+            run('PEMBAYARAN PANJANG', 95),
+            rightAt('+1,000,000.00', 472, 190),
+            rightAt('9,600,000.00', 585, 210),
+          ],
+        },
+      ]),
+    ];
+    const newStatements = parseNew(newPages);
+    expect(newStatements).toHaveLength(1);
+    expect(newStatements[0]?.warnings).toEqual([]);
+    expect(newStatements[0]?.rows).toHaveLength(1);
+    expect(newStatements[0]?.rows[0]).toMatchObject({
+      date: '2026-11-03',
+      description: 'PEMBAYARAN PANJANG',
+      kind: 'credit',
+      amount: { minor: 100_000_000, currency: 'IDR' },
+      balance: { minor: 960_000_000, currency: 'IDR' },
+    });
   });
 
   it('mengembalikan daftar kosong untuk dokumen tanpa blok transaksi yang valid', async () => {

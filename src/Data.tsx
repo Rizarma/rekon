@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useModalDialog } from './dialog';
 import { ArchiveIcon, CheckIcon, TrashIcon, WarningIcon } from './icons';
@@ -22,7 +22,6 @@ export interface StoragePanelProps {
   hasRules: boolean;
   busy?: boolean;
   onRequestClearAll: () => void;
-  headingRef?: RefObject<HTMLHeadingElement | null>;
 }
 
 /** Panel "Data tersimpan di browser ini": selalu dirender, juga saat kosong. */
@@ -35,7 +34,6 @@ export function StoragePanel({
   hasRules,
   busy = false,
   onRequestClearAll,
-  headingRef,
 }: StoragePanelProps) {
   const unavailable = status === 'unavailable';
   const loading = status === 'loading';
@@ -62,7 +60,7 @@ export function StoragePanel({
           <ArchiveIcon />
         </span>
         <div className="storage-copy">
-          <h2 className="storage-title" id="storage-title" tabIndex={-1} ref={headingRef}>
+          <h2 className="storage-title" id="storage-title" tabIndex={-1}>
             Data tersimpan di browser ini
           </h2>
           <p className="storage-counts" id="storage-counts" aria-live="polite">

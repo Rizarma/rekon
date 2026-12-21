@@ -18,6 +18,7 @@ import {
   UploadIcon,
   WarningIcon,
 } from './icons';
+import { mergeEntriesByKey } from './mergeEntries';
 import { readBatch } from './import';
 import {
   formatMinor,
@@ -752,9 +753,16 @@ export function ResultCard({
   const verdict = classifyResult(result);
   const meta = VERDICT_META[verdict];
   const statementsWithRows = result.statements.filter((statement) => statement.rows.length > 0);
+  // Blok 0-baris tetap ditampilkan bila punya saldo atau peringatan (mis. subrekening pasif).
+  const hasStatementDetails = (statement: Statement): boolean =>
+    statement.rows.length > 0 ||
+    statement.openingBalance !== undefined ||
+    statement.closingBalance !== undefined ||
+    statement.warnings.length > 0;
+  const visibleStatements = result.statements.filter(hasStatementDetails);
   const reason = verdict === 'rejected' ? rejectionReason(result) : null;
   const showHint = statementsWithRows.length > 0;
-  const currencyCount = new Set(result.statements.map((statement) => statement.currency)).size;
+  const currencyCount = new Set(visibleStatements.map((statement) => statement.currency)).size;
 
   return (
     <article
@@ -781,7 +789,7 @@ export function ResultCard({
               </p>
             )
           )}
-          {showHint && currencyCount > 1 && (
+          {visibleStatements.length > 0 && currencyCount > 1 && (
             <p className="file-note">
               {currencyCount} mata uang ditampilkan di blok terpisah dan tidak dijumlahkan.
             </p>
@@ -804,8 +812,8 @@ export function ResultCard({
         </button>
       </header>
 
-      {statementsWithRows.length > 0 ? (
-        statementsWithRows.map((statement, index) => (
+      {visibleStatements.length > 0 ? (
+        visibleStatements.map((statement, index) => (
           <StatementBlock
             key={`${statement.provider}-${statement.variant}-${statement.account ?? ''}-${statement.currency}-${index}`}
             statement={statement}
@@ -1153,10 +1161,8 @@ export default function App() {
   const [storageStatus, setStorageStatus] = useState<StorageStatus>('loading');
   const statusRef = useLatestRef(storageStatus);
   const [lastSavedAt, setLastSavedAt] = useState<string | undefined>(undefined);
-  const lastSavedAtRef = useLatestRef(lastSavedAt);
   const [rules, setRules] = useState<Rules>(emptyRules);
   const [busy, setBusy] = useState(false);
-  const busyRef = useLatestRef(busy);
   const [retrying, setRetrying] = useState(false);
   const retryingRef = useLatestRef(retrying);
   const [deleting, setDeleting] = useState(false);
@@ -1178,9 +1184,8 @@ export default function App() {
 
   const sessionRef = useRef(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const storageTitleRef = useRef<HTMLHeadingElement | null>(null);
   const pendingFocusRef = useRef<string | null>(null);
-  const locked = busy || retrying || deleting;
+  const locked = busy || retrying || deleting || storageStatus === 'loading';
   const lockedRef = useLatestRef(locked);
 
   const updateEntries = (updater: (previous: ReportEntry[]) => ReportEntry[]): ReportEntry[] => {
@@ -1204,7 +1209,6 @@ export default function App() {
         if (cancelled) return;
         statusRef.current = 'ready';
         setStorageStatus('ready');
-        lastSavedAtRef.current = data.lastSavedAt;
         setLastSavedAt(data.lastSavedAt);
         setRules(data.rules);
         const loaded: ReportEntry[] = data.reports.map((report) => ({
@@ -1213,8 +1217,10 @@ export default function App() {
           result: report.result,
           saveState: 'saved',
         }));
-        entriesRef.current = loaded;
-        setEntries(loaded);
+        // Jangan menimpa hasil yang mungkin sudah masuk selama pemuatan awal.
+        const merged = mergeEntriesByKey(loaded, entriesRef.current);
+        entriesRef.current = merged;
+        setEntries(merged);
       })
       .catch(() => {
         if (!cancelled) updateStorageStatus('unavailable');
@@ -1270,7 +1276,6 @@ export default function App() {
       const outcome = await attemptSave(pendingEntry);
       if (outcome.ok) {
         savedCount += 1;
-        lastSavedAtRef.current = outcome.savedAt;
         setLastSavedAt(outcome.savedAt);
         updateEntries((previous) =>
           previous.map((entry) =>
@@ -1362,7 +1367,6 @@ export default function App() {
         if (sessionRef.current !== session) return;
         if (outcome.ok) {
           savedInBatch += 1;
-          lastSavedAtRef.current = outcome.savedAt;
           setLastSavedAt(outcome.savedAt);
           if (statusRef.current === 'loading') updateStorageStatus('ready');
           updateEntries((previous) =>
@@ -1401,7 +1405,6 @@ export default function App() {
       }
     } finally {
       if (sessionRef.current === session) {
-        busyRef.current = false;
         setBusy(false);
       }
     }
@@ -1510,13 +1513,11 @@ export default function App() {
       sessionRef.current += 1;
       entriesRef.current = [];
       setEntries([]);
-      busyRef.current = false;
       setBusy(false);
       setRetrying(false);
       retryingRef.current = false;
       setDragging(false);
       if (inputRef.current) inputRef.current.value = '';
-      lastSavedAtRef.current = undefined;
       setLastSavedAt(undefined);
       setRules(emptyRules());
       setDeleteAllOpen(false);
@@ -1748,7 +1749,6 @@ export default function App() {
           hasRules={rulesPresent}
           busy={locked}
           onRequestClearAll={requestDeleteAll}
-          headingRef={storageTitleRef}
         />
       </main>
 

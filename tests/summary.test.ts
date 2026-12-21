@@ -52,6 +52,16 @@ describe('formatOrderTime', () => {
     expect(formatOrderTime('2026-12-21', '7:42 AM')).toBe('21/12/2026 · 7:42 AM');
     expect(formatOrderTime('2026-12-21', 'tidak-valid')).toBe('21/12/2026');
   });
+
+  it('menampilkan akhiran zona WIB/WITA/WIT hanya bila jam mencantumkannya', () => {
+    for (const zone of ['WIB', 'WITA', 'WIT'] as const) {
+      expect(formatOrderTime('2026-12-21', `07:42 ${zone}`)).toBe(`21/12/2026 · 7:42 AM ${zone}`);
+      expect(formatOrderTime('2026-12-20', `20:05 ${zone.toLowerCase()}`)).toBe(
+        `20/12/2026 · 8:05 PM ${zone}`,
+      );
+    }
+    expect(formatOrderTime('2026-12-21', '07:42')).toBe('21/12/2026 · 7:42 AM');
+  });
 });
 
 function pdfFile(bytes: Uint8Array, name: string): File {

@@ -2,8 +2,8 @@ import { detectBcaVariant, isBcaStatement, parseBca } from './adapters/bca';
 import { goPayAdapter } from './adapters/gopay';
 import { gojekAdapter } from './adapters/gojek';
 import { jeniusCardAdapter } from './adapters/jenius-cc';
-import { detectJeniusNewVariant, isJeniusNewStatement, parseNew } from './adapters/jenius-new';
-import { detectJeniusOldVariant, isJeniusOldStatement, parseOld } from './adapters/jenius-old';
+import { jeniusNewAdapter } from './adapters/jenius-new';
+import { jeniusOldAdapter } from './adapters/jenius-old';
 import { selectAdapter, type StatementAdapter } from './adapters/registry';
 import { detectSeaBankVariant, isSeaBankStatement, parseSeaBank } from './adapters/seabank';
 import { PdfReadError, extractPdfPages } from './pdf';
@@ -30,20 +30,8 @@ const ADAPTERS: readonly StatementAdapter[] = [
     detectVariant: detectSeaBankVariant,
     parse: parseSeaBank,
   },
-  {
-    id: 'jenius-rekening-format-lama',
-    label: 'Jenius',
-    matches: isJeniusOldStatement,
-    detectVariant: detectJeniusOldVariant,
-    parse: parseOld,
-  },
-  {
-    id: 'jenius-rekening-format-baru',
-    label: 'Jenius',
-    matches: isJeniusNewStatement,
-    detectVariant: detectJeniusNewVariant,
-    parse: parseNew,
-  },
+  jeniusOldAdapter,
+  jeniusNewAdapter,
   jeniusCardAdapter,
   goPayAdapter,
   gojekAdapter,

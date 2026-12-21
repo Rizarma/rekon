@@ -14,6 +14,7 @@ import {
   buildJeniusStatementPdf,
   buildSeaBankStatementPdf,
 } from './support/pdf-fixture.mjs';
+import { makePage, run, type RunSpec } from './support/pages';
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength);
@@ -363,6 +364,98 @@ describe('Adapter Jenius Kartu Kredit', () => {
     ]);
     expect(results[0]?.statements[0]?.rows).toHaveLength(5);
     expect(results[1]?.statements[0]?.rows).toHaveLength(5);
+  });
+
+  it('tidak menggandakan Total Pembelian/Bunga/Biaya saat Ringkasan Tagihan diulang di beberapa halaman', async () => {
+    const result = await readCard({ repeatSummary: true }, 'kartu-ringkasan-berulang.pdf');
+    const statement = result?.statements[0];
+
+    expect(result?.status).toBe('ok');
+    expect(result?.warnings).toEqual([]);
+    expect(statement?.rows).toHaveLength(5);
+    expect(statement?.totals).toEqual({
+      debit: { minor: 42_212_500, currency: 'IDR' },
+      credit: { minor: 150_000_000, currency: 'IDR' },
+    });
+    expect(statement?.openingBalance).toEqual({ minor: 180_000_000, currency: 'IDR' });
+    expect(statement?.closingBalance).toEqual({ minor: 72_212_500, currency: 'IDR' });
+    expect(statement ? validate(statement) : []).toEqual([]);
+  });
+
+  it('memformat nilai rupiah pada peringatan konflik Tagihan Sebelumnya, bukan satuan minor', async () => {
+    const result = await readCard({ conflictingOpening: '999,000.00' }, 'kartu-konflik-awal.pdf');
+
+    expect(result?.status).toBe('warning');
+    expect(result?.warnings).toHaveLength(1);
+    const warning = result?.warnings[0];
+    expect(warning?.code).toBe('balance-mismatch');
+    expect(warning?.message).toContain('Rp999.000,00');
+    expect(warning?.message).toContain('Rp1.800.000,00');
+    expect(warning?.message).not.toContain('99900000');
+    expect(result?.statements[0]?.openingBalance).toEqual({ minor: 180_000_000, currency: 'IDR' });
+  });
+
+  it('mempertahankan saldo negatif (lebih bayar) pada Tagihan Baru, Tagihan Sebelumnya, dan saldo baris', async () => {
+    const overpay = await readCard({ overpay: true }, 'kartu-lebih-bayar.pdf');
+    const overpayStatement = overpay?.statements[0];
+    expect(overpay?.status).toBe('ok');
+    expect(overpay?.warnings).toEqual([]);
+    expect(overpayStatement?.openingBalance).toEqual({ minor: 180_000_000, currency: 'IDR' });
+    expect(overpayStatement?.closingBalance).toEqual({ minor: -27_787_500, currency: 'IDR' });
+    expect(overpayStatement ? validate(overpayStatement) : []).toEqual([]);
+
+    const rightAt = (text: string, rightEdge: number, width: number): RunSpec => ({
+      text,
+      x: rightEdge - width,
+      width,
+    });
+    const synthetic: Page[] = [
+      makePage(1, [
+        { y: 800, runs: [run('JENIUS', 40)] },
+        { y: 788, runs: [run('KARTU KREDIT', 40)] },
+        { y: 776, runs: [run('LAPORAN TAGIHAN KARTU KREDIT', 40)] },
+        { y: 760, runs: [run('Nomor Kartu : 0000 0000 0000 8842', 40)] },
+        { y: 746, runs: [run('Mata Uang : IDR', 40)] },
+        { y: 732, runs: [run('Periode Tagihan : 26/10/2026 - 25/11/2026', 40)] },
+        {
+          y: 706,
+          runs: [
+            run('Tanggal Belanja', 40),
+            run('Pembukuan', 130),
+            run('Keterangan', 205),
+            run('Nominal', 415),
+            run('Saldo', 515),
+          ],
+        },
+        {
+          y: 686,
+          runs: [
+            run('21/11', 40),
+            run('25/11', 130),
+            run('BELANJA PANJANG', 205),
+            rightAt('-1,000,000.00', 480, 200),
+            rightAt('-500,000.00', 585, 200),
+          ],
+        },
+        { y: 660, runs: [run('Ringkasan Tagihan', 40)] },
+        { y: 646, runs: [run('Tagihan Sebelumnya : -50,000.00', 40)] },
+        { y: 632, runs: [run('Tagihan Baru : -60,000.00', 40)] },
+      ]),
+    ];
+    const statements = parseCard(synthetic);
+    expect(statements).toHaveLength(1);
+    const statement = statements[0];
+    expect(statement?.warnings).toEqual([]);
+    expect(statement?.openingBalance).toEqual({ minor: -5_000_000, currency: 'IDR' });
+    expect(statement?.closingBalance).toEqual({ minor: -6_000_000, currency: 'IDR' });
+    expect(statement?.rows).toHaveLength(1);
+    expect(statement?.rows[0]).toMatchObject({
+      date: '2026-11-21',
+      description: 'BELANJA PANJANG',
+      kind: 'debit',
+      amount: { minor: -100_000_000, currency: 'IDR' },
+      balance: { minor: -50_000_000, currency: 'IDR' },
+    });
   });
 
   it('mempertahankan validasi rekening biasa: saldo awal ditambah mutasi sama dengan saldo akhir', () => {

@@ -6,7 +6,7 @@ import { selectAdapter } from '../src/adapters/registry';
 import { readBatch } from '../src/import';
 import type { Page } from '../src/model';
 import { extractPdfPages } from '../src/pdf';
-import { isEstimateResult } from '../src/summary';
+import { formatOrderTime, isEstimateResult } from '../src/summary';
 import { validate } from '../src/validate';
 import {
   buildBcaStatementPdf,
@@ -192,6 +192,82 @@ describe('Adapter Gojek (riwayat pesanan)', () => {
       expect(row.externalId).toMatch(/^ORD-\d{8}-\d{4}$/);
       expect(row.externalId).not.toMatch(/\s/);
     }
+  });
+
+  it('memulihkan nomor pesanan terpotong tanpa tanda hubung selama fragmen baris mirip ID', async () => {
+    const result = await readGojek(
+      { numberSplitWithoutHyphen: true },
+      'gojek-nomor-tanpa-strip.pdf',
+    );
+    const rows = result?.statements[0]?.rows ?? [];
+
+    expect(result?.status).toBe('ok');
+    expect(result?.warnings).toEqual([]);
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toMatchObject({
+      externalId: 'ORD-20261221-0042',
+      date: '2026-12-21',
+      time: '07:42',
+      description: 'Perjalanan GoRide',
+    });
+    expect(rows[1]?.externalId).toBe('ORD-20261221-0057');
+    expect(rows.every((row) => /^ORD-\d{8}-\d{4}$/.test(row.externalId ?? ''))).toBe(true);
+  });
+
+  it('memfinalisasi pesanan saat No. Pesanan baru muncul walau tanpa pemisah PESANAN n', async () => {
+    const result = await readGojek(
+      { omitOrderSeparators: true, numberSplitWithoutHyphen: true },
+      'gojek-tanpa-pemisah.pdf',
+    );
+    const rows = result?.statements[0]?.rows ?? [];
+
+    expect(result?.status).toBe('ok');
+    expect(result?.warnings).toEqual([]);
+    expect(rows.map((row) => row.externalId)).toEqual([
+      'ORD-20261221-0042',
+      'ORD-20261221-0057',
+      'ORD-20261220-0031',
+      'ORD-20261205-0088',
+      'ORD-20261206-0091',
+    ]);
+    expect(rows.map((row) => row.description)).toEqual([
+      'Perjalanan GoRide',
+      'Warung Sintetis Contoh',
+      'Kirim Paket Sintetis',
+      'GoCar Sintetis',
+      'GoRide Sintetis Kedua',
+    ]);
+    expect(rows[2]?.pages).toEqual([1, 2]);
+  });
+
+  it('mempertahankan dan menampilkan zona WIB/WITA/WIT hanya bila tercantum', async () => {
+    for (const [input, expected] of [
+      ['WIB', 'WIB'],
+      ['wita', 'WITA'],
+      ['Wit', 'WIT'],
+    ] as const) {
+      const result = await readGojek({ timeZone: input }, `gojek-zona-${expected}.pdf`);
+      const rows = result?.statements[0]?.rows ?? [];
+      expect(result?.status).toBe('ok');
+      expect(result?.warnings).toEqual([]);
+      expect(rows.map((row) => row.time)).toEqual([
+        `07:42 ${expected}`,
+        `12:15 ${expected}`,
+        `20:05 ${expected}`,
+        `00:05 ${expected}`,
+        `12:10 ${expected}`,
+      ]);
+      expect(formatOrderTime(rows[0]?.date ?? '', rows[0]?.time)).toBe(
+        `21/12/2026 · 7:42 AM ${expected}`,
+      );
+    }
+
+    const plain = await readGojek();
+    const plainRows = plain?.statements[0]?.rows ?? [];
+    expect(plainRows[0]?.time).toBe('07:42');
+    expect(formatOrderTime(plainRows[0]?.date ?? '', plainRows[0]?.time)).toBe(
+      '21/12/2026 · 7:42 AM',
+    );
   });
 
   it('mengabaikan header berulang dan baris ringkasan sehingga tidak menjadi pesanan ganda', async () => {

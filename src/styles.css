@@ -568,6 +568,12 @@ input:focus-visible,
   color: var(--ink);
 }
 
+.btn-ghost:active:not(:disabled) {
+  border-color: var(--ink-faint);
+  background: var(--paper-strong);
+  color: var(--ink);
+}
+
 .result-list {
   display: flex;
   flex-direction: column;
@@ -889,7 +895,7 @@ input:focus-visible,
   background: var(--paper-strong);
   color: var(--ink-soft);
   font-family: var(--font-sans);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1.45;
@@ -1512,7 +1518,7 @@ input:focus-visible,
   min-height: 28px;
   padding: 4px 9px;
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   line-height: 1.25;
   cursor: pointer;
   transition: background-color 140ms ease;
@@ -1638,6 +1644,15 @@ input:focus-visible,
   color: var(--accent);
   font-weight: 600;
   cursor: pointer;
+}
+
+.storage-details summary:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.storage-details summary:active {
+  color: var(--accent-strong);
 }
 
 .storage-details ul {
@@ -1824,6 +1839,16 @@ input:focus-visible,
   border-top-color: var(--accent);
 }
 
+.dialog-hint-matched {
+  color: var(--ok-ink);
+  font-weight: 600;
+}
+
+.dialog-hint-matched svg {
+  flex-shrink: 0;
+  color: var(--ok-ink);
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -1854,6 +1879,10 @@ input:focus-visible,
 .check:has(.check-input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
+}
+
+.check:hover {
+  background: #f5f1e6;
 }
 
 .check:has(.check-input:disabled) {
@@ -2237,7 +2266,7 @@ input:focus-visible,
   background: #faf7ef;
   color: var(--ink-soft);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2245,7 +2274,7 @@ input:focus-visible,
 .id-sub {
   color: var(--ink-soft);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 

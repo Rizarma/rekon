@@ -210,7 +210,11 @@ function updateAnchors(line: TextLine, anchors: ColumnAnchors): void {
   }
 }
 
-function bandFor(centerX: number, anchors: ColumnAnchors): Band {
+/**
+ * Kolom angka dicetak rata kanan. Batas antarkolom ditentukan dari tepi kanan
+ * angka terhadap awal kolom berikutnya agar angka panjang tetap di kolomnya.
+ */
+function bandFor(rightEdge: number, anchors: ColumnAnchors): Band {
   if (
     anchors.keluarX === undefined ||
     anchors.masukX === undefined ||
@@ -226,10 +230,10 @@ function bandFor(centerX: number, anchors: ColumnAnchors): Band {
   bands.sort((a, b) => a.x - b.x);
   const first = bands[0];
   if (!first) return 'unknown';
-  if (centerX < first.x - EDGE_TOLERANCE) return 'description';
+  if (rightEdge < first.x - EDGE_TOLERANCE) return 'description';
   let chosen: MoneyBand = first.band;
   for (const entry of bands) {
-    if (centerX >= entry.x - EDGE_TOLERANCE) chosen = entry.band;
+    if (rightEdge >= entry.x - EDGE_TOLERANCE) chosen = entry.band;
   }
   return chosen;
 }
@@ -286,7 +290,7 @@ function readLineContent(
       if (!text) continue;
     }
 
-    const band = bandFor(run.x + run.width / 2, anchors);
+    const band = bandFor(run.x + run.width, anchors);
     if (!looksLikeAmount(text) || band === 'description') {
       texts.push(text);
       continue;
@@ -532,10 +536,22 @@ function looksLikeSummaryLine(trimmed: string, occurrences: SummaryOccurrence[])
   return /\d/.test(trimmed.slice(first.end));
 }
 
+function isPageFurnitureLine(page: Page, line: TextLine, tableTopY: number | undefined): boolean {
+  // Area header di atas header kolom tabel, atau area footer di bagian bawah halaman.
+  if (tableTopY !== undefined && line.y > tableTopY) return true;
+  return line.y < page.height * 0.12;
+}
+
 function findRepeatedLineTexts(pages: Page[]): Set<string> {
   const pagesByText = new Map<string, Set<number>>();
   pages.forEach((page, pageIndex) => {
+    const headerLines = page.lines.filter((line) => isColumnHeader(line));
+    const tableTopY =
+      headerLines.length > 0 ? Math.max(...headerLines.map((line) => line.y)) : undefined;
     for (const line of page.lines) {
+      // Hanya teks header/footer halaman yang boleh dianggap berulang; baris di dalam
+      // tubuh tabel (mis. lanjutan keterangan "A/N ...") tidak boleh ikut dibuang.
+      if (!isPageFurnitureLine(page, line, tableTopY)) continue;
       const normalized = line.text.replace(/\s+/g, ' ').trim();
       if (!normalized) continue;
       if (DATE_FULL_PREFIX.test(normalized) || DATE_SHORT_PREFIX.test(normalized)) continue;

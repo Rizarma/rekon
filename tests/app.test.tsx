@@ -8,6 +8,7 @@ import App, {
   ResultCard,
   type ReportEntry,
 } from '../src/App';
+import { mergeEntriesByKey } from '../src/mergeEntries';
 import {
   DeleteAllDialog,
   DeleteReportDialog,
@@ -15,9 +16,9 @@ import {
   StoragePanel,
   type StoragePanelProps,
 } from '../src/Data';
-import { PdfSourceDialogs } from '../src/PdfViewerDialog';
+import { PdfSourceDialogs, PickerSlot } from '../src/PdfViewerDialog';
 import { readBatch } from '../src/import';
-import type { ImportResult, Row, Statement } from '../src/model';
+import { money, type ImportResult, type Row, type Statement } from '../src/model';
 import {
   buildBcaStatementPdf,
   buildForeignBankPdf,
@@ -1094,6 +1095,14 @@ describe('Dialog Issue #8', () => {
     expect(other).toContain('Pilih Coba simpan lagi untuk mencoba ulang.');
   });
 
+  it('slot status dialog pilih ulang PDF merender state matched dengan pesan PK-5', () => {
+    const html = renderToStaticMarkup(<PickerSlot state="matched" unreadableDetail="" />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('dialog-hint-matched');
+    expect(html).toContain('Berkas cocok dengan laporan tersimpan.');
+    expect(html).not.toContain('Berkas tidak cocok');
+  });
+
   it('dialog pilih ulang PDF menyebut nama berkas, halaman, dan petunjuk kecocokan', () => {
     const html = renderToStaticMarkup(
       <PdfSourceDialogs
@@ -1116,6 +1125,42 @@ describe('Dialog Issue #8', () => {
 });
 
 describe('App', () => {
+  it('mengunci dropzone selama data tersimpan masih dimuat', () => {
+    const html = renderToStaticMarkup(<App />);
+    const tag = /<button[^>]*class="dropzone"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(tag).toContain('disabled');
+  });
+
+  it('tidak menimpa entri di memori saat data tersimpan selesai dimuat belakangan', () => {
+    const emptyResult = (fileName: string): ImportResult => ({
+      fileName,
+      status: 'ok',
+      statements: [],
+      warnings: [],
+    });
+    const loaded: ReportEntry = {
+      key: 'lama',
+      id: 'lama',
+      result: emptyResult('lama.pdf'),
+      saveState: 'saved',
+    };
+    const fresh: ReportEntry = {
+      key: 'baru',
+      id: 'baru',
+      result: emptyResult('baru.pdf'),
+      saveState: 'saved',
+    };
+
+    const merged = mergeEntriesByKey([loaded, fresh], [fresh]);
+    expect(merged.map((entry) => entry.key)).toEqual(['lama', 'baru']);
+    expect(merged[1]).toBe(fresh);
+
+    const sameKey = mergeEntriesByKey([loaded], [{ ...loaded, result: emptyResult('memori.pdf') }]);
+    expect(sameKey).toHaveLength(1);
+    expect(sameKey[0]?.result.fileName).toBe('memori.pdf');
+    expect(sameKey[0]?.key).toBe('lama');
+  });
+
   it('memakai copy penyimpanan baru dan tidak lagi menampilkan tombol Bersihkan hasil', () => {
     const html = renderToStaticMarkup(<App />);
 
@@ -1136,6 +1181,101 @@ describe('App', () => {
 
 // Pastikan ResultCard juga dapat dirender mandiri dengan data tersimpan.
 describe('ResultCard', () => {
+  it('tetap merender blok 0-baris yang punya saldo/peringatan dan menyelaraskan hitungan mata uang', () => {
+    const active: Statement = {
+      provider: 'Jenius',
+      variant: 'format-baru',
+      currency: 'IDR',
+      account: 'Rekening Utama',
+      openingBalance: money(100_000, 'IDR'),
+      closingBalance: money(150_000, 'IDR'),
+      rows: [
+        {
+          date: '2026-11-02',
+          description: 'SETORAN SINTETIS',
+          kind: 'credit',
+          amount: money(50_000, 'IDR'),
+          balance: money(150_000, 'IDR'),
+          pages: [1],
+        },
+      ],
+      warnings: [],
+    };
+    const idle: Statement = {
+      provider: 'Jenius',
+      variant: 'format-baru',
+      currency: 'USD',
+      account: 'Saver',
+      openingBalance: money(5_000, 'USD'),
+      closingBalance: money(5_000, 'USD'),
+      rows: [],
+      warnings: [
+        {
+          code: 'unparsed-line',
+          message: 'Catatan sintetis untuk blok pasif.',
+          severity: 'warning',
+          page: 2,
+        },
+      ],
+    };
+    const result: ImportResult = {
+      fileName: 'jenius-pasif.pdf',
+      status: 'warning',
+      statements: [active, idle],
+      warnings: [
+        {
+          code: 'unparsed-line',
+          message: 'Catatan sintetis untuk blok pasif.',
+          severity: 'warning',
+          page: 2,
+        },
+      ],
+      pageCount: 2,
+    };
+    const entry: ReportEntry = {
+      key: 'jenius-pasif',
+      id: 'jenius-pasif',
+      result,
+      saveState: 'saved',
+    };
+
+    const html = renderToStaticMarkup(<ResultCard entry={entry} />);
+    expect((html.match(/class="statement statement-block"/g) ?? []).length).toBe(2);
+    expect(html).toContain('2 mata uang ditampilkan di blok terpisah dan tidak dijumlahkan.');
+    const chips = [...html.matchAll(/class="currency-chip">([^<]+)</g)].map((match) => match[1]);
+    expect(chips).toEqual(['IDR', 'USD']);
+
+    const saverStart = html.indexOf('aria-label="Mutasi Saver USD"');
+    expect(saverStart).toBeGreaterThanOrEqual(0);
+    const saverHtml = html.slice(saverStart, html.indexOf('</section>', saverStart));
+    expect(saverHtml).toContain('Saldo awal');
+    expect(saverHtml).toContain('USD 50,00');
+    expect(saverHtml).toContain('Saldo akhir');
+    expect(saverHtml).toContain('Catatan sintetis untuk blok pasif.');
+    expect(saverHtml).not.toContain('ledger-table');
+
+    const emptyExtra: Statement = {
+      provider: 'Jenius',
+      variant: 'format-baru',
+      currency: 'EUR',
+      account: 'Kosong',
+      rows: [],
+      warnings: [],
+    };
+    const withoutEmpty = renderToStaticMarkup(
+      <ResultCard
+        entry={{
+          ...entry,
+          result: { ...result, statements: [active, emptyExtra] },
+        }}
+      />,
+    );
+    expect((withoutEmpty.match(/class="statement statement-block"/g) ?? []).length).toBe(1);
+    expect(withoutEmpty).not.toContain('class="file-note"');
+    expect(withoutEmpty).toContain('class="currency-chip">IDR<');
+    expect(withoutEmpty).not.toContain('currency-chip">EUR');
+  });
+
   it('merender laporan tersimpan tanpa handler sebagai tombol nonaktif', async () => {
     const [result] = await readBatch([pdfFile(buildBcaStatementPdf(), 'mandiri.pdf')]);
     const entry = result ? displayEntries([result])[0] : undefined;

@@ -77,6 +77,8 @@ export interface FixtureJeniusOptions {
   mismatch?: FixtureJeniusMismatch | null;
   ambiguous?: boolean;
   includeSgd?: boolean;
+  /** Menambahkan baris ringkasan "Kartu Kredit Tertaut · IDR" di dalam Ringkasan Portofolio. */
+  summaryWithLinkedCard?: boolean;
 }
 
 export interface FixtureJeniusCardOptions {
@@ -91,6 +93,12 @@ export interface FixtureJeniusCardOptions {
   omitRate?: boolean;
   mismatchClosing?: string | null;
   mismatchDebitTotal?: string | null;
+  /** Melunasi melebihi tagihan sehingga Tagihan Baru negatif (lebih bayar). */
+  overpay?: boolean;
+  /** Menambahkan baris Tagihan Sebelumnya kedua dengan nilai berbeda. */
+  conflictingOpening?: string;
+  /** Mengulang Ringkasan Tagihan di halaman pertama dan kedua. */
+  repeatSummary?: boolean;
 }
 
 export interface FixtureGoPayOptions {
@@ -99,6 +107,12 @@ export interface FixtureGoPayOptions {
   mismatchClosing?: string | null;
   mismatchTotalMasuk?: string | null;
   mismatchCount?: string | null;
+  /** Jam, metode, dan nominal baris pertama berada di baris lanjutan terpisah. */
+  splitFieldsForFirstRow?: boolean;
+  /** Menambahkan baris prosa setelah ID transaksi baris pertama. */
+  proseAfterId?: boolean;
+  /** Mengulang heading "Dompet : GoPay Saldo" di halaman kedua. */
+  repeatBlockHeadingOnPage2?: boolean;
 }
 
 export interface FixtureGojekOptions {
@@ -107,6 +121,12 @@ export interface FixtureGojekOptions {
   currency?: string;
   mismatchCount?: string | null;
   mismatchTotal?: string | null;
+  /** Menghilangkan pemisah "PESANAN n" sehingga batas pesanan hanya dari No. Pesanan. */
+  omitOrderSeparators?: boolean;
+  /** Memotong No. Pesanan pertama setelah tanggal tanpa tanda hubung. */
+  numberSplitWithoutHyphen?: boolean;
+  /** Akhiran zona waktu (WIB/WITA/WIT) pada baris Waktu. */
+  timeZone?: string;
 }
 
 export function buildPdf(pages: FixturePage[], options?: FixturePdfOptions): Uint8Array;

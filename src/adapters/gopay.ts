@@ -132,7 +132,7 @@ interface GoPayDraft {
   descriptionParts: string[];
   paymentMethod?: string;
   externalId?: string;
-  nominal: Money;
+  nominal?: Money;
   pages: number[];
   invalid: boolean;
   page: number;
@@ -301,6 +301,18 @@ function classifyEntry(description: string): MutationEntryType {
   return 'other';
 }
 
+/**
+ * Fragmen lanjutan ID transaksi harus mirip ID: satu token tanpa spasi, hanya
+ * huruf/angka/tanda hubung, dan memuat angka atau tanda hubung. Prosa biasa,
+ * alamat, atau label lain tidak boleh ikut tersambung ke externalId.
+ */
+function isIdContinuationFragment(trimmed: string): boolean {
+  if (!trimmed || /\s/.test(trimmed) || trimmed.length > 24) return false;
+  if (!/^[A-Za-z0-9-]+$/.test(trimmed)) return false;
+  // Fragmen ID selalu memuat angka; kata prosa pendek seperti "TOTAL" ditolak.
+  return /[0-9]/.test(trimmed);
+}
+
 function readGoPayLineContent(
   line: TextLine,
   anchors: GoPayAnchors,
@@ -355,13 +367,6 @@ function readGoPayLineContent(
       anchors.nominalX !== undefined && centerX >= anchors.nominalX - EDGE_TOLERANCE;
     if (!inNominalColumn || !looksLikeAmount(text)) {
       texts.push(text);
-      continue;
-    }
-    if (anchors.nominalX === undefined) {
-      fail(
-        'unparsed-line',
-        `Nominal pada halaman ${pageNumber} berada di luar kolom mutasi yang dikenali.`,
-      );
       continue;
     }
     const value = parseMoney(text, currency);
@@ -429,6 +434,15 @@ export function parseGoPay(pages: Page[]): Statement[] {
     currentDraft = null;
     expectingIdContinuation = false;
     if (draft.invalid) return;
+    if (!draft.nominal) {
+      const label = describe(draft.descriptionParts) || 'tanpa keterangan';
+      makeWarn(draft.block)(
+        'missing-amount',
+        `Transaksi "${label}" pada halaman ${draft.page} tidak memiliki nominal yang dapat dibaca; baris dilewati.`,
+        draft.page,
+      );
+      return;
+    }
     const description = describe(draft.descriptionParts);
     const kind: MutationKind = draft.nominal.minor < 0 ? 'debit' : 'credit';
     draft.block.rows.push({
@@ -446,7 +460,9 @@ export function parseGoPay(pages: Page[]): Statement[] {
 
   const switchBlock = (account: string | undefined): void => {
     const key = account ?? '__default__';
-    let block = blocks.get(key);
+    const existing = blocks.get(key);
+    const sameBlock = existing !== undefined && currentBlock === existing;
+    let block = existing;
     if (!block) {
       finalize();
       block = { ...(account ? { account } : {}), rows: [], warnings: [] };
@@ -457,7 +473,9 @@ export function parseGoPay(pages: Page[]): Statement[] {
     }
     currentBlock = block;
     anchors = {};
-    expectingIdContinuation = false;
+    // Heading blok berulang untuk blok yang sama (mis. di halaman baru) tidak boleh
+    // memutus pemulihan ID yang masih berlanjut lintas halaman.
+    if (!sameBlock) expectingIdContinuation = false;
     inSummary = false;
   };
 
@@ -664,22 +682,13 @@ export function parseGoPay(pages: Page[]): Statement[] {
             );
           }
         }
-        if (!content.amount) {
-          const label = describe(content.texts) || 'tanpa keterangan';
-          makeWarn(rowBlock)(
-            'missing-amount',
-            `Transaksi "${label}" pada halaman ${page.number} tidak memiliki nominal yang dapat dibaca; baris dilewati.`,
-            page.number,
-          );
-          continue;
-        }
         currentDraft = {
           block: rowBlock,
           date: parsedDate,
           ...(time ? { time } : {}),
           descriptionParts: [...content.texts],
           ...(content.methodText ? { paymentMethod: content.methodText } : {}),
-          nominal: content.amount,
+          ...(content.amount ? { nominal: content.amount } : {}),
           pages: [page.number],
           invalid: content.fatal,
           page: page.number,
@@ -688,10 +697,14 @@ export function parseGoPay(pages: Page[]): Statement[] {
       }
 
       if (expectingIdContinuation && currentDraft) {
-        const fragment = trimmed.replace(/\s+/g, '');
-        if (fragment) {
+        if (isIdContinuationFragment(trimmed)) {
+          const fragment = trimmed.replace(/\s+/g, '');
           currentDraft.externalId = `${currentDraft.externalId ?? ''}${fragment}`;
           if (!currentDraft.pages.includes(page.number)) currentDraft.pages.push(page.number);
+        } else {
+          // Bukan fragmen ID (prosa/deskripsi/footer): hentikan mode lanjutan dan abaikan
+          // baris ini agar tidak mencemari ID maupun keterangan transaksi.
+          expectingIdContinuation = false;
         }
         continue;
       }
@@ -708,18 +721,38 @@ export function parseGoPay(pages: Page[]): Statement[] {
       }
 
       const draft = currentDraft;
-      const contributed = content.texts.length > 0 || content.fatal;
+      const contributed =
+        content.texts.length > 0 ||
+        content.timeText !== undefined ||
+        content.methodText !== undefined ||
+        content.amount !== undefined ||
+        content.fatal;
       if (!contributed) continue;
       if (!draft.pages.includes(page.number)) draft.pages.push(page.number);
       draft.descriptionParts.push(...content.texts);
       draft.invalid = draft.invalid || content.fatal;
+      if (content.timeText !== undefined && !draft.time) {
+        if (isValidTime(content.timeText)) draft.time = content.timeText;
+        else {
+          makeWarn(draft.block)(
+            'unparsed-line',
+            `Jam "${content.timeText}" pada halaman ${page.number} tidak dikenali dan diabaikan.`,
+            page.number,
+          );
+        }
+      }
+      if (content.methodText && !draft.paymentMethod) draft.paymentMethod = content.methodText;
       if (content.amount) {
-        draft.invalid = true;
-        makeWarn(draft.block)(
-          'unparsed-line',
-          `Baris lanjutan halaman ${page.number} memuat nominal tambahan untuk transaksi yang sama.`,
-          page.number,
-        );
+        if (draft.nominal) {
+          draft.invalid = true;
+          makeWarn(draft.block)(
+            'unparsed-line',
+            `Baris lanjutan halaman ${page.number} memuat nominal tambahan untuk transaksi yang sama.`,
+            page.number,
+          );
+        } else {
+          draft.nominal = content.amount;
+        }
       }
     }
   }

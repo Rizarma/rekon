@@ -764,6 +764,7 @@ export function buildJeniusStatementPdf(options = {}) {
       'e-Card IDR 712,500.00',
       'Rekening Utama USD 85.00',
       ...(includeSgd ? ['Saver SGD 550.00'] : []),
+      ...(options.summaryWithLinkedCard ? ['Kartu Kredit Tertaut · IDR'] : []),
       'Kartu Kredit Tertaut IDR 3,500,000.00',
     ];
     for (const line of lines) addText(line, 40, 9, 14);
@@ -1020,7 +1021,7 @@ export function buildJeniusCreditCardPdf(options = {}) {
         posted: '05/11',
         desc: 'PEMBAYARAN TAGIHAN',
         category: 'repayment',
-        minor: 150000000,
+        minor: options.overpay ? 250000000 : 150000000,
       },
     );
     if (!options.noInterestFee) {
@@ -1116,6 +1117,32 @@ export function buildJeniusCreditCardPdf(options = {}) {
       ? `Asal ${origin.currency} ${origin.amountText} · kurs ${origin.rateText}`
       : `Asal ${origin.currency} ${origin.amountText} · kurs tidak tersedia`;
 
+  // Ringkasan tagihan: hanya untuk opening/closing/totals, bukan transaksi.
+  const summaryLines = [];
+  if (!omitBalances) {
+    summaryLines.push(['Tagihan Sebelumnya', formatMinorUs(openingMinor)]);
+    if (options.conflictingOpening) {
+      summaryLines.push(['Tagihan Sebelumnya', options.conflictingOpening]);
+    }
+  }
+  if (purchaseTotal > 0) {
+    summaryLines.push([
+      'Total Pembelian',
+      options.mismatchDebitTotal ?? formatMinorUs(purchaseTotal),
+    ]);
+  }
+  if (repaymentTotal > 0) summaryLines.push(['Total Pembayaran', formatMinorUs(repaymentTotal)]);
+  if (interestTotal > 0) summaryLines.push(['Total Bunga', formatMinorUs(interestTotal)]);
+  if (feeTotal > 0) summaryLines.push(['Total Biaya', formatMinorUs(feeTotal)]);
+  if (!omitBalances) summaryLines.push(['Tagihan Baru', closingText]);
+  const emitSummary = () => {
+    addTextContinuation('Ringkasan Tagihan');
+    for (const [label, value] of summaryLines) {
+      current.runs.push(textRun(`${label} : ${value}`, 40, y, 9));
+      y += 14;
+    }
+  };
+
   // Halaman 1
   startPage(1);
   addColumnHeader();
@@ -1127,6 +1154,7 @@ export function buildJeniusCreditCardPdf(options = {}) {
     addRowLine(row.date, row.posted, row.desc, row.minor);
     if (row.cont) addTextContinuation(row.cont);
   }
+  if (options.repeatSummary) emitSummary();
 
   // Halaman 2
   startPage(2);
@@ -1143,24 +1171,7 @@ export function buildJeniusCreditCardPdf(options = {}) {
     if (row.cont) addTextContinuation(row.cont);
   }
 
-  // Ringkasan tagihan: hanya untuk opening/closing/totals, bukan transaksi.
-  addTextContinuation('Ringkasan Tagihan');
-  const summaryLines = [];
-  if (!omitBalances) summaryLines.push(['Tagihan Sebelumnya', formatMinorUs(openingMinor)]);
-  if (purchaseTotal > 0) {
-    summaryLines.push([
-      'Total Pembelian',
-      options.mismatchDebitTotal ?? formatMinorUs(purchaseTotal),
-    ]);
-  }
-  if (repaymentTotal > 0) summaryLines.push(['Total Pembayaran', formatMinorUs(repaymentTotal)]);
-  if (interestTotal > 0) summaryLines.push(['Total Bunga', formatMinorUs(interestTotal)]);
-  if (feeTotal > 0) summaryLines.push(['Total Biaya', formatMinorUs(feeTotal)]);
-  if (!omitBalances) summaryLines.push(['Tagihan Baru', closingText]);
-  for (const [label, value] of summaryLines) {
-    current.runs.push(textRun(`${label} : ${value}`, 40, y, 9));
-    y += 14;
-  }
+  emitSummary();
 
   if (y >= 790) throw new Error('Tata letak fixture Jenius CC melewati batas halaman.');
   return buildPdf(pages);
@@ -1234,6 +1245,17 @@ export function buildGoPayStatementPdf(options = {}) {
     y += 20;
   };
 
+  const emitIdLines = (row) => {
+    const skipId = options.omitOneId === true && row.omitId === true;
+    if (skipId || !row.idParts) return;
+    current.runs.push(textRun(`ID Transaksi : ${row.idParts[0]}`, 40, y, 8));
+    y += 14;
+    for (const part of row.idParts.slice(1)) {
+      current.runs.push(textRun(part, 40, y, 8));
+      y += 14;
+    }
+  };
+
   const emitRow = (row) => {
     current.runs.push(
       textRun(row.date, GOPAY.date, y, 9),
@@ -1243,15 +1265,23 @@ export function buildGoPayStatementPdf(options = {}) {
       rightRun(formatSignedUs(row.minor), GOPAY.nominalRight, y, 9),
     );
     y += 16;
-    const skipId = options.omitOneId === true && row.omitId === true;
-    if (!skipId && row.idParts) {
-      current.runs.push(textRun(`ID Transaksi : ${row.idParts[0]}`, 40, y, 8));
-      y += 14;
-      for (const part of row.idParts.slice(1)) {
-        current.runs.push(textRun(part, 40, y, 8));
-        y += 14;
-      }
-    }
+    emitIdLines(row);
+  };
+
+  // Baris tanggal + keterangan dulu; jam, metode, dan nominal pada baris lanjutan terpisah.
+  const emitSplitRow = (row) => {
+    current.runs.push(
+      textRun(row.date, GOPAY.date, y, 9),
+      textRun(row.desc, GOPAY.description, y, 9),
+    );
+    y += 16;
+    current.runs.push(
+      textRun(row.time, GOPAY.time, y, 9),
+      textRun(row.method, GOPAY.method, y, 9),
+      rightRun(formatSignedUs(row.minor), GOPAY.nominalRight, y, 9),
+    );
+    y += 16;
+    emitIdLines(row);
   };
 
   const emitSummary = (rows, openingMinor, overrides = {}) => {
@@ -1362,12 +1392,21 @@ export function buildGoPayStatementPdf(options = {}) {
   // Halaman 1: awal blok GoPay Saldo; ID transaksi ketiga dimulai di sini.
   startPage(1);
   addBlockHeading('GoPay Saldo');
-  emitRow(saldoRows[0]);
+  if (options.splitFieldsForFirstRow) emitSplitRow(saldoRows[0]);
+  else emitRow(saldoRows[0]);
+  if (options.proseAfterId) {
+    current.runs.push(textRun('KETERANGAN TAMBAHAN BUKAN ID', 40, y, 8));
+    y += 14;
+  }
   emitRow(saldoRows[1]);
   emitRow(saldoRows[2]);
 
   // Halaman 2: lanjutan ID lintas halaman, sisa GoPay Saldo + ringkasan, lalu awal GoPay Tabungan.
   startPage(2);
+  if (options.repeatBlockHeadingOnPage2) {
+    current.runs.push(textRun('Dompet : GoPay Saldo', 40, y, 10));
+    y += 18;
+  }
   addColumnHeader();
   current.runs.push(textRun('03', 40, y, 8));
   y += 14;
@@ -1512,15 +1551,19 @@ export function buildGojekOrderHistoryPdf(options = {}) {
     y += step;
   };
 
+  const withZone = (when) => (options.timeZone ? `${when} ${options.timeZone}` : when);
   const emitOrder = (order, index) => {
-    addLine(`PESANAN ${index + 1}`, 10, 18);
-    if (order.numberWrap) {
+    if (!options.omitOrderSeparators) addLine(`PESANAN ${index + 1}`, 10, 18);
+    if (index === 0 && options.numberSplitWithoutHyphen) {
+      addLine('No. Pesanan : ORD-20261221');
+      addLine('-0042');
+    } else if (order.numberWrap) {
       addLine(`No. Pesanan : ${order.numberWrap[0]}`);
       addLine(order.numberWrap[1]);
     } else if (order.number) {
       addLine(`No. Pesanan : ${order.number}`);
     }
-    addLine(`Waktu : ${order.when}`);
+    addLine(`Waktu : ${withZone(order.when)}`);
     addLine(`Layanan : ${order.service}`);
     if (order.method) addLine(`Metode Pembayaran : ${order.method}`);
     addLine(`Keterangan : ${order.desc}`);
@@ -1538,13 +1581,13 @@ export function buildGojekOrderHistoryPdf(options = {}) {
     startPage(1);
     emitOrder(orders[0], 0);
     emitOrder(orders[1], 1);
-    addLine('PESANAN 3', 10, 18);
+    if (!options.omitOrderSeparators) addLine('PESANAN 3', 10, 18);
     addLine(`No. Pesanan : ${orders[2].pageBreakNumber}`);
 
     // Halaman 2: lanjutan nomor pesanan 3, sisa pesanan, dan ringkasan.
     startPage(2);
     addLine(orders[2].numberTail);
-    addLine(`Waktu : ${orders[2].when}`);
+    addLine(`Waktu : ${withZone(orders[2].when)}`);
     addLine(`Layanan : ${orders[2].service}`);
     if (orders[2].method) addLine(`Metode Pembayaran : ${orders[2].method}`);
     addLine(`Keterangan : ${orders[2].desc}`);

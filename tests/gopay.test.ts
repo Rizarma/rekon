@@ -251,6 +251,55 @@ describe('Adapter GoPay', () => {
     expect(JSON.stringify(saldoRows[2])).not.toContain('GP-20261207-00 03');
   });
 
+  it('membaca jam, metode, dan nominal pada baris lanjutan terpisah dari baris tanggal', async () => {
+    const result = await readGoPay({ splitFieldsForFirstRow: true }, 'gopay-baris-lanjutan.pdf');
+    expect(result?.status).toBe('ok');
+    expect(result?.warnings).toEqual([]);
+    const saldoRows = rowsOf(result?.statements[0]);
+    expect(saldoRows).toHaveLength(6);
+    expect(saldoRows[0]).toMatchObject({
+      date: '2026-12-02',
+      time: '09:15',
+      paymentMethod: 'QRIS',
+      description: 'PEMBAYARAN QRIS KEDAI SINTETIS',
+      externalId: 'GP-20261202-0001',
+      entryType: 'payment',
+      kind: 'debit',
+      amount: { minor: -3_200_000, currency: 'IDR' },
+      pages: [1],
+    });
+    expect(result?.statements[1]?.rows).toHaveLength(4);
+    expect((result?.statements ?? []).flatMap((statement) => validate(statement))).toEqual([]);
+  });
+
+  it('tidak menelan prosa setelah ID transaksi sebagai fragmen ID atau keterangan', async () => {
+    const result = await readGoPay({ proseAfterId: true }, 'gopay-prosa-setelah-id.pdf');
+    expect(result?.status).toBe('ok');
+    expect(result?.warnings).toEqual([]);
+    const saldoRows = rowsOf(result?.statements[0]);
+    expect(saldoRows).toHaveLength(6);
+    expect(saldoRows[0]?.externalId).toBe('GP-20261202-0001');
+    expect(saldoRows[0]?.description).toBe('PEMBAYARAN QRIS KEDAI SINTETIS');
+    expect(saldoRows[1]?.externalId).toBe('GP-20261205-0002');
+    expect(JSON.stringify(result)).not.toContain('KETERANGAN TAMBAHAN BUKAN ID');
+  });
+
+  it('mempertahankan lanjutan ID lintas halaman saat heading blok yang sama berulang', async () => {
+    const result = await readGoPay(
+      { repeatBlockHeadingOnPage2: true },
+      'gopay-heading-berulang.pdf',
+    );
+    expect(result?.status).toBe('ok');
+    expect(result?.warnings).toEqual([]);
+    const saldoRows = rowsOf(result?.statements[0]);
+    expect(saldoRows).toHaveLength(6);
+    expect(saldoRows[2]).toMatchObject({
+      externalId: 'GP-20261207-0003',
+      pages: [1, 2],
+    });
+    expect(saldoRows.every((row) => row.externalId?.match(/^(GP|GT)-\d{8}-\d{4}$/))).toBe(true);
+  });
+
   it('membedakan top-up, pembayaran, bunga, dan pajak (pajak bunga diprioritaskan sebagai pajak)', async () => {
     const result = await readGoPay();
     const allRows = (result?.statements ?? []).flatMap((statement) => statement.rows);

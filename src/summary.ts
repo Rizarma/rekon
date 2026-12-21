@@ -314,7 +314,11 @@ function pad2(value: number): string {
 }
 
 function formatTime12h(time: string): string | null {
-  const match = /^(\d{1,2})[:.](\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(time.trim());
+  const trimmed = time.trim();
+  const zoneMatch = /^(.*?)\s+(WIB|WITA|WIT)$/i.exec(trimmed);
+  const core = zoneMatch ? (zoneMatch[1] ?? '').trim() : trimmed;
+  const zone = zoneMatch ? ` ${(zoneMatch[2] ?? '').toUpperCase()}` : '';
+  const match = /^(\d{1,2})[:.](\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(core);
   if (!match) return null;
   let hour = Number(match[1]);
   const minute = Number(match[2]);
@@ -329,7 +333,7 @@ function formatTime12h(time: string): string | null {
     return null;
   }
   const displayHour = hour % 12 === 0 ? 12 : hour % 12;
-  return `${displayHour}:${pad2(minute)} ${hour < 12 ? 'AM' : 'PM'}`;
+  return `${displayHour}:${pad2(minute)} ${hour < 12 ? 'AM' : 'PM'}${zone}`;
 }
 
 /**
