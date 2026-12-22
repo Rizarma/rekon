@@ -166,7 +166,7 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
       'Impor laporan lebih dulu agar Rekon bisa memetakan perpindahan dana.',
     );
     expect(noReports).toContain('Tambah laporan');
-    expect(noReports).not.toContain('Filter tampilan');
+    expect(noReports).not.toContain('View filters');
 
     const onlyEstimates = renderToStaticMarkup(
       <PetaView
@@ -193,7 +193,7 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
     expect(html).toContain('PETA ALIRAN DANA');
     expect(html).toContain('Peta aliran dana');
     expect(html).toContain('Pilih jalur untuk melihat transaksi dan bukti sumbernya.');
-    expect(html).toContain('Filter tampilan');
+    expect(html).toContain('View filters');
     expect(html).toContain('Rp78.500,00');
     expect(html).toContain('Transfer internal Rp450.000,00 (tidak menambah Pengeluaran)');
     expect(html).toContain(
@@ -214,7 +214,7 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
     expect(html).toContain('BUKTI SUMBER JALUR');
     expect(html).toContain('Transaksi pada jalur ini (1)');
     expect(html).toContain('contoh-dompet-desember.pdf');
-    expect(html).toContain('Buka halaman 4 dari contoh-dompet-desember.pdf');
+    expect(html).toContain('Open page 4 of contoh-dompet-desember.pdf');
   });
 
   it('membuka drawer bukti sumber jalur dengan nama berkas, halaman, dan tombol ke PdfSourceDialogs', () => {
@@ -244,8 +244,8 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
     expect(html).toContain('Transaksi pada jalur ini (1)');
     expect(html).toContain('Bukti sumber');
     expect(html).toContain('contoh-dompet-desember.pdf');
-    expect(html).toContain('Halaman 4');
-    expect(html).toContain('aria-label="Buka halaman 4 dari contoh-dompet-desember.pdf"');
+    expect(html).toContain('Page 4');
+    expect(html).toContain('aria-label="Open page 4 of contoh-dompet-desember.pdf"');
     expect(html).toContain('Tutup');
     expect(html).toContain(
       'Jalur ini menunjukkan belanja dari rekening/dompet ini ke tujuan tersebut. Nominal dihitung sekali dalam Pengeluaran.',
@@ -273,8 +273,8 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
     expect(html).toContain('Masuk ke Dompet Contoh');
     expect(html).toContain('contoh-bank-desember.pdf');
     expect(html).toContain('contoh-dompet-desember.pdf');
-    expect(html).toContain('Halaman 1');
-    expect(html).toContain('Halaman 4');
+    expect(html).toContain('Page 1');
+    expect(html).toContain('Page 4');
   });
 
   it('menyediakan SVG tiga kolom yang bisa difokus dan diaktifkan lewat keyboard serta daftar jalur', () => {

@@ -96,7 +96,7 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
     expect(html).toContain('BCA · Rekening Contoh A');
     expect(html).toContain('REKENING CONTOH B');
     expect(html).toContain('contoh-mutasi-utama-des.pdf');
-    expect(html).toContain('Buka halaman 5 dari contoh-mutasi-utama-des.pdf');
+    expect(html).toContain('Open page 5 of contoh-mutasi-utama-des.pdf');
     expect(html).toContain('>Tandai sekali</button>');
     expect(html).toContain('>Ingat rekening tujuan</button>');
     expect(html).toContain('>Bukan transfer internal</button>');

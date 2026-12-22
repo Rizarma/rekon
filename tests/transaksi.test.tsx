@@ -22,6 +22,7 @@ import { emptyRules, type Rules } from '../src/store';
 import { FilterBar } from '../src/ui/FilterBar';
 import { buildFilterOptions, normalizeFilters, type FilterState } from '../src/ui/filters';
 import { AppNav } from '../src/ui/AppNav';
+import { categoryLabel } from '../src/ui/categories';
 import { StoredRulesPanel } from '../src/views/StoredRulesPanel';
 import { TransaksiView } from '../src/views/TransaksiView';
 
@@ -165,51 +166,50 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onClearProject={() => undefined}
       />,
     );
-    expect(html).toContain('Bulan');
-    expect(html).toContain('Mata uang');
-    expect(html).toContain('Penanda proyek');
-    expect(html).toContain('aria-label="Bulan lebih lama"');
-    expect(html).toContain('aria-label="Bulan lebih baru"');
-    expect(html).toContain('Desember 2026');
+    expect(html).toContain('Month');
+    expect(html).toContain('Currency');
+    expect(html).toContain('Project tag');
+    expect(html).toContain('aria-label="Previous month"');
+    expect(html).toContain('aria-label="Next month"');
+    expect(html).toContain('December 2026');
     expect(html).toMatch(/<option[^>]*value="IDR"[^>]*selected/);
-    expect(html).toContain('Semua transaksi');
-    expect(html).toContain('Tanpa penanda proyek');
+    expect(html).toContain('All transactions');
+    expect(html).toContain('No project tag');
     expect(html).toContain('Proyek Contoh A');
   });
 
   it('menampilkan tabel transaksi dengan prioritas Kategori, sumber, Penanda proyek, bukti, dan baris non-Pengeluaran', () => {
     const html = renderTransaksi();
 
-    expect(html).toContain('DAFTAR TRANSAKSI');
-    expect(html).toContain('Daftar transaksi');
-    expect(html).toContain('Tabel daftar transaksi');
-    expect(html).toContain('Menampilkan 1-5 dari 5 transaksi');
+    expect(html).toContain('Every transaction Rekon counts, with source evidence you can open.');
+    expect(html).toContain('Transactions table');
+    expect(html).toContain('Showing 1-5 of 5 transactions');
     expect(html).not.toContain('PEMBELIAN NOVEMBER');
-    expect(html).not.toContain('Tidak ada transaksi untuk filter ini.');
+    expect(html).not.toContain('No transactions for this filter.');
 
-    expect(html).toContain('class="category-trigger"');
-    expect(html).toContain('Lainnya');
-    expect(html).toContain('Sumber kategori: Koreksi transaksi');
-    expect(html).toContain('Makan &amp; minum');
-    expect(html).toContain('Sumber kategori: Aturan merchant');
+    expect(html).toContain('category-trigger');
+    expect(html).toContain('Other');
+    expect(html).toContain('Category source: Transaction correction');
+    expect(html).toContain('Food &amp; dining');
+    expect(html).toContain('Category source: Merchant rule');
     expect(html).toContain('Proyek Contoh A');
-    expect(html).toContain('+ Penanda proyek');
-    expect(html).toContain('class="project-trigger project-trigger-empty"');
-    expect(html).toContain('Tidak berlaku');
-    expect(html).toContain('Perlu ditinjau');
-    expect(html).toContain('Dana belum terlacak');
-    expect(html).toContain('class="evidence-toggle"');
-    expect(html).toContain('1 bukti');
-    expect(html).toContain('Tampilkan:');
-    expect(html).toContain('Bulan');
+    expect(html).toContain('+ Project tag');
+    expect(html).toContain('project-trigger-empty');
+    expect(html).toContain('Not applicable');
+    expect(html).toContain('Needs review');
+    expect(html).toContain('Untracked funds');
+    expect(html).toContain('evidence-toggle');
+    expect(html).toContain('1 evidence');
+    expect(html).toContain('Show');
+    expect(html).toContain('Month');
   });
 
   it('menyaring dengan Penanda proyek dan menyediakan tombol Hapus filter Penanda proyek', () => {
     const html = renderTransaksi(baseFilters({ project: 'Proyek Contoh A' }));
 
-    expect(html).toContain('Hapus filter Penanda proyek');
-    expect(html).toContain('Menampilkan 1-1 dari 1 transaksi');
-    expect(html).toContain('Lainnya');
+    expect(html).toContain('Clear project filter');
+    expect(html).toContain('Showing 1-1 of 1 transactions');
+    expect(html).toContain('Other');
     expect(html).not.toContain('TRANSFER KE REKENING CONTOH B');
     expect(html).not.toContain('Rp25.000,00');
     expect(html).not.toContain('Rp50.000,00');
@@ -242,9 +242,9 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onSaveProjectTag={async () => true}
       />,
     );
-    expect(noData).toContain('Belum ada transaksi untuk ditampilkan.');
-    expect(noData).toContain('Impor laporan lebih dulu.');
-    expect(noData).toContain('Tambah laporan');
+    expect(noData).toContain('No transactions yet.');
+    expect(noData).toContain('Import a report first.');
+    expect(noData).toContain('Add a report');
 
     const emptyFilter = renderToStaticMarkup(
       <TransaksiView
@@ -261,9 +261,9 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onSaveProjectTag={async () => true}
       />,
     );
-    expect(emptyFilter).toContain('Tidak ada transaksi untuk filter ini.');
-    expect(emptyFilter).toContain('Ubah bulan, mata uang, atau Penanda proyek.');
-    expect(emptyFilter).toContain('Hapus filter Penanda proyek');
+    expect(emptyFilter).toContain('No transactions for this filter.');
+    expect(emptyFilter).toContain('Change the month, currency, or project tag.');
+    expect(emptyFilter).toContain('Clear project filter');
   });
 
   it('merender dialog Ubah kategori dengan 10 pilihan, rantai prioritas, dan dua aksi simpan', () => {
@@ -286,29 +286,32 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
       />,
     );
 
-    expect(html).toContain('Ubah kategori');
+    expect(html).toContain('Change category');
     expect(html).toContain('12/12/2026');
     expect(html).toContain('PEMBELIAN KEDAI CONTOH');
     expect(html).toContain('Rp45.000,00');
-    expect(html).toContain('Sumber kategori:');
-    expect(html).toContain('Koreksi transaksi');
-    expect(html).toContain('Aturan merchant');
-    expect(html).toContain('Bawaan');
-    expect(html).toContain('<legend>Pilih kategori</legend>');
+    expect(html).toContain('Category source:');
+    expect(html).toContain('Transaction correction');
+    expect(html).toContain('Merchant rule');
+    expect(html).toContain('Default');
+    expect(html).toContain('<legend>Choose a category</legend>');
     for (const category of BUILT_IN_CATEGORIES) {
-      expect(html).toContain(category.name.replaceAll('&', '&amp;'));
+      const label = categoryLabel(category.id, category.name);
+      expect(html).toContain(label.replaceAll('&', '&amp;'));
     }
     expect(html).toContain(
-      'Gunakan Kategori ini untuk transaksi dari merchant yang sama. Koreksi pada masing-masing transaksi tetap diutamakan.',
+      'Use this Category for transactions from the same merchant. A correction on an individual transaction still takes priority.',
     );
     expect(html).toContain(
-      'Berlaku untuk 2 transaksi lain di merchant ini (semua bulan) yang belum punya koreksi khusus.',
+      'Applies to 2 other transactions from this merchant (all months) that do not have their own correction.',
     );
-    expect(html).toContain('Koreksi khusus transaksi ini akan dilepas agar mengikuti aturan baru.');
-    expect(html).toContain('>Hapus koreksi khusus</button>');
-    expect(html).toContain('>Batal</button>');
-    expect(html).toContain('>Simpan aturan merchant</button>');
-    expect(html).toContain('>Simpan untuk transaksi ini</button>');
+    expect(html).toContain(
+      'The correction for this transaction will be removed so it follows the new rule.',
+    );
+    expect(html).toContain('>Remove transaction correction</button>');
+    expect(html).toContain('>Cancel</button>');
+    expect(html).toContain('>Save merchant rule</button>');
+    expect(html).toContain('>Save for this transaction</button>');
   });
 
   it('menonaktifkan aturan merchant bila nama merchant tidak terbaca', () => {
@@ -329,9 +332,11 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onRemoveCorrection={() => undefined}
       />,
     );
-    expect(html).toContain('Aturan merchant tidak tersedia karena nama merchant tidak terbaca.');
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Simpan aturan merchant<\/button>/);
-    expect(html).not.toContain('Hapus koreksi khusus');
+    expect(html).toContain(
+      'Merchant rules are unavailable because no merchant name could be read.',
+    );
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Save merchant rule<\/button>/);
+    expect(html).not.toContain('Remove transaction correction');
   });
 
   it('merender dialog Penanda proyek dengan opsi tanpa penanda, registry tag, dan input tag baru', () => {
@@ -348,20 +353,17 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onSave={() => undefined}
       />,
     );
-    expect(html).toContain('Penanda proyek');
+    expect(html).toContain('Project tag');
     expect(html).toContain(
-      'Opsional. Tambahkan penanda untuk menyaring biaya yang terkait dengan pekerjaan tertentu.',
+      'Optional. Add a tag to filter costs tied to a specific job. Project tags are separate from Category and apply only to this transaction.',
     );
-    expect(html).toContain(
-      'Penanda proyek terpisah dari Kategori dan hanya berlaku untuk transaksi ini.',
-    );
-    expect(html).toContain('Tanpa penanda proyek');
+    expect(html).toContain('No project tag');
     expect(html).toContain('Proyek Contoh A');
     expect(html).toContain('Proyek Lama');
-    expect(html).toContain('Buat penanda baru');
-    expect(html).toContain('placeholder="Masukkan nama penanda"');
-    expect(html).toContain('>Batal</button>');
-    expect(html).toContain('>Simpan penanda</button>');
+    expect(html).toContain('Create a new tag');
+    expect(html).toContain('placeholder="Enter a tag name"');
+    expect(html).toContain('>Cancel</button>');
+    expect(html).toContain('>Save tag</button>');
   });
 
   it('menampilkan aturan merchant tersimpan, jumlah pemakaian, dan dialog hapus aturan', () => {
@@ -377,7 +379,7 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     );
     expect(html).toContain('Merchant rules (1)');
     expect(html).toContain('PEMBELIAN KEDAI CONTOH');
-    expect(html).toContain('Makan &amp; minum');
+    expect(html).toContain('Food &amp; dining');
     expect(html).toContain('1 transaction use this rule');
     expect(html).toContain('>Delete rule</button>');
     expect(html).toContain('1 transaction correction');

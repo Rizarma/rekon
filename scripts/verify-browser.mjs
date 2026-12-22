@@ -734,6 +734,221 @@ async function main() {
     await picker.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
     await picker.waitFor({ state: 'hidden' });
 
+    /* ---------- Transactions desktop: filters, evidence, Category & Project tag ---------- */
+    await page.locator('.sy-rail__item[href="#/transaksi"]').click();
+    await page.waitForSelector('#transaksi-heading');
+    await page.waitForSelector('.sy-tx-table tr.tx-row');
+    assert.equal(normalize(await page.locator('#transaksi-heading').innerText()), 'Transactions');
+    assert.equal(
+      normalize(await page.locator('.sy-top__copy .sy-eyebrow').innerText()),
+      'TRANSACTIONS / ALL',
+    );
+    assert.match(
+      normalize(await page.locator('.sy-page-lead').innerText()),
+      /Every transaction Rekon counts, with source evidence you can open\./,
+    );
+    assert.equal(
+      await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+      '#/transaksi',
+    );
+    assert.deepEqual(await textList(page.locator('.sy-filterbar .sy-filter-label')), [
+      'Month',
+      'Currency',
+      'Project tag',
+    ]);
+    assert.equal(
+      await page
+        .locator('.sy-filter-field.filter-field-month')
+        .locator('button[aria-label="Previous month"]')
+        .count(),
+      1,
+    );
+    assert.equal(await page.locator('button[aria-label="Next month"]').count(), 1);
+    assert.deepEqual(await textList(page.locator('.sy-tx-table thead th')), [
+      'Date',
+      'Description',
+      'Category',
+      'Project tag',
+      'Amount',
+      'Evidence',
+    ]);
+    assert.deepEqual(await textList(page.locator('#filter-kind option')), [
+      'All transaction types',
+      'Spending',
+      'Income',
+      'Internal transfers',
+      'Card principal repayments',
+      'Interest & fees',
+      'Untracked funds',
+      'Needs review',
+    ]);
+    assert.match(
+      normalize(await page.locator('.sy-tx-range').innerText()),
+      /^Showing 1-\d+ of \d+ transactions$/,
+    );
+    const initialTxCount = await page.locator('.sy-tx-table tr.tx-row').count();
+    assert.ok(initialTxCount > 0, 'Transactions should show rows for the current filter.');
+    assert.equal(await page.locator('.transaksi-done').count(), 1);
+    assert.equal(
+      normalize(await page.locator('.transaksi-done').innerText()),
+      'All transactions shown.',
+    );
+
+    await page.selectOption('#filter-kind', 'pengeluaran');
+    await page.waitForFunction(() => {
+      const rows = [...document.querySelectorAll('.sy-tx-table tr.tx-row')];
+      return (
+        rows.length > 0 &&
+        rows.every((row) =>
+          ['Spending', 'Interest & fees'].includes(
+            row.querySelector('.entry-tag')?.textContent?.trim() ?? '',
+          ),
+        )
+      );
+    });
+    const spendingTags = await textList(page.locator('.sy-tx-table tr.tx-row .entry-tag'));
+    assert.ok(spendingTags.includes('Spending'));
+    await page.selectOption('#filter-kind', 'semua');
+    await page.waitForFunction(
+      (expectedCount) =>
+        document.querySelectorAll('.sy-tx-table tr.tx-row').length === expectedCount,
+      initialTxCount,
+    );
+
+    const firstCategoryButton = page.locator('.tx-row .category-trigger').first();
+    await firstCategoryButton.click();
+    const categoryDialog = page.locator('dialog.category-dialog');
+    await categoryDialog.waitFor({ state: 'visible' });
+    assert.equal(
+      normalize(await categoryDialog.locator('#category-dialog-title').innerText()),
+      'Change category',
+    );
+    assert.equal(await activeText(page), 'Cancel');
+    await assertNoGradients(page, 'Desktop Category dialog');
+    await assertContrast(page, 'Desktop Category dialog');
+    await categoryDialog.locator('input[name="category-choice"][value="hiburan"]').check();
+    await categoryDialog
+      .locator('.sy-btn--primary.dialog-btn', { hasText: 'Save for this transaction' })
+      .click();
+    await categoryDialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() =>
+      document.querySelector('.tx-row .category-trigger')?.textContent?.includes('Entertainment'),
+    );
+    assert.match(
+      normalize(await page.locator('.tx-row .category-trigger').first().innerText()),
+      /Entertainment/,
+    );
+    assert.match(
+      normalize(await page.locator('.tx-row .category-source').first().innerText()),
+      /Category source: Transaction correction/,
+    );
+    assert.match(
+      normalize(await page.locator('#results-live').innerText()),
+      /Category saved for this transaction\./,
+    );
+
+    await page.locator('.tx-row .category-trigger').first().click();
+    await categoryDialog.waitFor({ state: 'visible' });
+    await categoryDialog.locator('button', { hasText: 'Remove transaction correction' }).click();
+    await categoryDialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() =>
+      document.querySelector('.tx-row .category-source')?.textContent?.includes('Default'),
+    );
+    assert.match(
+      normalize(await page.locator('.tx-row .category-source').first().innerText()),
+      /Category source: Default/,
+    );
+
+    await page.locator('.tx-row .category-trigger').first().click();
+    await categoryDialog.waitFor({ state: 'visible' });
+    await categoryDialog.locator('input[name="category-choice"][value="makan-minum"]').check();
+    await categoryDialog.locator('button', { hasText: 'Save merchant rule' }).click();
+    await categoryDialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() =>
+      document.querySelector('.tx-row .category-source')?.textContent?.includes('Merchant rule'),
+    );
+    assert.match(
+      normalize(await page.locator('.tx-row .category-trigger').first().innerText()),
+      /Food & dining/,
+    );
+    assert.match(
+      normalize(await page.locator('#results-live').innerText()),
+      /Merchant rule saved in this browser\./,
+    );
+
+    const emptyProjectTrigger = page.locator('.tx-row .project-trigger-empty').first();
+    await emptyProjectTrigger.click();
+    const tagDialog = page.locator('dialog.project-tag-dialog');
+    await tagDialog.waitFor({ state: 'visible' });
+    assert.equal(
+      normalize(await tagDialog.locator('#project-tag-dialog-title').innerText()),
+      'Project tag',
+    );
+    assert.equal(await activeText(page), 'Cancel');
+    await tagDialog.locator('.sy-btn--primary.dialog-btn', { hasText: 'Save tag' }).click();
+    await tagDialog
+      .locator('.dialog-error-text', { hasText: 'Enter a project tag name.' })
+      .waitFor();
+    await tagDialog.locator('#new-project-tag').fill('Proyek Uji');
+    await tagDialog.locator('.sy-btn--primary.dialog-btn', { hasText: 'Save tag' }).click();
+    await tagDialog.waitFor({ state: 'hidden' });
+    await page.locator('.tx-row .project-trigger', { hasText: 'Proyek Uji' }).waitFor();
+    assert.ok((await textList(page.locator('#filter-project option'))).includes('Proyek Uji'));
+
+    await page.selectOption('#filter-project', 'Proyek Uji');
+    await page.waitForFunction(
+      () => document.querySelectorAll('.sy-tx-table tr.tx-row').length === 1,
+    );
+    assert.equal(
+      normalize(await page.locator('.filter-clear').innerText()),
+      'Clear project filter',
+    );
+    await page.locator('.filter-clear').click();
+    await page.waitForFunction(() => document.getElementById('filter-project')?.value === 'semua');
+    assert.ok((await page.locator('.sy-tx-table tr.tx-row').count()) > 1);
+
+    await page.locator('.tx-row .evidence-toggle').first().click();
+    await page.locator('.tx-evidence-row').waitFor({ state: 'visible' });
+    assert.match(normalize(await page.locator('.tx-evidence-row').innerText()), /Evidence 1/i);
+    assert.match(normalize(await page.locator('.tx-evidence-row').innerText()), /Page \d+/);
+    await page.locator('.tx-evidence-row .source-page-btn').first().click();
+    await picker.waitFor({ state: 'visible' });
+    await picker.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
+    await picker.waitFor({ state: 'hidden' });
+    await assertNoGradients(page, 'Desktop Transactions');
+    await assertContrast(page, 'Desktop Transactions');
+    await page.screenshot({
+      path: path.join(workDir, 'rekon-transactions-desktop.png'),
+      fullPage: true,
+    });
+
+    await page.locator('.sy-rail__item[href="#/ringkasan"]').click();
+    await waitForHome(page);
+    await page
+      .locator('a.sy-link[href="#/transaksi"]', { hasText: 'View spending transactions' })
+      .first()
+      .click();
+    await page.waitForSelector('#transaksi-heading');
+    await page.waitForSelector('.sy-tx-table tr.tx-row');
+    assert.equal(await page.inputValue('#filter-kind'), 'pengeluaran');
+    await page.waitForFunction(() => {
+      const rows = [...document.querySelectorAll('.sy-tx-table tr.tx-row')];
+      return (
+        rows.length > 0 &&
+        rows.every((row) =>
+          ['Spending', 'Interest & fees'].includes(
+            row.querySelector('.entry-tag')?.textContent?.trim() ?? '',
+          ),
+        )
+      );
+    });
+    const linkedTags = await textList(page.locator('.sy-tx-table tr.tx-row .entry-tag'));
+    assert.ok(linkedTags.includes('Spending'));
+    await page.locator('.sy-rail__item[href="#/laporan"]').click();
+    await page.waitForSelector('#laporan-heading');
+    await waitForIdle(page);
+    await waitForCards(page, 3);
+
     /* ---------- Delete all data with explicit confirmation ---------- */
     await page.locator('.storage-action').click();
     const deleteAll = page.locator('dialog', { hasText: 'Delete all Rekon data?' });
@@ -884,6 +1099,83 @@ async function main() {
     await assertContrast(mobilePage, 'Mobile PDF picker sheet');
     await mobilePicker.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
     await mobilePicker.waitFor({ state: 'hidden' });
+
+    /* ---------- Mobile Transactions: cards, editing sheets, touch targets ---------- */
+    await mobilePage.locator('#pdf-input').setInputFiles(path.join(workDir, 'gopay-sintetis.pdf'));
+    await waitForCards(mobilePage, 2);
+    await waitForIdle(mobilePage);
+    await mobilePage.locator('.sy-bottomnav__item[href="#/transaksi"]').click();
+    await mobilePage.waitForSelector('#transaksi-heading');
+    await mobilePage.waitForSelector('.sy-tx-table tr.tx-row');
+    assert.equal(
+      normalize(await mobilePage.locator('#transaksi-heading').innerText()),
+      'Transactions',
+    );
+    assert.equal(
+      await mobilePage
+        .locator('.sy-tx-table thead')
+        .evaluate((element) => getComputedStyle(element).display),
+      'none',
+    );
+    assert.equal(
+      await mobilePage
+        .locator('.sy-tx-table tr.tx-row')
+        .first()
+        .evaluate((element) => getComputedStyle(element).display),
+      'grid',
+    );
+    await assertNoHorizontalOverflow(mobilePage, 'Mobile Transactions');
+    await assertNoGradients(mobilePage, 'Mobile Transactions');
+    await assertContrast(mobilePage, 'Mobile Transactions');
+    await assertTouchTargets(mobilePage, 'Mobile Transactions', [
+      '.sy-tx-table tr.tx-row .sy-chip-btn',
+      '.sy-tx-table tr.tx-row .category-trigger',
+      '.sy-tx-table tr.tx-row .project-trigger',
+      '.sy-tx-table tr.tx-row .evidence-toggle',
+      '.sy-bottomnav__item',
+    ]);
+    await mobilePage.locator('.tx-row .evidence-toggle').first().click();
+    await mobilePage.locator('.tx-evidence-row').waitFor({ state: 'visible' });
+    await assertTouchTargets(mobilePage, 'Mobile Transaction evidence', [
+      '.tx-evidence-row .source-page-btn',
+    ]);
+    await mobilePage.locator('.tx-row .evidence-toggle').first().click();
+    await mobilePage.screenshot({
+      path: path.join(workDir, 'rekon-transactions-mobile.png'),
+      fullPage: true,
+    });
+
+    await mobilePage.locator('.tx-row .category-trigger').first().click();
+    const mobileCategory = mobilePage.locator('dialog.category-dialog');
+    await mobileCategory.waitFor({ state: 'visible' });
+    assert.equal(await activeText(mobilePage), 'Cancel');
+    const mobileCategoryBox = await mobileCategory.boundingBox();
+    assert.ok(
+      mobileCategoryBox && mobileCategoryBox.width >= 359 && mobileCategoryBox.height >= 799,
+      'Category dialog must be full-screen on mobile.',
+    );
+    await assertTouchTargets(mobilePage, 'Mobile Category sheet', [
+      '.category-dialog-actions .dialog-actions-right > button',
+    ]);
+    await assertNoGradients(mobilePage, 'Mobile Category sheet');
+    await assertContrast(mobilePage, 'Mobile Category sheet');
+    await mobileCategory.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
+    await mobileCategory.waitFor({ state: 'hidden' });
+
+    await mobilePage.locator('.tx-row .project-trigger').first().click();
+    const mobileTag = mobilePage.locator('dialog.project-tag-dialog');
+    await mobileTag.waitFor({ state: 'visible' });
+    const mobileTagBox = await mobileTag.boundingBox();
+    assert.ok(
+      mobileTagBox && mobileTagBox.width >= 359 && mobileTagBox.height >= 799,
+      'Project tag dialog must be full-screen on mobile.',
+    );
+    await assertTouchTargets(mobilePage, 'Mobile Project tag sheet', [
+      '.dialog-actions .dialog-btn',
+    ]);
+    await assertContrast(mobilePage, 'Mobile Project tag sheet');
+    await mobileTag.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
+    await mobileTag.waitFor({ state: 'hidden' });
 
     await mobilePage.locator('.sy-bottomnav__item[href="#/ringkasan"]').click();
     await waitForHome(mobilePage);

@@ -11,15 +11,15 @@ function evidenceMeta(evidence: EvidenceRef): string {
   return [evidence.provider, evidence.accountLabel].filter(Boolean).join(' · ');
 }
 
-/** Satu baris bukti ringkas: nama berkas, rekening/penyedia, dan tombol Halaman N. */
+/** One compact evidence row: file name, account/provider, and Page N buttons. */
 export function EvidenceChip({ evidence, label, locked = false, onOpenPage }: EvidenceProps) {
   const meta = evidenceMeta(evidence);
   return (
-    <div className="evidence-chip">
-      {label && <span className="evidence-label">{label}</span>}
-      <div className="evidence-main">
-        <span className="evidence-file">{evidence.fileName}</span>
-        {meta && <span className="evidence-meta">{meta}</span>}
+    <div className="evidence-chip sy-evidence-chip">
+      {label && <span className="evidence-label sy-evidence-label">{label}</span>}
+      <div className="evidence-main sy-evidence-main">
+        <span className="evidence-file sy-evidence-file">{evidence.fileName}</span>
+        {meta && <span className="evidence-meta sy-evidence-meta">{meta}</span>}
         <span className="source-page">
           {evidence.pages.length > 0 ? (
             evidence.pages.map((page) => (
@@ -28,14 +28,14 @@ export function EvidenceChip({ evidence, label, locked = false, onOpenPage }: Ev
                 type="button"
                 className="source-page source-page-btn"
                 disabled={locked || !onOpenPage}
-                aria-label={`Buka halaman ${page} dari ${evidence.fileName}`}
+                aria-label={`Open page ${page} of ${evidence.fileName}`}
                 onClick={() => onOpenPage?.(evidence.reportId, page)}
               >
-                Halaman {page}
+                Page {page}
               </button>
             ))
           ) : (
-            <span className="missing">Halaman tidak tersedia</span>
+            <span className="missing">Page unavailable</span>
           )}
         </span>
       </div>
@@ -49,10 +49,10 @@ export interface EvidenceListProps {
   onOpenPage?: (reportKey: string, page: number) => void;
 }
 
-/** Daftar bukti penuh untuk detail lebih dari dua bukti atau panel bukti. */
+/** Full evidence list for details with more than two items or evidence panels. */
 export function EvidenceList({ items, locked = false, onOpenPage }: EvidenceListProps) {
   return (
-    <ul className="evidence-list">
+    <ul className="evidence-list sy-evidence-list">
       {items.map((item) => (
         <li key={item.evidence.id}>
           <EvidenceChip

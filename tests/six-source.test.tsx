@@ -1554,11 +1554,11 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
         onSaveProjectTag={async () => true}
       />,
     );
-    expect(transaksi).toContain('Sumber kategori: Koreksi transaksi');
-    expect(transaksi).toContain('Sumber kategori: Aturan merchant');
+    expect(transaksi).toContain('Category source: Transaction correction');
+    expect(transaksi).toContain('Category source: Merchant rule');
     expect(transaksi).toContain('Proyek Sintetis A');
     expect(transaksi).toContain('GoFood · Warung Sintetis');
-    expect(transaksi).toContain('2 bukti');
+    expect(transaksi).toContain('2 evidence');
 
     const estimates = renderToStaticMarkup(
       <EstimatesSection
@@ -1579,7 +1579,7 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
       />,
     );
     expect(panel).toContain('Merchant rules (1)');
-    expect(panel).toContain('PEMBELIAN KOPI SINTETIS → Hiburan');
+    expect(panel).toContain('PEMBELIAN KOPI SINTETIS → Entertainment');
     expect(panel).toContain('2 transaction corrections · 1 tagged transaction');
   });
 });

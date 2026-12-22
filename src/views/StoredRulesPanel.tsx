@@ -1,7 +1,8 @@
-import { categoryName, countMerchantRuleUsage, projectTagFor } from '../analysis/categories';
+import { countMerchantRuleUsage, projectTagFor } from '../analysis/categories';
 import type { CanonicalEvent } from '../analysis/events';
 import type { OwnershipAnalysis } from '../analysis/ownership';
 import type { Rules } from '../store';
+import { categoryLabel } from '../ui/categories';
 
 export interface StoredRulesPanelProps {
   rules: Rules;
@@ -84,7 +85,7 @@ export function StoredRulesPanel({
               <li key={rule.id} className="stored-rule-row">
                 <div>
                   <strong>
-                    {rule.merchantLabel} → {categoryName(rule.categoryId) ?? 'Other'}
+                    {rule.merchantLabel} → {categoryLabel(rule.categoryId)}
                   </strong>
                   <span className="stored-rule-count">
                     {plural(usage[rule.id] ?? 0, 'transaction')} use this rule

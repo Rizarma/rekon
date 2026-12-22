@@ -8,6 +8,7 @@ import {
 import type { CanonicalEvent } from '../analysis/events';
 import { useModalDialog } from '../dialog';
 import { formatUnsignedMoney } from '../model';
+import { categoryLabel, categorySourceLabel } from '../ui/categories';
 import { formatDisplayDate } from '../ui/format';
 
 export interface CategoryDialogProps {
@@ -27,12 +28,12 @@ export interface CategoryDialogProps {
 }
 
 const PRIORITY_SOURCES: { id: CategorySource; label: string }[] = [
-  { id: 'correction', label: 'Koreksi transaksi' },
-  { id: 'merchant-rule', label: 'Aturan merchant' },
-  { id: 'default', label: 'Bawaan' },
+  { id: 'correction', label: 'Transaction correction' },
+  { id: 'merchant-rule', label: 'Merchant rule' },
+  { id: 'default', label: 'Default' },
 ];
 
-/** Dialog Ubah kategori dengan rantai prioritas dan dua aksi simpan terpisah. */
+/** Change category dialog with the priority chain and two separate save actions. */
 export function CategoryDialog({
   open,
   event,
@@ -64,23 +65,23 @@ export function CategoryDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="dialog category-dialog"
+      className="dialog category-dialog sy-dialog"
       aria-labelledby="category-dialog-title"
       onCancel={handleCancel}
       onClick={onClick}
     >
       <h2 className="dialog-title" id="category-dialog-title">
-        Ubah kategori
+        Change category
       </h2>
       <div className="dialog-body">
         <p className="dialog-subject">
-          {formatDisplayDate(event.date)} · {merchantLabel ?? 'Tanpa nama merchant'} ·{' '}
+          {formatDisplayDate(event.date)} · {merchantLabel ?? 'Unnamed merchant'} ·{' '}
           {formatUnsignedMoney(event.amount)}
         </p>
         <p className="category-dialog-source">
-          Sumber kategori: <strong>{resolution.sourceLabel}</strong>
+          Category source: <strong>{categorySourceLabel(resolution.source)}</strong>
         </p>
-        <div className="priority-strip" aria-label="Prioritas kategori">
+        <div className="priority-strip" aria-label="Category priority">
           {PRIORITY_SOURCES.map((source, index) => (
             <span className="priority-item" key={source.id}>
               <span
@@ -98,7 +99,7 @@ export function CategoryDialog({
           ))}
         </div>
         <fieldset className="category-fieldset">
-          <legend>Pilih kategori</legend>
+          <legend>Choose a category</legend>
           <div className="category-options">
             {BUILT_IN_CATEGORIES.map((category) => (
               <label className="category-option" key={category.id}>
@@ -110,30 +111,31 @@ export function CategoryDialog({
                   disabled={busy}
                   onChange={() => setSelected(category.id)}
                 />
-                <span>{category.name}</span>
+                <span>{categoryLabel(category.id, category.name)}</span>
               </label>
             ))}
           </div>
         </fieldset>
         {merchantLabel ? (
           <p className="category-rule-help">
-            Gunakan Kategori ini untuk transaksi dari merchant yang sama. Koreksi pada masing-masing
-            transaksi tetap diutamakan.
+            Use this Category for transactions from the same merchant. A correction on an individual
+            transaction still takes priority.
           </p>
         ) : (
           <p className="category-rule-help">
-            Aturan merchant tidak tersedia karena nama merchant tidak terbaca.
+            Merchant rules are unavailable because no merchant name could be read.
           </p>
         )}
         {merchantLabel && otherAffectedCount > 0 && (
           <p className="category-rule-count">
-            Berlaku untuk {otherAffectedCount} transaksi lain di merchant ini (semua bulan) yang
-            belum punya koreksi khusus.
+            Applies to {otherAffectedCount} other{' '}
+            {otherAffectedCount === 1 ? 'transaction' : 'transactions'} from this merchant (all
+            months) that do not have their own correction.
           </p>
         )}
         {merchantLabel && hasCorrection && (
           <p className="category-rule-count">
-            Koreksi khusus transaksi ini akan dilepas agar mengikuti aturan baru.
+            The correction for this transaction will be removed so it follows the new rule.
           </p>
         )}
       </div>
@@ -145,11 +147,17 @@ export function CategoryDialog({
           {hasCorrection && (
             <button
               type="button"
-              className="btn-danger-quiet"
+              className="sy-btn sy-btn--danger-quiet"
               onClick={onRemoveCorrection}
               disabled={busy}
             >
-              {busy && busyAction === 'remove' ? 'Menyimpan...' : 'Hapus koreksi khusus'}
+              {busy && busyAction === 'remove' ? (
+                <>
+                  <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+                </>
+              ) : (
+                'Remove transaction correction'
+              )}
             </button>
           )}
         </div>
@@ -157,39 +165,38 @@ export function CategoryDialog({
           <button
             ref={cancelRef}
             type="button"
-            className="btn-ghost dialog-btn"
+            className="sy-btn dialog-btn"
             onClick={onCancel}
             disabled={busy}
           >
-            Batal
+            Cancel
           </button>
           <button
             type="button"
-            className="btn-ghost category-rule-save"
+            className="sy-btn category-rule-save"
             onClick={() => onSaveMerchantRule(selected)}
             disabled={busy || !merchantLabel || !selected}
           >
             {busy && busyAction === 'merchant' ? (
               <>
-                <span className="spinner spinner-xs" aria-hidden="true" /> Menyimpan...
+                <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
               </>
             ) : (
-              'Simpan aturan merchant'
+              'Save merchant rule'
             )}
           </button>
           <button
             type="button"
-            className="btn-primary dialog-btn"
+            className="sy-btn sy-btn--primary dialog-btn"
             onClick={() => onSaveCorrection(selected)}
             disabled={busy || !selected}
           >
             {busy && busyAction === 'correction' ? (
               <>
-                <span className="spinner spinner-xs spinner-light" aria-hidden="true" />{' '}
-                Menyimpan...
+                <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
               </>
             ) : (
-              'Simpan untuk transaksi ini'
+              'Save for this transaction'
             )}
           </button>
         </div>

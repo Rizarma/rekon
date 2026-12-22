@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
 import {
-  categoryName,
   countMerchantRuleUsage,
   merchantKeyFor,
   merchantLabelFor,
@@ -102,6 +101,7 @@ import {
   normalizeFilters,
   type FilterState,
 } from './ui/filters';
+import { categoryLabel } from './ui/categories';
 import { SinyalShell, type AppView } from './ui/SinyalShell';
 import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
@@ -1513,7 +1513,10 @@ export default function App() {
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.body.classList.toggle('sinyal-mode', view === 'ringkasan' || view === 'laporan');
+    document.body.classList.toggle(
+      'sinyal-mode',
+      view === 'ringkasan' || view === 'laporan' || view === 'transaksi',
+    );
     return () => {
       document.body.classList.remove('sinyal-mode');
     };
@@ -1862,7 +1865,7 @@ export default function App() {
     ? (countMerchantRuleUsage(canonicalEvents, rules, ownershipAnalysis)[ruleDeleteTarget.id] ?? 0)
     : 0;
   const ruleDeleteSubject = ruleDeleteTarget
-    ? `${ruleDeleteTarget.merchantLabel} → ${categoryName(ruleDeleteTarget.categoryId) ?? 'Lainnya'}`
+    ? `${ruleDeleteTarget.merchantLabel} → ${categoryLabel(ruleDeleteTarget.categoryId)}`
     : '';
 
   const requestRuleDelete = (ruleId: string): void => {
@@ -2304,7 +2307,7 @@ export default function App() {
       : []),
   ];
 
-  const usesSinyalShell = view === 'ringkasan' || view === 'laporan';
+  const usesSinyalShell = view === 'ringkasan' || view === 'laporan' || view === 'transaksi';
 
   return (
     <div
@@ -2395,7 +2398,13 @@ export default function App() {
           />
         </main>
       ) : view === 'transaksi' ? (
-        <main>
+        <SinyalShell
+          view="transaksi"
+          eyebrow="TRANSACTIONS / ALL"
+          title="Transactions"
+          headingId="transaksi-heading"
+          pendingReview={pendingReviewCount}
+        >
           <TransaksiView
             events={canonicalEvents}
             rules={rules}
@@ -2418,7 +2427,7 @@ export default function App() {
               setSourceRequest({ entryKey, page });
             }}
           />
-        </main>
+        </SinyalShell>
       ) : (
         <SinyalShell
           view="laporan"

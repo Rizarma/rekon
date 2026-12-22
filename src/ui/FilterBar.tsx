@@ -9,7 +9,7 @@ export interface FilterBarProps {
   onClearProject: () => void;
 }
 
-/** Tiga kontrol filter bersama: Bulan, Mata uang, dan Penanda proyek. */
+/** Shared filters: Month, Currency, and Project tag. */
 export function FilterBar({
   filters,
   options,
@@ -25,36 +25,41 @@ export function FilterBar({
       : undefined;
 
   return (
-    <div className="filter-bar" role="group" aria-label="Filter tampilan">
-      <div className="filter-field filter-field-month">
-        <label htmlFor="filter-month">Bulan</label>
+    <div className="filter-bar sy-filterbar" role="group" aria-label="View filters">
+      <div className="filter-field filter-field-month sy-filter-field">
+        <label className="sy-filter-label" htmlFor="filter-month">
+          Month
+        </label>
         <div className="month-stepper">
           <button
             type="button"
-            className="btn-ghost month-step"
-            aria-label="Bulan lebih lama"
+            className="btn-ghost month-step sy-btn sy-btn--small sy-btn--ghost"
+            aria-label="Previous month"
             disabled={disabled || !previousMonth}
             onClick={() => previousMonth && onChange({ ...filters, month: previousMonth })}
           >
             <span aria-hidden="true">‹</span>
           </button>
-          <select
-            id="filter-month"
-            value={filters.month ?? ''}
-            disabled={disabled}
-            onChange={(event) => onChange({ ...filters, month: event.target.value || null })}
-          >
-            {options.months.length === 0 && <option value="">Belum ada data</option>}
-            {options.months.map((month) => (
-              <option key={month} value={month}>
-                {formatMonthLabel(month)}
-              </option>
-            ))}
-          </select>
+          <span className="sy-select-wrap">
+            <select
+              id="filter-month"
+              className="sy-select"
+              value={filters.month ?? ''}
+              disabled={disabled}
+              onChange={(event) => onChange({ ...filters, month: event.target.value || null })}
+            >
+              {options.months.length === 0 && <option value="">No data yet</option>}
+              {options.months.map((month) => (
+                <option key={month} value={month}>
+                  {formatMonthLabel(month)}
+                </option>
+              ))}
+            </select>
+          </span>
           <button
             type="button"
-            className="btn-ghost month-step"
-            aria-label="Bulan lebih baru"
+            className="btn-ghost month-step sy-btn sy-btn--small sy-btn--ghost"
+            aria-label="Next month"
             disabled={disabled || !nextMonth}
             onClick={() => nextMonth && onChange({ ...filters, month: nextMonth })}
           >
@@ -62,45 +67,55 @@ export function FilterBar({
           </button>
         </div>
       </div>
-      <div className="filter-field">
-        <label htmlFor="filter-currency">Mata uang</label>
-        <select
-          id="filter-currency"
-          value={filters.currency}
-          disabled={disabled}
-          onChange={(event) => onChange({ ...filters, currency: event.target.value })}
-        >
-          {options.currencies.map((currency) => (
-            <option key={currency} value={currency}>
-              {currency}
-            </option>
-          ))}
-        </select>
+      <div className="filter-field sy-filter-field">
+        <label className="sy-filter-label" htmlFor="filter-currency">
+          Currency
+        </label>
+        <span className="sy-select-wrap">
+          <select
+            id="filter-currency"
+            className="sy-select"
+            value={filters.currency}
+            disabled={disabled}
+            onChange={(event) => onChange({ ...filters, currency: event.target.value })}
+          >
+            {options.currencies.map((currency) => (
+              <option key={currency} value={currency}>
+                {currency}
+              </option>
+            ))}
+          </select>
+        </span>
       </div>
-      <div className="filter-field filter-field-project">
-        <label htmlFor="filter-project">Penanda proyek</label>
-        <select
-          id="filter-project"
-          value={filters.project}
-          disabled={disabled}
-          onChange={(event) => onChange({ ...filters, project: event.target.value })}
-        >
-          <option value="semua">Semua transaksi</option>
-          <option value="tanpa">Tanpa penanda proyek</option>
-          {options.projectTags.map((tag) => (
-            <option key={tag} value={tag}>
-              {tag}
-            </option>
-          ))}
-        </select>
+      <div className="filter-field filter-field-project sy-filter-field">
+        <label className="sy-filter-label" htmlFor="filter-project">
+          Project tag
+        </label>
+        <span className="sy-select-wrap">
+          <select
+            id="filter-project"
+            className="sy-select"
+            value={filters.project}
+            disabled={disabled}
+            onChange={(event) => onChange({ ...filters, project: event.target.value })}
+          >
+            <option value="semua">All transactions</option>
+            <option value="tanpa">No project tag</option>
+            {options.projectTags.map((tag) => (
+              <option key={tag} value={tag}>
+                {tag}
+              </option>
+            ))}
+          </select>
+        </span>
         {filters.project !== 'semua' && (
           <button
             type="button"
-            className="btn-ghost filter-clear"
+            className="btn-ghost filter-clear sy-btn sy-btn--small sy-btn--ghost"
             onClick={onClearProject}
             disabled={disabled}
           >
-            Hapus filter Penanda proyek
+            Clear project filter
           </button>
         )}
       </div>

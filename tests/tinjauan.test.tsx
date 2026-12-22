@@ -202,8 +202,8 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     expect(html).toContain('contoh-mutasi-utama-des.pdf');
     expect(html).toContain('contoh-mutasi-tambahan-des.pdf');
     expect(html).toContain('Rekening Contoh A');
-    expect(html).toContain('Buka halaman 3 dari contoh-mutasi-utama-des.pdf');
-    expect(html).toContain('Buka halaman 1 dari contoh-mutasi-tambahan-des.pdf');
+    expect(html).toContain('Open page 3 of contoh-mutasi-utama-des.pdf');
+    expect(html).toContain('Open page 1 of contoh-mutasi-tambahan-des.pdf');
     expect(html).toContain('>Gabungkan</button>');
     expect(html).toContain('>Tetap terpisah</button>');
     expect(html).not.toContain('>Hapus');
@@ -321,8 +321,8 @@ describe('Pencocokan GoPay-Gojek #10', () => {
     expect(html).toContain(
       'Bila dipisahkan, pesanan Gojek tetap perkiraan dan tidak menambah Pengeluaran.',
     );
-    expect(html).toContain('Buka halaman 4 dari contoh-dompet-des.pdf');
-    expect(html).toContain('Buka halaman 2 dari contoh-riwayat-gojek-des.pdf');
+    expect(html).toContain('Open page 4 of contoh-dompet-des.pdf');
+    expect(html).toContain('Open page 2 of contoh-riwayat-gojek-des.pdf');
   });
 
   it('menampilkan Waktu tidak tersedia saat selisih jam tidak dapat dihitung', () => {

@@ -489,16 +489,16 @@ describe('Regresi review: pelunasan pokok kartu dan Bunga diterima (#13/#12)', (
       return html.slice(start, end + 5);
     };
     const bunga = rowFor('BUNGA TABUNGAN');
-    expect(bunga).toContain('Bunga &amp; biaya');
-    expect(bunga).not.toContain('>Pemasukan<');
-    expect(bunga).toContain('Tidak berlaku');
+    expect(bunga).toContain('Interest &amp; fees');
+    expect(bunga).not.toContain('>Income<');
+    expect(bunga).toContain('Not applicable');
     const bungaRow = rowFor('FEE LAYANAN');
-    expect(bungaRow).toContain('Bunga &amp; biaya');
+    expect(bungaRow).toContain('Interest &amp; fees');
     const repayment = rowFor('PEMBAYARAN KARTU KREDIT');
-    expect(repayment).toContain('Pelunasan pokok kartu');
+    expect(repayment).toContain('Card principal repayment');
     expect(repayment).not.toContain('category-trigger');
-    expect(repayment.match(/Tidak berlaku/g)?.length).toBe(2);
-    expect(rowFor('KOPI KEDAI CONTOH')).toContain('>Pengeluaran<');
+    expect(repayment.match(/Not applicable/g)?.length).toBe(2);
+    expect(rowFor('KOPI KEDAI CONTOH')).toContain('>Spending<');
   });
 });
 
@@ -893,19 +893,12 @@ describe('Regresi review: standar dan polish', () => {
         onSaveProjectTag={async () => true}
       />,
     );
-    for (const label of [
-      'Tanggal',
-      'Keterangan',
-      'Kategori',
-      'Penanda proyek',
-      'Nominal',
-      'Bukti',
-    ]) {
+    for (const label of ['Date', 'Description', 'Category', 'Project tag', 'Amount', 'Evidence']) {
       expect(html).toContain(`data-label="${label}"`);
     }
-    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../src/ui/sinyal.css', import.meta.url), 'utf8');
     expect(css).toMatch(
-      /@media \(max-width: 820px\)\s*\{[\s\S]*?\.transaksi-table[\s\S]*?min-width:\s*0/,
+      /@media \(max-width: 820px\)\s*\{[\s\S]*?\.sy-tx-table tr\.tx-row[\s\S]*?display:\s*grid/,
     );
   });
 

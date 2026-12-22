@@ -17,7 +17,7 @@ export interface ProjectTagDialogProps {
   onSave: (tagName: string | null) => void;
 }
 
-/** Dialog Penanda proyek: pilih/tambah nama tag untuk satu transaksi. */
+/** Project tag dialog: choose or create a tag for one transaction. */
 export function ProjectTagDialog({
   open,
   event,
@@ -53,7 +53,7 @@ export function ProjectTagDialog({
       if (existing) {
         setSelected(existing);
         setNewTag('');
-        setHint('Penanda proyek ini sudah ada.');
+        setHint('This project tag already exists.');
         return;
       }
       onSave(typed);
@@ -72,25 +72,25 @@ export function ProjectTagDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="dialog project-tag-dialog"
+      className="dialog project-tag-dialog sy-dialog"
       aria-labelledby="project-tag-dialog-title"
       onCancel={handleCancel}
       onClick={onClick}
     >
       <h2 className="dialog-title" id="project-tag-dialog-title">
-        Penanda proyek
+        Project tag
       </h2>
       <div className="dialog-body">
         <p className="dialog-subject">
-          {formatDisplayDate(event.date)} · {event.description || 'Tanpa keterangan'} ·{' '}
+          {formatDisplayDate(event.date)} · {event.description || 'No description'} ·{' '}
           {formatUnsignedMoney(event.amount)}
         </p>
         <p>
-          Opsional. Tambahkan penanda untuk menyaring biaya yang terkait dengan pekerjaan tertentu.
-          Penanda proyek terpisah dari Kategori dan hanya berlaku untuk transaksi ini.
+          Optional. Add a tag to filter costs tied to a specific job. Project tags are separate from
+          Category and apply only to this transaction.
         </p>
         <fieldset className="project-tag-fieldset">
-          <legend className="sr-only">Penanda proyek</legend>
+          <legend className="sr-only">Project tag</legend>
           <label className="category-option">
             <input
               type="radio"
@@ -104,7 +104,7 @@ export function ProjectTagDialog({
                 setLocalError(null);
               }}
             />
-            <span>Tanpa penanda proyek</span>
+            <span>No project tag</span>
           </label>
           {allTags.map((tag) => (
             <label className="category-option" key={tag}>
@@ -125,14 +125,14 @@ export function ProjectTagDialog({
           ))}
         </fieldset>
         <label className="form-field" htmlFor="new-project-tag">
-          <span>Buat penanda baru</span>
+          <span>Create a new tag</span>
           <input
             id="new-project-tag"
             type="text"
             value={newTag}
             maxLength={32}
             autoComplete="off"
-            placeholder="Masukkan nama penanda"
+            placeholder="Enter a tag name"
             disabled={busy}
             onChange={(event) => onNewTagChange(event.target.value)}
           />
@@ -146,18 +146,18 @@ export function ProjectTagDialog({
         <button
           ref={cancelRef}
           type="button"
-          className="btn-ghost dialog-btn"
+          className="sy-btn dialog-btn"
           onClick={onCancel}
           disabled={busy}
         >
-          Batal
+          Cancel
         </button>
         <button
           type="button"
-          className="btn-primary dialog-btn"
+          className="sy-btn sy-btn--primary dialog-btn"
           onClick={() => {
             if (!newTag.trim() && selected === '' && !currentTag) {
-              setLocalError('Nama penanda proyek wajib diisi.');
+              setLocalError('Enter a project tag name.');
               return;
             }
             submit();
@@ -166,10 +166,10 @@ export function ProjectTagDialog({
         >
           {busy ? (
             <>
-              <span className="spinner spinner-xs spinner-light" aria-hidden="true" /> Menyimpan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
           ) : (
-            'Simpan penanda'
+            'Save tag'
           )}
         </button>
       </div>

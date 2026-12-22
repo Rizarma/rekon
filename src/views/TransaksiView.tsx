@@ -14,6 +14,7 @@ import { CategoryDialog } from '../dialogs/CategoryDialog';
 import { ProjectTagDialog } from '../dialogs/ProjectTagDialog';
 import { formatSignedMoney } from '../model';
 import type { Rules } from '../store';
+import { categoryLabel, categorySourceLabel } from '../ui/categories';
 import { EvidenceList } from '../ui/Evidence';
 import { FilterBar } from '../ui/FilterBar';
 import type { FilterOptions, FilterState } from '../ui/filters';
@@ -30,14 +31,14 @@ export type KindFilter =
   | 'perlu-ditinjau';
 
 const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
-  { value: 'semua', label: 'Semua jenis transaksi' },
-  { value: 'pengeluaran', label: 'Pengeluaran' },
-  { value: 'pemasukan', label: 'Pemasukan' },
-  { value: 'transfer-internal', label: 'Transfer internal' },
-  { value: 'pelunasan-pokok', label: 'Pelunasan pokok kartu' },
-  { value: 'bunga-biaya', label: 'Bunga & biaya' },
-  { value: 'dana-belum-terlacak', label: 'Dana belum terlacak' },
-  { value: 'perlu-ditinjau', label: 'Perlu ditinjau' },
+  { value: 'semua', label: 'All transaction types' },
+  { value: 'pengeluaran', label: 'Spending' },
+  { value: 'pemasukan', label: 'Income' },
+  { value: 'transfer-internal', label: 'Internal transfers' },
+  { value: 'pelunasan-pokok', label: 'Card principal repayments' },
+  { value: 'bunga-biaya', label: 'Interest & fees' },
+  { value: 'dana-belum-terlacak', label: 'Untracked funds' },
+  { value: 'perlu-ditinjau', label: 'Needs review' },
 ];
 
 export interface TransaksiViewProps {
@@ -74,15 +75,15 @@ function displayKind(
   repaymentIds: ReadonlySet<string>,
 ): { kind: KindFilter; label: string } {
   if (repaymentIds.has(event.id))
-    return { kind: 'pelunasan-pokok', label: 'Pelunasan pokok kartu' };
+    return { kind: 'pelunasan-pokok', label: 'Card principal repayment' };
   if (classification === 'internal-transfer')
-    return { kind: 'transfer-internal', label: 'Transfer internal' };
+    return { kind: 'transfer-internal', label: 'Internal transfer' };
   if (classification === 'untracked')
-    return { kind: 'dana-belum-terlacak', label: 'Dana belum terlacak' };
-  if (classification === 'needs-review') return { kind: 'perlu-ditinjau', label: 'Perlu ditinjau' };
-  if (isFeeLike(event)) return { kind: 'bunga-biaya', label: 'Bunga & biaya' };
-  if (classification === 'income') return { kind: 'pemasukan', label: 'Pemasukan' };
-  return { kind: 'pengeluaran', label: 'Pengeluaran' };
+    return { kind: 'dana-belum-terlacak', label: 'Untracked funds' };
+  if (classification === 'needs-review') return { kind: 'perlu-ditinjau', label: 'Needs review' };
+  if (isFeeLike(event)) return { kind: 'bunga-biaya', label: 'Interest & fees' };
+  if (classification === 'income') return { kind: 'pemasukan', label: 'Income' };
+  return { kind: 'pengeluaran', label: 'Spending' };
 }
 
 function matchesKindFilter(
@@ -99,7 +100,7 @@ function matchesKindFilter(
   return display.kind === kindFilter;
 }
 
-/** Rute Transaksi: filter bersama, tabel bukti, editor Kategori dan Penanda proyek. */
+/** Transactions route: shared filters, evidence table, Category and Project tag editors. */
 export function TransaksiView({
   events,
   rules,
@@ -194,20 +195,14 @@ export function TransaksiView({
     }
   };
 
-  const categoryError = 'Kategori belum tersimpan. Data lama tetap dipakai. Coba lagi.';
-  const tagError = 'Penanda proyek belum tersimpan. Data lama tetap dipakai. Coba lagi.';
+  const categoryError = 'Category was not saved. Previous data is still in use. Try again.';
+  const tagError = 'Project tag was not saved. Previous data is still in use. Try again.';
 
   return (
-    <section className="transaksi-view" aria-labelledby="transaksi-heading">
-      <header className="view-head">
-        <p className="eyebrow">DAFTAR TRANSAKSI</p>
-        <h1 id="transaksi-heading" tabIndex={-1}>
-          Daftar transaksi
-        </h1>
-        <p className="view-lead">
-          Semua transaksi yang dihitung Rekon, dengan bukti sumber yang bisa dibuka.
-        </p>
-      </header>
+    <section className="transaksi-view sy-view" aria-labelledby="transaksi-heading">
+      <p className="view-lead sy-page-lead">
+        Every transaction Rekon counts, with source evidence you can open.
+      </p>
 
       {events.length > 0 && (
         <FilterBar
@@ -223,74 +218,85 @@ export function TransaksiView({
       )}
 
       {events.length === 0 ? (
-        <div className="empty-state">
-          <h2>Belum ada transaksi untuk ditampilkan.</h2>
-          <p>Impor laporan lebih dulu.</p>
-          <a className="btn-primary empty-action" href="#/laporan">
-            Tambah laporan
+        <section
+          className="sy-panel sy-empty-state"
+          data-empty-state="no-transactions"
+          aria-labelledby="transactions-empty-title"
+        >
+          <h2 id="transactions-empty-title">No transactions yet.</h2>
+          <p>Import a report first.</p>
+          <a className="sy-btn sy-btn--primary" href="#/laporan">
+            Add a report
           </a>
-        </div>
+        </section>
       ) : filtered.length === 0 ? (
-        <div className="empty-state empty-state-compact">
-          <h2>Tidak ada transaksi untuk filter ini.</h2>
-          <p>Ubah bulan, mata uang, atau Penanda proyek.</p>
+        <section
+          className="sy-panel sy-empty-state"
+          data-empty-state="no-filter-results"
+          aria-labelledby="transactions-filter-empty-title"
+        >
+          <h2 id="transactions-filter-empty-title">No transactions for this filter.</h2>
+          <p>Change the month, currency, or project tag.</p>
           {filters.project !== 'semua' && (
-            <button type="button" className="btn-ghost" onClick={onClearProjectFilter}>
-              Hapus filter Penanda proyek
+            <button type="button" className="sy-btn sy-btn--ghost" onClick={onClearProjectFilter}>
+              Clear project filter
             </button>
           )}
-        </div>
+        </section>
       ) : (
         <>
-          <div className="transaksi-controls">
-            <p className="transaksi-range" aria-live="polite">
+          <div className="transaksi-controls sy-tx-controls">
+            <p className="transaksi-range sy-tx-range" aria-live="polite">
               {filtered.length === 0
-                ? 'Tidak ada transaksi'
-                : `Menampilkan 1-${visible.length} dari ${filtered.length} transaksi`}
+                ? 'No transactions'
+                : `Showing 1-${visible.length} of ${filtered.length} transactions`}
             </p>
-            <label className="kind-filter-label" htmlFor="filter-kind">
-              Tampilkan:
-            </label>
-            <select
-              id="filter-kind"
-              className="kind-filter"
-              aria-label="Jenis transaksi"
-              value={kindFilter}
-              disabled={locked}
-              onChange={(event) => {
-                setKindFilter(event.target.value as KindFilter);
-                setVisibleCount(50);
-              }}
-            >
-              {KIND_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            <div className="sy-kind-control">
+              <label className="kind-filter-label sy-filter-label" htmlFor="filter-kind">
+                Show
+              </label>
+              <span className="sy-select-wrap">
+                <select
+                  id="filter-kind"
+                  className="kind-filter sy-select"
+                  aria-label="Transaction type"
+                  value={kindFilter}
+                  disabled={locked}
+                  onChange={(event) => {
+                    setKindFilter(event.target.value as KindFilter);
+                    setVisibleCount(50);
+                  }}
+                >
+                  {KIND_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </span>
+            </div>
           </div>
 
           <div
             className="table-scroll transaksi-table-scroll"
             role="region"
-            aria-label="Tabel daftar transaksi"
+            aria-label="Transactions table"
             tabIndex={0}
           >
-            <table className="transaksi-table">
+            <table className="transaksi-table sy-tx-table">
               <caption className="sr-only">
-                Daftar transaksi. Tanggal belanja untuk Pengeluaran, tanggal transaksi untuk baris
-                lain.
+                Transaction list. Spending date for Spending rows; transaction date for other rows.
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Tanggal</th>
-                  <th scope="col">Keterangan</th>
-                  <th scope="col">Kategori</th>
-                  <th scope="col">Penanda proyek</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Description</th>
+                  <th scope="col">Category</th>
+                  <th scope="col">Project tag</th>
                   <th scope="col" className="num">
-                    Nominal
+                    Amount
                   </th>
-                  <th scope="col">Bukti</th>
+                  <th scope="col">Evidence</th>
                 </tr>
               </thead>
               <tbody>
@@ -307,78 +313,78 @@ export function TransaksiView({
                   return (
                     <Fragment key={event.id}>
                       <tr className="tx-row" data-transaction-id={event.id}>
-                        <td className="tx-date" data-label="Tanggal">
+                        <td className="tx-date" data-label="Date">
                           <span className="cell-date">{formatDisplayDate(event.date)}</span>
                           {event.row.time && <span className="cell-time">{event.row.time}</span>}
                           {event.row.postedDate && event.row.postedDate !== event.date && (
                             <span className="cell-posted">
-                              Pembukuan {formatDisplayDate(event.row.postedDate)}
+                              Posted {formatDisplayDate(event.row.postedDate)}
                             </span>
                           )}
                         </td>
-                        <td className="tx-description" data-label="Keterangan">
-                          <div className="tx-desc-main">{event.description || 'Transaksi'}</div>
+                        <td className="tx-description" data-label="Description">
+                          <div className="tx-desc-main">{event.description || 'Transaction'}</div>
                           <div className="tx-tags">
                             <span className={`entry-tag entry-tag-${display.kind}`}>
                               {display.label}
                             </span>
                             {event.matchedOrder && (
-                              <span className="match-chip">Cocok dengan pesanan Gojek</span>
+                              <span className="match-chip">Matches Gojek order</span>
                             )}
                             <span className="tx-account">{accountLabel}</span>
                           </div>
                         </td>
-                        <td className="tx-category" data-label="Kategori">
+                        <td className="tx-category" data-label="Category">
                           {expense && resolution ? (
                             <>
                               <button
                                 type="button"
-                                className="category-trigger"
+                                className="category-trigger sy-chip-btn"
                                 disabled={locked}
                                 onClick={() => openDialog('category', event.id)}
                               >
-                                {resolution.categoryName}
+                                {categoryLabel(resolution.categoryId, resolution.categoryName)}
                                 <span aria-hidden="true"> ▾</span>
                               </button>
                               <span className="category-source">
-                                Sumber kategori: {resolution.sourceLabel}
+                                Category source: {categorySourceLabel(resolution.source)}
                               </span>
                             </>
                           ) : (
-                            <span className="missing">Tidak berlaku</span>
+                            <span className="missing">Not applicable</span>
                           )}
                         </td>
-                        <td className="tx-project" data-label="Penanda proyek">
+                        <td className="tx-project" data-label="Project tag">
                           {expense ? (
                             <button
                               type="button"
-                              className={`project-trigger${tag ? '' : ' project-trigger-empty'}`}
+                              className={`project-trigger sy-chip-btn${tag ? '' : ' project-trigger-empty'}`}
                               disabled={locked}
                               onClick={() => openDialog('tag', event.id)}
                               title={tag}
                             >
-                              {tag ?? '+ Penanda proyek'}
+                              {tag ?? '+ Project tag'}
                               {tag && <span aria-hidden="true"> ▾</span>}
                             </button>
                           ) : (
-                            <span className="missing">Tidak berlaku</span>
+                            <span className="missing">Not applicable</span>
                           )}
                         </td>
-                        <td className="num tx-nominal" data-label="Nominal">
+                        <td className="num tx-nominal" data-label="Amount">
                           <span
                             className={event.amount.minor < 0 ? 'nominal-debit' : 'nominal-credit'}
                           >
                             {formatSignedMoney(event.amount)}
                           </span>
                         </td>
-                        <td className="tx-evidence" data-label="Bukti">
+                        <td className="tx-evidence" data-label="Evidence">
                           <button
                             type="button"
-                            className="evidence-toggle"
+                            className="evidence-toggle sy-chip-btn"
                             aria-expanded={isExpanded}
                             onClick={() => toggleExpanded(event.id)}
                           >
-                            {event.evidence.length} bukti
+                            {event.evidence.length} evidence
                             <span aria-hidden="true"> {isExpanded ? '▴' : '▾'}</span>
                           </button>
                         </td>
@@ -388,7 +394,7 @@ export function TransaksiView({
                           <td colSpan={6}>
                             <EvidenceList
                               items={event.evidence.map((evidence, index) => ({
-                                label: `Bukti ${index + 1}`,
+                                label: `Evidence ${index + 1}`,
                                 evidence,
                               }))}
                               locked={locked}
@@ -407,7 +413,7 @@ export function TransaksiView({
           {remaining > 0 ? (
             <button
               type="button"
-              className="btn-ghost show-more"
+              className="btn-ghost show-more sy-btn show-more"
               onClick={() => {
                 const next = visibleCount + 50;
                 setVisibleCount(next);
@@ -416,11 +422,11 @@ export function TransaksiView({
                 }
               }}
             >
-              Tampilkan 50 transaksi lagi (sisa {remaining})
+              Show 50 more transactions ({remaining})
             </button>
           ) : (
             <p className="transaksi-done" tabIndex={-1} ref={doneRef}>
-              Semua transaksi sudah ditampilkan.
+              All transactions shown.
             </p>
           )}
         </>
