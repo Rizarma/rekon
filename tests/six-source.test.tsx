@@ -972,13 +972,13 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
           .map((node) => [node.label, node.amountMinor]),
       ),
     ).toEqual({
-      'Makan & minum': BigInt(rp(208_500)),
-      'Belanja harian': BigInt(rp(135_000)),
-      Lainnya: BigInt(rp(57_000)),
-      Hiburan: BigInt(rp(35_000)),
-      'Rumah & tagihan': BigInt(rp(20_000)),
-      'Dana belum terlacak': BigInt(rp(200_000)),
-      'Bunga & biaya': BigInt(rp(10_000)),
+      'Food & dining': BigInt(rp(208_500)),
+      'Everyday shopping': BigInt(rp(135_000)),
+      Other: BigInt(rp(57_000)),
+      Entertainment: BigInt(rp(35_000)),
+      'Home & bills': BigInt(rp(20_000)),
+      'Untracked funds': BigInt(rp(200_000)),
+      'Interest & fees': BigInt(rp(10_000)),
     });
     expect(result.flow.links.filter((link) => link.kind === 'internal-transfer')).toHaveLength(4);
     const matchedFlowLink = result.flow.links
@@ -1352,12 +1352,12 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
           .map((node) => [node.label, node.amountMinor]),
       ),
     ).toEqual({
-      'Belanja harian': BigInt(rp(135_000)),
-      'Makan & minum': BigInt(rp(85_000)),
-      Lainnya: BigInt(rp(57_000)),
-      Hiburan: BigInt(rp(35_000)),
-      'Dana belum terlacak': BigInt(rp(200_000)),
-      'Bunga & biaya': BigInt(rp(10_000)),
+      'Everyday shopping': BigInt(rp(135_000)),
+      'Food & dining': BigInt(rp(85_000)),
+      Other: BigInt(rp(57_000)),
+      Entertainment: BigInt(rp(35_000)),
+      'Untracked funds': BigInt(rp(200_000)),
+      'Interest & fees': BigInt(rp(10_000)),
     });
     expect(
       result.flow.links.some(
@@ -1415,7 +1415,7 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
       mixedFundingAccountCount: 5,
     });
     expect(
-      result.flow.nodes.find((node) => node.kind === 'category' && node.label === 'Makan & minum')
+      result.flow.nodes.find((node) => node.kind === 'category' && node.label === 'Food & dining')
         ?.amountMinor,
     ).toBe(BigInt(rp(208_500)));
     expect(result.flow.links.some((link) => link.kind === 'needs-review')).toBe(false);
@@ -1473,7 +1473,7 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
       />,
     );
     expect(html).toContain(
-      'Pesanan Gojek tanpa bukti pembayaran belum bisa digambar di Peta aliran dana.',
+      'Gojek orders without payment evidence cannot be drawn on Money flow yet.',
     );
   });
 
@@ -1524,8 +1524,8 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(peta).toContain('Pengeluaran Rp465.500,00');
-    expect(peta).toContain('Transfer internal Rp770.000,00 (tidak menambah Pengeluaran)');
+    expect(peta).toContain('Spending Rp465.500,00');
+    expect(peta).toContain('Internal transfers Rp770.000,00 (not included in Spending)');
     for (const label of [
       'BCA · rekening-tahapan',
       'Tabungan',
@@ -1533,7 +1533,7 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
       'Rekening Baru',
       'GoPay Saldo',
       'Kartu Kredit',
-      'Dana belum terlacak',
+      'Untracked funds',
     ]) {
       expect(peta).toContain(label);
     }

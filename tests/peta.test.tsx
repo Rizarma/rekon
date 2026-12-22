@@ -132,7 +132,7 @@ function renderPeta(overrides: Partial<Parameters<typeof PetaView>[0]> = {}) {
   );
 }
 
-describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
+describe('Money flow #14/#24: navigation, display, and drawer', () => {
   it('menampilkan lima tab final dalam urutan yang benar dengan Peta aliran dana aktif', () => {
     const html = renderToStaticMarkup(<AppNav view="peta" pendingReview={1} />);
     expect(html).toContain('href="#/peta"');
@@ -161,11 +161,9 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(noReports).toContain('Belum ada aliran dana untuk ditampilkan');
-    expect(noReports).toContain(
-      'Impor laporan lebih dulu agar Rekon bisa memetakan perpindahan dana.',
-    );
-    expect(noReports).toContain('Tambah laporan');
+    expect(noReports).toContain('No money flow to show yet.');
+    expect(noReports).toContain('Import a report first so Rekon can map how funds move.');
+    expect(noReports).toContain('Add a report');
     expect(noReports).not.toContain('View filters');
 
     const onlyEstimates = renderToStaticMarkup(
@@ -180,9 +178,9 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
       />,
     );
     expect(onlyEstimates).toContain(
-      'Pesanan Gojek tanpa bukti pembayaran belum bisa digambar di Peta aliran dana.',
+      'Gojek orders without payment evidence cannot be drawn on Money flow yet.',
     );
-    expect(onlyEstimates).toContain('Lihat perkiraan di Laporan &amp; data');
+    expect(onlyEstimates).toContain('See estimates in Reports &amp; data');
   });
 
   it('merender header, filter bersama, metrik, SVG tiga kolom, legenda, dan Daftar jalur', () => {
@@ -190,31 +188,30 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
     const expenseLink = data.map.links.find((link) => link.kind === 'expense')!;
     const html = renderPeta({ selectedLinkId: expenseLink.id });
 
-    expect(html).toContain('PETA ALIRAN DANA');
-    expect(html).toContain('Peta aliran dana');
-    expect(html).toContain('Pilih jalur untuk melihat transaksi dan bukti sumbernya.');
+    expect(html).toContain('Select a path to see its transactions and source evidence.');
     expect(html).toContain('View filters');
     expect(html).toContain('Rp78.500,00');
-    expect(html).toContain('Transfer internal Rp450.000,00 (tidak menambah Pengeluaran)');
+    expect(html).toContain('Spending Rp78.500,00');
+    expect(html).toContain('Internal transfers Rp450.000,00 (not included in Spending)');
     expect(html).toContain(
-      'Jalur Transfer internal menunjukkan uang yang berpindah antar rekening atau dompet sendiri. Nominal transfer tidak menambah Pengeluaran gabungan.',
+      'Internal transfer paths show money moving between your own accounts or wallets. The amount does not add to combined Spending.',
     );
-    expect(html).toContain('SUMBER LUAR');
-    expect(html).toContain('REKENING &amp; DOMPET');
-    expect(html).toContain('TUJUAN');
-    expect(html).toContain('Makan &amp; minum');
+    expect(html).toContain('EXTERNAL SOURCES');
+    expect(html).toContain('ACCOUNTS &amp; WALLETS');
+    expect(html).toContain('DESTINATIONS');
+    expect(html).toContain('Food &amp; dining');
     expect(html).toContain('Dompet Contoh');
-    expect(html).toContain('Dana bercampur');
+    expect(html).toContain('Mixed funding');
     expect(html).toContain(
-      'Dana dari beberapa sumber bercampur di rekening ini. Bukti yang tersedia belum cukup untuk menentukan asal dana pembelian tertentu.',
+      'Funds from several sources are mixed in this account. The available evidence is not enough to determine which source funded a specific purchase.',
     );
-    expect(html).toContain('Daftar jalur');
-    expect(html).toContain('aria-label="Dompet Contoh ke Makan &amp; minum"');
-    expect(html).toContain('class="flow-drawer"');
-    expect(html).toContain('BUKTI SUMBER JALUR');
-    expect(html).toContain('Transaksi pada jalur ini (1)');
+    expect(html).toContain('Paths');
+    expect(html).toContain('aria-label="Dompet Contoh to Food &amp; dining"');
+    expect(html).toContain('class="flow-drawer sy-drawer"');
+    expect(html).toContain('PATH EVIDENCE');
+    expect(html).toContain('Transactions on this path (1)');
     expect(html).toContain('contoh-dompet-desember.pdf');
-    expect(html).toContain('Open page 4 of contoh-dompet-desember.pdf');
+    expect(html).toContain('aria-label="Open page 4 of contoh-dompet-desember.pdf"');
   });
 
   it('membuka drawer bukti sumber jalur dengan nama berkas, halaman, dan tombol ke PdfSourceDialogs', () => {
@@ -224,31 +221,31 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
       <FlowDrawer
         link={expense}
         fromLabel="Dompet Contoh"
-        toLabel="Makan & minum"
+        toLabel="Food & dining"
         onClose={() => undefined}
         onOpenPage={() => undefined}
       />,
     );
     expect(html).toContain('role="dialog"');
-    expect(html).toContain('aria-label="Tutup detail jalur"');
-    expect(html).toContain('BUKTI SUMBER JALUR');
-    expect(html).toContain('Dompet Contoh ke Makan &amp; minum');
+    expect(html).toContain('aria-label="Close path details"');
+    expect(html).toContain('PATH EVIDENCE');
+    expect(html).toContain('Dompet Contoh to Food &amp; dining');
     expect(html).toContain('Rp78.500,00');
-    expect(html).toContain('Pengeluaran');
-    expect(html).toContain('1 transaksi');
-    expect(html).toContain('Dana bercampur');
+    expect(html).toContain('Spending');
+    expect(html).toContain('1 transaction');
+    expect(html).toContain('Mixed funding');
     expect(html).toContain(
-      'Dana dari beberapa sumber bercampur di rekening ini. Bukti yang tersedia belum cukup untuk menentukan asal dana pembelian tertentu.',
+      'Funds from several sources are mixed in this account. The available evidence is not enough to determine which source funded a specific purchase.',
     );
-    expect(html).toContain('Konteks:');
-    expect(html).toContain('Transaksi pada jalur ini (1)');
-    expect(html).toContain('Bukti sumber');
+    expect(html).toContain('Funding context');
+    expect(html).toContain('Transactions on this path (1)');
+    expect(html).toContain('Source evidence');
     expect(html).toContain('contoh-dompet-desember.pdf');
     expect(html).toContain('Page 4');
     expect(html).toContain('aria-label="Open page 4 of contoh-dompet-desember.pdf"');
-    expect(html).toContain('Tutup');
+    expect(html).toContain('Close');
     expect(html).toContain(
-      'Jalur ini menunjukkan belanja dari rekening/dompet ini ke tujuan tersebut. Nominal dihitung sekali dalam Pengeluaran.',
+      'This path shows spending from this account or wallet to that destination. The amount is counted once in Spending.',
     );
   });
 
@@ -266,11 +263,11 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
         onOpenPage={() => undefined}
       />,
     );
-    expect(html).toContain('Transfer internal');
-    expect(html).toContain('Tidak menambah Pengeluaran');
-    expect(html).toContain('3 transaksi');
-    expect(html).toContain('Keluar dari Rekening Contoh A');
-    expect(html).toContain('Masuk ke Dompet Contoh');
+    expect(html).toContain('Internal transfer');
+    expect(html).toContain('Does not add to Spending');
+    expect(html).toContain('3 transactions');
+    expect(html).toContain('Outgoing from Rekening Contoh A');
+    expect(html).toContain('Incoming to Dompet Contoh');
     expect(html).toContain('contoh-bank-desember.pdf');
     expect(html).toContain('contoh-dompet-desember.pdf');
     expect(html).toContain('Page 1');
@@ -287,16 +284,16 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
     expect(svg).toContain('viewBox="0 0 1100');
     expect(svg).toContain('role="button"');
     expect(svg).toContain('tabindex="0"');
-    expect(svg).toContain('aria-label="Dompet Contoh ke Makan &amp; minum');
-    expect(svg).toContain('Dana bercampur');
+    expect(svg).toContain('aria-label="Dompet Contoh to Food &amp; dining');
+    expect(svg).toContain('Mixed funding');
     expect(svg).toContain('flow-mixed');
 
     const list = renderToStaticMarkup(
       <FlowList map={data.map} selectedLinkId={expense.id} onSelectLink={() => undefined} />,
     );
-    expect(list).toContain('Daftar jalur');
-    expect(list).toContain('aria-label="Dompet Contoh ke Makan &amp; minum"');
-    expect(list).toContain('Transfer internal Rp450.000,00');
+    expect(list).toContain('Paths');
+    expect(list).toContain('aria-label="Dompet Contoh to Food &amp; dining"');
+    expect(list).toContain('Does not add to Spending');
     expect(list).toContain('Rekening Contoh A');
   });
 
@@ -313,12 +310,12 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(html).toContain('Tidak ada aliran dana untuk filter ini.');
-    expect(html).toContain('Ubah bulan, mata uang, atau Penanda proyek.');
-    expect(html).toContain('Hapus filter Penanda proyek');
+    expect(html).toContain('No money flow for this filter.');
+    expect(html).toContain('Change the month, currency, or project tag.');
+    expect(html).toContain('Clear project filter');
   });
 
-  it('menandai jalur perlu ditinjau dengan catatan ketidakpastian dan tombol Buka transfer di Tinjauan', () => {
+  it('menandai jalur perlu ditinjau dengan catatan ketidakpastian dan tombol Open transfer in Reviews', () => {
     const reports = [
       report('bank', 'bank-desember', [
         statement([
@@ -335,13 +332,13 @@ describe('Peta aliran dana #14: navigasi, tampilan, dan drawer', () => {
       <FlowDrawer
         link={link!}
         fromLabel="Rekening Contoh A"
-        toLabel="Perlu ditinjau"
+        toLabel="Needs review"
         onClose={() => undefined}
         onOpenReview={() => undefined}
       />,
     );
-    expect(html).toContain('Perlu ditinjau');
-    expect(html).toContain('Buka transfer di Tinjauan');
-    expect(html).toContain('Perlu ditinjau');
+    expect(html).toContain('Needs review');
+    expect(html).toContain('Open transfer in Reviews');
+    expect(html).toContain('Needs review');
   });
 });

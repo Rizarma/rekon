@@ -15,15 +15,19 @@ export interface FlowDrawerProps {
   onOpenReview?: () => void;
 }
 
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
 function periodLabel(link: FlowLinkVM): string {
-  if (!link.periodStart) return `${link.transactionCount} transaksi`;
+  if (!link.periodStart) return plural(link.transactionCount, 'transaction');
   const start = formatDisplayDate(link.periodStart);
   const end = link.periodEnd ? formatDisplayDate(link.periodEnd) : start;
   const range = start === end ? start : `${start} – ${end}`;
-  return `${link.transactionCount} transaksi · ${range}`;
+  return `${plural(link.transactionCount, 'transaction')} · ${range}`;
 }
 
-/** Panel bukti sumber jalur: transaksi, nama berkas + halaman, dan ketidakpastian Dana bercampur. */
+/** Source evidence panel for a path: transactions, file/page links, and Mixed funding uncertainty. */
 export function FlowDrawer({
   link,
   fromLabel,
@@ -42,7 +46,7 @@ export function FlowDrawer({
   useEffect(() => {
     const handleKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
-      // Saat PdfSourceDialogs terbuka di atas drawer, Esc hanya menutup dialog PDF.
+      // When PdfSourceDialogs is open above the drawer, Esc only closes the PDF dialog.
       if (document.querySelector('dialog[open]')) return;
       onClose();
     };
@@ -57,7 +61,7 @@ export function FlowDrawer({
     <>
       <div className="flow-drawer-backdrop" aria-hidden="true" onClick={onClose} />
       <aside
-        className="flow-drawer"
+        className="flow-drawer sy-drawer"
         role="dialog"
         aria-modal="true"
         aria-labelledby="flow-drawer-title"
@@ -65,16 +69,16 @@ export function FlowDrawer({
       >
         <div className="flow-drawer-head">
           <div>
-            <p className="eyebrow">BUKTI SUMBER JALUR</p>
+            <p className="eyebrow sy-eyebrow">PATH EVIDENCE</p>
             <h2 id="flow-drawer-title">
-              {fromLabel} ke {toLabel}
+              {fromLabel} to {toLabel}
             </h2>
           </div>
           <button
             ref={closeRef}
             type="button"
-            className="flow-drawer-close"
-            aria-label="Tutup detail jalur"
+            className="flow-drawer-close sy-icon-btn"
+            aria-label="Close path details"
             onClick={onClose}
           >
             <span aria-hidden="true">×</span>
@@ -85,7 +89,7 @@ export function FlowDrawer({
           <span className="flow-drawer-amount">{formatMinor(link.amountMinor, link.currency)}</span>
           <span className={`flow-kind-chip flow-kind-chip--${link.kind}`}>{link.kindLabel}</span>
           {link.kind === 'internal-transfer' && (
-            <span className="flow-drawer-internal-note">⇄ Tidak menambah Pengeluaran</span>
+            <span className="flow-drawer-internal-note">⇄ Does not add to Spending</span>
           )}
         </div>
         <p className="flow-drawer-period">{periodLabel(link)}</p>
@@ -100,7 +104,7 @@ export function FlowDrawer({
               ?
             </span>
             <div>
-              <h3>Dana bercampur</h3>
+              <h3>Mixed funding</h3>
               <p>{link.uncertaintyNote ?? ''}</p>
               {link.fundingSummary && (
                 <p className="flow-uncertainty-context">{link.fundingSummary}</p>
@@ -115,7 +119,7 @@ export function FlowDrawer({
 
         {fundingContext.length > 0 && (
           <section className="flow-context" aria-labelledby="flow-context-title">
-            <h3 id="flow-context-title">Konteks dana masuk</h3>
+            <h3 id="flow-context-title">Funding context</h3>
             <ul className="flow-context-list">
               {fundingContext.slice(0, 5).map((item) => (
                 <li key={item.eventId}>
@@ -128,14 +132,12 @@ export function FlowDrawer({
                 </li>
               ))}
             </ul>
-            {fundingContext.length > 5 && (
-              <p className="flow-context-more">Lihat semua di Daftar jalur</p>
-            )}
+            {fundingContext.length > 5 && <p className="flow-context-more">See all in Paths</p>}
           </section>
         )}
 
         <section className="flow-tx-section" aria-labelledby="flow-tx-title">
-          <h3 id="flow-tx-title">Transaksi pada jalur ini ({link.transactionCount})</h3>
+          <h3 id="flow-tx-title">Transactions on this path ({link.transactionCount})</h3>
           <ul className="flow-tx-list">
             {link.transactions.map((tx) => {
               const isInternal = link.kind === 'internal-transfer';
@@ -146,7 +148,7 @@ export function FlowDrawer({
                     ? 'nominal-debit'
                     : 'tx-nominal';
               return (
-                <li key={tx.id} className="flow-tx-card">
+                <li key={tx.id} className="flow-tx-card sy-panel">
                   <div className="flow-tx-top">
                     <span className="flow-tx-date">
                       {formatDisplayDate(tx.date)}
@@ -163,16 +165,16 @@ export function FlowDrawer({
                     {tx.accountLabel && <span className="flow-tx-account">{tx.accountLabel}</span>}
                   </div>
                   <div className="flow-tx-evidence">
-                    <span className="flow-evidence-label">Bukti sumber</span>
+                    <span className="flow-evidence-label">Source evidence</span>
                     {isInternal ? (
                       <>
                         <div className="flow-evidence-leg">
                           <span className="flow-evidence-sub">
-                            Keluar dari {tx.accountLabel ?? fromLabel}
+                            Outgoing from {tx.accountLabel ?? fromLabel}
                           </span>
                           <EvidenceList
                             items={tx.evidence.map((evidence, index) => ({
-                              label: `Bukti ${index + 1}`,
+                              label: `Evidence ${index + 1}`,
                               evidence,
                             }))}
                             locked={locked}
@@ -182,11 +184,11 @@ export function FlowDrawer({
                         {tx.evidenceIncoming && tx.evidenceIncoming.length > 0 && (
                           <div className="flow-evidence-leg">
                             <span className="flow-evidence-sub">
-                              Masuk ke {tx.counterpartAccountLabel ?? toLabel}
+                              Incoming to {tx.counterpartAccountLabel ?? toLabel}
                             </span>
                             <EvidenceList
                               items={tx.evidenceIncoming.map((evidence, index) => ({
-                                label: `Bukti ${index + 1}`,
+                                label: `Evidence ${index + 1}`,
                                 evidence,
                               }))}
                               locked={locked}
@@ -199,7 +201,7 @@ export function FlowDrawer({
                       <>
                         <EvidenceList
                           items={tx.evidence.map((evidence, index) => ({
-                            label: `Bukti ${index + 1}`,
+                            label: `Evidence ${index + 1}`,
                             evidence,
                           }))}
                           locked={locked}
@@ -208,11 +210,11 @@ export function FlowDrawer({
                         {tx.evidenceIncoming && tx.evidenceIncoming.length > 0 && (
                           <div className="flow-evidence-leg">
                             <span className="flow-evidence-sub">
-                              Sisi {tx.counterpartAccountLabel ?? 'terkait'}
+                              Related side {tx.counterpartAccountLabel ?? ''}
                             </span>
                             <EvidenceList
                               items={tx.evidenceIncoming.map((evidence, index) => ({
-                                label: `Bukti ${index + 1}`,
+                                label: `Evidence ${index + 1}`,
                                 evidence,
                               }))}
                               locked={locked}
@@ -231,12 +233,12 @@ export function FlowDrawer({
 
         <div className="flow-drawer-actions">
           {link.kind === 'needs-review' && onOpenReview ? (
-            <button type="button" className="btn-ghost" onClick={onOpenReview}>
-              Buka transfer di Tinjauan
+            <button type="button" className="sy-btn sy-btn--primary" onClick={onOpenReview}>
+              Open transfer in Reviews
             </button>
           ) : (
-            <button type="button" className="btn-ghost" onClick={onClose}>
-              Tutup
+            <button type="button" className="sy-btn" onClick={onClose}>
+              Close
             </button>
           )}
         </div>

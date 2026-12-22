@@ -413,7 +413,7 @@ describe('Regresi review: pelunasan pokok kartu dan Bunga diterima (#13/#12)', (
       ),
     ).toBe(false);
     expect(flow.links.find((link) => link.kind === 'principal-repayment')?.roleNote).toBe(
-      'Pembayaran pokok kartu kredit. Mengurangi kas dan utang, bukan Pengeluaran.',
+      'Credit card principal repayment. It reduces cash and debt, not Spending.',
     );
   });
 
@@ -750,7 +750,7 @@ describe('Regresi review: filter Penanda proyek dan Dana bercampur (#13/#14)', (
     const expense = flow.links.find((link) => link.kind === 'expense');
     expect(expense?.mixedFunding).toBe(true);
     expect(expense?.fundingContext).toHaveLength(2);
-    expect(expense?.fundingSummary).toContain('Konteks:');
+    expect(expense?.fundingSummary).toContain('Context:');
   });
 });
 

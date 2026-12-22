@@ -23,7 +23,7 @@ export interface PetaViewProps {
   onOpenReview?: () => void;
 }
 
-/** Rute Peta aliran dana: diagram tiga kolom, daftar jalur, dan drawer bukti sumber. */
+/** Money flow route: three-column diagram, path list, and source evidence drawer. */
 export function PetaView({
   map,
   filters,
@@ -39,7 +39,7 @@ export function PetaView({
   onOpenReview,
 }: PetaViewProps) {
   const projectActive = filters.project !== 'semua';
-  const projectLabel = filters.project === 'tanpa' ? 'Tanpa penanda proyek' : filters.project;
+  const projectLabel = filters.project === 'tanpa' ? 'No project tag' : filters.project;
   const nodeById = new Map(map.nodes.map((node) => [node.id, node]));
   const selectedLink = selectedLinkId
     ? (map.links.find((link) => link.id === selectedLinkId) ?? null)
@@ -66,23 +66,23 @@ export function PetaView({
   }, [selectedLink]);
 
   return (
-    <section className="peta-view" aria-labelledby="peta-heading">
-      <header className="view-head">
-        <p className="eyebrow">PETA ALIRAN DANA</p>
-        <h1 id="peta-heading" tabIndex={-1}>
-          Peta aliran dana
-        </h1>
-        <p className="view-lead">Pilih jalur untuk melihat transaksi dan bukti sumbernya.</p>
-      </header>
+    <section className="peta-view sy-view" aria-labelledby="peta-heading">
+      <p className="view-lead sy-page-lead">
+        Select a path to see its transactions and source evidence.
+      </p>
 
       {!hasReports ? (
-        <div className="empty-state">
-          <h2>Belum ada aliran dana untuk ditampilkan</h2>
-          <p>Impor laporan lebih dulu agar Rekon bisa memetakan perpindahan dana.</p>
-          <a className="btn-primary empty-action" href="#/laporan">
-            Tambah laporan
+        <section
+          className="sy-panel sy-empty-state"
+          data-empty-state="no-reports"
+          aria-labelledby="money-flow-empty-title"
+        >
+          <h2 id="money-flow-empty-title">No money flow to show yet.</h2>
+          <p>Import a report first so Rekon can map how funds move.</p>
+          <a className="sy-btn sy-btn--primary" href="#/laporan">
+            Add a report
           </a>
-        </div>
+        </section>
       ) : (
         <>
           <FilterBar
@@ -94,94 +94,111 @@ export function PetaView({
           />
 
           {onlyEstimates ? (
-            <div className="empty-state empty-state-compact">
-              <h2>Pesanan Gojek tanpa bukti pembayaran belum bisa digambar di Peta aliran dana.</h2>
-              <a className="btn-ghost empty-action" href="#/laporan">
-                Lihat perkiraan di Laporan &amp; data
+            <section
+              className="sy-panel sy-empty-state"
+              data-empty-state="estimates-only"
+              aria-labelledby="money-flow-estimates-title"
+            >
+              <h2 id="money-flow-estimates-title">
+                Gojek orders without payment evidence cannot be drawn on Money flow yet.
+              </h2>
+              <a className="sy-btn sy-btn--ghost" href="#/laporan">
+                See estimates in Reports &amp; data
               </a>
-            </div>
+            </section>
           ) : !map.hasFlows ? (
-            <div className="flow-empty">
-              <h2>Tidak ada aliran dana untuk filter ini.</h2>
-              <p>Ubah bulan, mata uang, atau Penanda proyek.</p>
+            <section
+              className="sy-panel sy-empty-state"
+              data-empty-state="no-flow"
+              aria-labelledby="money-flow-filter-empty-title"
+            >
+              <h2 id="money-flow-filter-empty-title">No money flow for this filter.</h2>
+              <p>Change the month, currency, or project tag.</p>
               {projectActive && (
-                <button type="button" className="btn-ghost" onClick={onClearProjectFilter}>
-                  Hapus filter Penanda proyek
+                <button
+                  type="button"
+                  className="sy-btn sy-btn--ghost"
+                  onClick={onClearProjectFilter}
+                >
+                  Clear project filter
                 </button>
               )}
-            </div>
+            </section>
           ) : (
             <>
-              <div className="flow-metrics">
-                <span>Pengeluaran {formatMinor(map.metrics.expenseMinor, map.currency)}</span>
+              <div className="flow-metrics sy-flow-metrics">
+                <span>Spending {formatMinor(map.metrics.expenseMinor, map.currency)}</span>
                 <span aria-hidden="true"> · </span>
                 {projectActive ? (
-                  <span>Penanda proyek: {projectLabel}</span>
+                  <span>Project tag: {projectLabel}</span>
                 ) : (
                   <span>
-                    Transfer internal {formatMinor(map.metrics.internalTransferMinor, map.currency)}{' '}
-                    (tidak menambah Pengeluaran)
+                    Internal transfers{' '}
+                    {formatMinor(map.metrics.internalTransferMinor, map.currency)} (not included in
+                    Spending)
                   </span>
                 )}
                 {map.metrics.mixedFundingAccountCount > 0 && (
                   <>
                     <span aria-hidden="true"> · </span>
-                    <span className="flow-mixed-count">
-                      {map.metrics.mixedFundingAccountCount} rekening dengan dana bercampur
+                    <span className="flow-mixed-count sy-flow-mixed-count">
+                      {map.metrics.mixedFundingAccountCount} accounts with mixed funding
                     </span>
                   </>
                 )}
               </div>
 
               {hasInternal && !projectActive && (
-                <p className="flow-internal-note">
-                  Jalur Transfer internal menunjukkan uang yang berpindah antar rekening atau dompet
-                  sendiri. Nominal transfer tidak menambah Pengeluaran gabungan.
+                <p className="flow-internal-note sy-flow-note">
+                  Internal transfer paths show money moving between your own accounts or wallets.
+                  The amount does not add to combined Spending.
                 </p>
               )}
 
-              <div className="flow-card">
-                <div className="flow-map-scroll">
+              <div className="flow-card sy-panel sy-flow-card">
+                <div className="flow-map-scroll sy-flow-map-scroll">
                   <FlowMapSvg
                     map={map}
                     selectedLinkId={selectedLinkId}
                     onSelectLink={(linkId) => onSelectLink?.(linkId)}
                   />
                 </div>
-                <div className="flow-legend" aria-label="Legenda peta aliran dana">
-                  <div className="flow-legend-items">
+                <div className="flow-legend sy-flow-legend" aria-label="Money flow legend">
+                  <div className="flow-legend-items sy-flow-legend-items">
                     <span className="flow-legend-item">
                       <span className="legend-swatch legend-swatch--in" aria-hidden="true" />
-                      Pemasukan
+                      Income
                     </span>
                     <span className="flow-legend-item">
                       <span className="legend-swatch legend-swatch--out" aria-hidden="true" />
-                      Pengeluaran
+                      Spending
                     </span>
                     <span className="flow-legend-item">
                       <span className="legend-swatch legend-swatch--internal" aria-hidden="true" />
-                      Transfer internal
+                      Internal transfer
                     </span>
                     <span className="flow-legend-item">
                       <span className="legend-swatch legend-swatch--warn" aria-hidden="true" />
-                      Dana belum terlacak
+                      Untracked funds
                     </span>
                     <span className="flow-legend-item">
                       <span className="legend-swatch legend-swatch--neutral" aria-hidden="true" />
-                      Pelunasan pokok (bukan Pengeluaran)
+                      Card principal (not Spending)
                     </span>
                     <span className="flow-legend-item">
                       <span className="legend-swatch legend-swatch--mixed" aria-hidden="true">
                         ?
                       </span>
-                      Dana bercampur
+                      Mixed funding
                     </span>
                   </div>
-                  <p className="flow-legend-note">? Dana bercampur: {map.mixedFundingNote}</p>
+                  <p className="flow-legend-note sy-flow-legend-note">
+                    ? Mixed funding: {map.mixedFundingNote}
+                  </p>
                   {projectActive && (
-                    <p className="flow-project-note">
-                      Tujuan belanja disaring ke Penanda proyek &quot;{projectLabel}&quot;.
-                      Rekening, transfer internal, dan Pemasukan tetap tampil sebagai konteks dana.
+                    <p className="flow-project-note sy-flow-project-note">
+                      Spending destinations are filtered to project tag &quot;{projectLabel}&quot;.
+                      Accounts, internal transfers, and Income stay visible as funding context.
                     </p>
                   )}
                 </div>

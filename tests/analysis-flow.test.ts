@@ -113,15 +113,15 @@ describe('Peta aliran dana #14: simpul, jalur, dan bukti', () => {
 
     expect(map.hasFlows).toBe(true);
     const incomeNode = map.nodes.find(
-      (node) => node.kind === 'external-in' && node.label === 'Pemasukan',
+      (node) => node.kind === 'external-in' && node.label === 'Income',
     );
-    expect(incomeNode).toMatchObject({ column: 0, label: 'Pemasukan' });
+    expect(incomeNode).toMatchObject({ column: 0, label: 'Income' });
     const accountA = map.nodes.find((node) => node.label === 'Rekening Contoh A');
     const accountB = map.nodes.find((node) => node.label === 'Rekening Contoh B');
     expect(accountA).toMatchObject({ kind: 'account', column: 1, mixedFunding: false });
     expect(accountB).toMatchObject({ kind: 'account', column: 1 });
     expect(accountA?.sublabel).toContain('+Rp8.000.000,00');
-    const categoryNode = map.nodes.find((node) => node.label === 'Makan & minum');
+    const categoryNode = map.nodes.find((node) => node.label === 'Food & dining');
     expect(categoryNode).toMatchObject({
       kind: 'category',
       column: 2,
@@ -141,7 +141,7 @@ describe('Peta aliran dana #14: simpul, jalur, dan bukti', () => {
       mixedFunding: false,
     });
     expect(internal[0]?.roleNote).toBe(
-      'Jalur Transfer internal menunjukkan uang yang berpindah antar rekening atau dompet sendiri. Nominal transfer tidak menambah Pengeluaran gabungan.',
+      'Internal transfer paths show money moving between your own accounts or wallets. The transfer amount does not add to combined Spending.',
     );
     expect(internal[0]?.transactions[0]?.evidence[0]?.fileName).toBe('contoh-rekening-a.pdf');
     expect(internal[0]?.transactions[0]?.evidenceIncoming?.[0]?.fileName).toBe(
@@ -227,15 +227,15 @@ describe('Peta aliran dana #14: simpul, jalur, dan bukti', () => {
       mixedFunding: true,
     });
     expect(expense[0]?.uncertaintyNote).toBe(
-      'Dana dari beberapa sumber bercampur di rekening ini. Bukti yang tersedia belum cukup untuk menentukan asal dana pembelian tertentu.',
+      'Funds from several sources are mixed in this account. The available evidence is not enough to determine which source funded a specific purchase.',
     );
     expect(expense[0]?.fundingContext?.map((item) => item.amountMinor)).toEqual([
       BigInt(rp(100_000)),
       BigInt(rp(150_000)),
       BigInt(rp(200_000)),
     ]);
-    expect(expense[0]?.fundingSummary).toContain('Konteks:');
-    expect(expense[0]?.fundingSummary).toContain('3 transfer/top-up masuk');
+    expect(expense[0]?.fundingSummary).toContain('Context:');
+    expect(expense[0]?.fundingSummary).toContain('3 incoming transfers/top-ups');
 
     // Tidak ada jalur langsung dari Pemasukan/top-up ke pesanan atau Kategori.
     expect(map.links.some((link) => link.kind === 'income')).toBe(false);
@@ -301,7 +301,7 @@ describe('Peta aliran dana #14: simpul, jalur, dan bukti', () => {
     expect(filtered.links.some((link) => link.kind === 'needs-review')).toBe(false);
     expect(filtered.links.some((link) => link.kind === 'principal-repayment')).toBe(false);
     const categoryNodes = filtered.nodes.filter((node) => node.kind === 'category');
-    expect(categoryNodes.map((node) => node.label)).toEqual(['Makan & minum']);
+    expect(categoryNodes.map((node) => node.label)).toEqual(['Food & dining']);
     expect(filtered.nodes.some((node) => node.kind === 'untracked')).toBe(false);
   });
 
@@ -375,10 +375,10 @@ describe('Peta aliran dana #14: simpul, jalur, dan bukti', () => {
     expect(principal?.amountMinor).toBe(BigInt(rp(500_000)));
     expect(principal?.toNodeId).toBe('target:card-principal');
     expect(principal?.roleNote).toBe(
-      'Pembayaran pokok kartu kredit. Mengurangi kas dan utang, bukan Pengeluaran.',
+      'Credit card principal repayment. It reduces cash and debt, not Spending.',
     );
     expect(map.metrics.expenseMinor).toBe(BigInt(rp(500_000)));
     expect(map.nodes.find((node) => node.label === 'Kartu Contoh')?.kind).toBe('account');
-    expect(map.nodes.find((node) => node.kind === 'untracked')?.label).toBe('Dana belum terlacak');
+    expect(map.nodes.find((node) => node.kind === 'untracked')?.label).toBe('Untracked funds');
   });
 });

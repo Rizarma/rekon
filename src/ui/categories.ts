@@ -1,6 +1,6 @@
 import type { CategorySource } from '../analysis/categories';
 
-const CATEGORY_LABELS: Record<string, string> = {
+export const CATEGORY_LABELS: Record<string, string> = {
   'makan-minum': 'Food & dining',
   transportasi: 'Transport',
   'belanja-harian': 'Everyday shopping',

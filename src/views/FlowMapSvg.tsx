@@ -51,7 +51,7 @@ function truncate(text: string, max: number): string {
 
 function amountLabel(link: FlowMapVM['links'][number], currency: string): string {
   if (link.kind === 'internal-transfer') {
-    return `Transfer internal ${formatMinor(link.amountMinor, currency)}`;
+    return `Internal transfer ${formatMinor(link.amountMinor, currency)}`;
   }
   const sign =
     link.kind === 'income' || link.fromNodeId === 'external:interest'
@@ -62,7 +62,7 @@ function amountLabel(link: FlowMapVM['links'][number], currency: string): string
   return `${sign}${formatMinor(link.amountMinor, currency)}`;
 }
 
-/** Diagram SVG tiga kolom; setiap jalur dapat difokus dan diaktifkan dengan Enter/Space. */
+/** Three-column SVG diagram; every path can be focused and activated with Enter/Space. */
 export function FlowMapSvg({ map, selectedLinkId = null, onSelectLink }: FlowMapSvgProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const nodeById = new Map(map.nodes.map((node) => [node.id, node]));
@@ -82,7 +82,7 @@ export function FlowMapSvg({ map, selectedLinkId = null, onSelectLink }: FlowMap
       viewBox={`0 0 1100 ${height}`}
       width="100%"
       role="group"
-      aria-label="Diagram peta aliran dana"
+      aria-label="Money flow diagram"
       preserveAspectRatio="xMidYMin meet"
     >
       <defs>
@@ -98,21 +98,21 @@ export function FlowMapSvg({ map, selectedLinkId = null, onSelectLink }: FlowMap
             y1="0"
             x2="0"
             y2="8"
-            stroke="var(--warn-ink)"
-            strokeOpacity="0.55"
+            stroke="var(--sy-amber)"
+            strokeOpacity="0.72"
             strokeWidth="2"
           />
         </pattern>
       </defs>
 
       <text x={COL_X[0]} y="30" className="flow-col-heading">
-        SUMBER LUAR
+        EXTERNAL SOURCES
       </text>
       <text x={COL_X[1]} y="30" className="flow-col-heading">
-        REKENING &amp; DOMPET
+        ACCOUNTS &amp; WALLETS
       </text>
       <text x={COL_X[2]} y="30" className="flow-col-heading">
-        TUJUAN
+        DESTINATIONS
       </text>
 
       {map.links.map((link) => {
@@ -131,7 +131,7 @@ export function FlowMapSvg({ map, selectedLinkId = null, onSelectLink }: FlowMap
         const y1 = nodeY(from) + NODE_H / 2;
         const y2 = nodeY(to) + NODE_H / 2;
         const midX = isInternal ? RAIL_X : (fromRight + toLeft) / 2;
-        const midY = isInternal ? (y1 + y2) / 2 : (y1 + y2) / 2;
+        const midY = (y1 + y2) / 2;
         const ratio =
           link.kind === 'expense' && maxExpense > 0n
             ? Number((link.amountMinor * 100n) / maxExpense) / 100
@@ -144,7 +144,7 @@ export function FlowMapSvg({ map, selectedLinkId = null, onSelectLink }: FlowMap
         const labelWidth = label.length * 6.2 + 14;
         const labelX = isInternal ? RAIL_X + 10 : midX - labelWidth / 2;
         const labelY = isInternal ? midY + 8 : midY - 4;
-        const ariaLabel = `${fromLabel} ke ${toLabel}, ${link.kindLabel}, ${formatMinor(link.amountMinor, map.currency)}${link.mixedFunding ? ', Dana bercampur' : ''}`;
+        const ariaLabel = `${fromLabel} to ${toLabel}, ${link.kindLabel}, ${formatMinor(link.amountMinor, map.currency)}${link.mixedFunding ? ', Mixed funding' : ''}`;
         const arrowPoints = isInternal
           ? `${toLeft},${y2} ${toLeft + 8},${y2 - 4} ${toLeft + 8},${y2 + 4}`
           : `${toLeft},${y2} ${toLeft - 8},${y2 - 4} ${toLeft - 8},${y2 + 4}`;
@@ -250,7 +250,7 @@ export function FlowMapSvg({ map, selectedLinkId = null, onSelectLink }: FlowMap
               </text>
             )}
             {node.mixedFunding && (
-              <g className="flow-node-mixed" aria-label="Dana bercampur">
+              <g className="flow-node-mixed" aria-label="Mixed funding">
                 <circle cx={width - 14} cy="14" r="9" />
                 <text x={width - 14} y="18">
                   ?

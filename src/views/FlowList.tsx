@@ -9,7 +9,7 @@ export interface FlowListProps {
   onSelectLink: (linkId: string) => void;
 }
 
-/** Daftar jalur alternatif yang selalu tersedia, menjadi tampilan utama di layar sempit. */
+/** Alternative path list that is always available and becomes the primary view on narrow screens. */
 export function FlowList({ map, selectedLinkId = null, onSelectLink }: FlowListProps) {
   const [open, setOpen] = useState<boolean>(
     () =>
@@ -24,12 +24,12 @@ export function FlowList({ map, selectedLinkId = null, onSelectLink }: FlowListP
 
   return (
     <details
-      className="flow-list"
+      className="flow-list sy-panel"
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
-        Daftar jalur <span className="flow-list-count">({map.links.length})</span>
+        Paths <span className="flow-list-count">({map.links.length})</span>
       </summary>
       <div className="flow-list-groups">
         {sourceNodes.map((source) => {
@@ -38,20 +38,20 @@ export function FlowList({ map, selectedLinkId = null, onSelectLink }: FlowListP
             <section
               key={source.id}
               className="flow-list-group"
-              aria-label={`Jalur dari ${source.label}`}
+              aria-label={`Paths from ${source.label}`}
             >
               <h3>{source.label}</h3>
               <ul className="flow-list-rows">
                 {links.map((link) => {
                   const target = nodeById.get(link.toNodeId);
-                  const targetLabel = target?.label ?? 'Tujuan';
+                  const targetLabel = target?.label ?? 'Destination';
                   const selected = selectedLinkId === link.id;
                   return (
                     <li key={link.id}>
                       <button
                         type="button"
                         className={`flow-list-row${selected ? ' is-selected' : ''}`}
-                        aria-label={`${source.label} ke ${targetLabel}`}
+                        aria-label={`${source.label} to ${targetLabel}`}
                         aria-pressed={selected}
                         data-flow-link-id={link.id}
                         onClick={() => onSelectLink(link.id)}
@@ -65,11 +65,13 @@ export function FlowList({ map, selectedLinkId = null, onSelectLink }: FlowListP
                           </span>
                           {link.kind === 'internal-transfer' && (
                             <span className="flow-list-transfer-note">
-                              Transfer internal {formatMinor(link.amountMinor, map.currency)}
+                              Does not add to Spending
                             </span>
                           )}
                           {link.mixedFunding && (
-                            <span className="flow-mixed-badge">Dana bercampur</span>
+                            <span className="flow-mixed-badge">
+                              <span aria-hidden="true">?</span> Mixed funding
+                            </span>
                           )}
                           <span className="flow-list-amount">
                             {formatMinor(link.amountMinor, map.currency)}

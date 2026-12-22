@@ -15,6 +15,7 @@ import {
   buildImageOnlyPdf,
   buildTahapanStatementPdf,
 } from '../tests/support/pdf-fixture.mjs';
+import { buildBcaFixture, buildSeaBankFixture } from '../tests/support/six-source-fixtures.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -84,6 +85,10 @@ function findBrowser() {
     '/usr/bin/chromium-browser',
   ].filter(Boolean);
   return candidates.find((candidate) => existsSync(candidate));
+}
+
+function rp(amount) {
+  return Math.round(amount * 100);
 }
 
 function normalize(text) {
@@ -473,6 +478,31 @@ async function main() {
     ['rusak-sintetis.pdf', new TextEncoder().encode('ini bukan PDF, hanya teks sintetis')],
     ['drop-sintetis.pdf', buildTahapanStatementPdf({ currency: 'SGD' })],
     ['keyboard-sintetis.pdf', buildTahapanStatementPdf({ currency: 'USD' })],
+    [
+      'home-bca-des-sintetis.pdf',
+      buildBcaFixture({
+        periodLabel: 'DESEMBER 2026',
+        openingMinor: rp(6_470_000),
+        rows: [
+          { date: '2026-12-01', description: 'GAJI DESEMBER SINTETIS', minor: rp(8_000_000) },
+          {
+            date: '2026-12-04',
+            description: 'TRANSFER KE REK-SEABANK-01',
+            minor: -rp(300_000),
+          },
+          { date: '2026-12-04', description: 'ADMIN TRANSFER', minor: -rp(2_500) },
+          { date: '2026-12-06', description: 'KOPI DESEMBER SINTETIS', minor: -rp(45_000) },
+          { date: '2026-12-08', description: 'TARIK TUNAI ATM', minor: -rp(200_000) },
+        ],
+      }),
+    ],
+    [
+      'home-seabank-des-sintetis.pdf',
+      buildSeaBankFixture({
+        openingMinor: rp(1_000_000),
+        rows: [{ date: '2026-12-04', description: 'TERIMA TRANSFER BCA', minor: rp(300_000) }],
+      }),
+    ],
   ]);
   for (const [name, bytes] of fixtures) writeFileSync(path.join(workDir, name), bytes);
 
@@ -949,6 +979,160 @@ async function main() {
     await waitForIdle(page);
     await waitForCards(page, 3);
 
+    /* ---------- Money flow desktop: diagram, list, filters, keyboard, drawer ---------- */
+    await page
+      .locator('#pdf-input')
+      .setInputFiles([
+        path.join(workDir, 'home-bca-des-sintetis.pdf'),
+        path.join(workDir, 'home-seabank-des-sintetis.pdf'),
+      ]);
+    await waitForCards(page, 5);
+    await waitForIdle(page);
+    await page.locator('.sy-rail__item[href="#/peta"]').click();
+    await page.waitForSelector('#peta-heading');
+    await page.waitForSelector('.flow-card');
+    await page.waitForSelector('.flow-link');
+    assert.equal(normalize(await page.locator('#peta-heading').innerText()), 'Money flow');
+    assert.equal(
+      normalize(await page.locator('.sy-top__copy .sy-eyebrow').innerText()),
+      'MONEY FLOW / MAP',
+    );
+    assert.match(
+      normalize(await page.locator('.sy-page-lead').innerText()),
+      /Select a path to see its transactions and source evidence\./,
+    );
+    assert.equal(
+      await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+      '#/peta',
+    );
+    assert.deepEqual(await textList(page.locator('.sy-filterbar .sy-filter-label')), [
+      'Month',
+      'Currency',
+      'Project tag',
+    ]);
+    const metricsText = normalize(await page.locator('.sy-flow-metrics').innerText());
+    assert.match(metricsText, /Spending Rp/);
+    assert.match(metricsText, /Internal transfers Rp300\.000,00 \(not included in Spending\)/);
+    assert.match(metricsText, /accounts with mixed funding/);
+    assert.match(
+      normalize(await page.locator('.sy-flow-note').innerText()),
+      /Internal transfer paths show money moving between your own accounts or wallets\. The amount does not add to combined Spending\./,
+    );
+    assert.deepEqual(await textList(page.locator('.flow-col-heading')), [
+      'EXTERNAL SOURCES',
+      'ACCOUNTS & WALLETS',
+      'DESTINATIONS',
+    ]);
+    assert.deepEqual(await textList(page.locator('.flow-legend-item')), [
+      'Income',
+      'Spending',
+      'Internal transfer',
+      'Untracked funds',
+      'Card principal (not Spending)',
+      '?Mixed funding',
+    ]);
+    assert.match(normalize(await page.locator('.flow-legend-note').innerText()), /Mixed funding:/);
+    const flowList = page.locator('details.flow-list');
+    assert.equal(await flowList.evaluate((element) => element.open), false);
+    assert.match(normalize(await flowList.locator('summary').innerText()), /^Paths \(\d+\)$/);
+    await flowList.locator('summary').click();
+    await flowList.locator('.flow-list-row').first().waitFor({ state: 'visible' });
+    const listRowsText = normalize(await flowList.innerText());
+    assert.match(listRowsText, /Rekening Contoh A|BCA/);
+    assert.match(listRowsText, /→/);
+    assert.match(listRowsText, /Does not add to Spending/);
+
+    const firstLink = page.locator('.flow-link').first();
+    await firstLink.focus();
+    const firstLinkId = await firstLink.getAttribute('data-flow-link-id');
+    await page.keyboard.press('Enter');
+    await page.locator('.flow-drawer').waitFor({ state: 'visible' });
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+      'Close path details',
+    );
+    assert.match(normalize(await page.locator('.flow-drawer').innerText()), /PATH EVIDENCE/);
+    await page.keyboard.press('Escape');
+    await page.locator('.flow-drawer').waitFor({ state: 'hidden' });
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.getAttribute('data-flow-link-id')),
+      firstLinkId,
+    );
+
+    const mixedLink = page.locator('.flow-link--expense[aria-label*="Mixed funding"]').first();
+    assert.ok(
+      (await mixedLink.count()) > 0,
+      'A mixed funding path should exist in the synthetic data.',
+    );
+    await mixedLink.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.flow-drawer').waitFor({ state: 'visible' });
+    const mixedDrawerText = normalize(await page.locator('.flow-drawer').innerText());
+    for (const snippet of [
+      'mixed funding',
+      'funding context',
+      'transactions on this path',
+      'source evidence',
+    ]) {
+      assert.ok(
+        mixedDrawerText.toLowerCase().includes(snippet),
+        `Mixed funding drawer should contain ${snippet}. Got: ${mixedDrawerText.slice(0, 600)}`,
+      );
+    }
+    assert.match(mixedDrawerText, /Context:/);
+    await assertNoGradients(page, 'Desktop Money flow drawer');
+    await assertContrast(page, 'Desktop Money flow drawer');
+    await page.screenshot({
+      path: path.join(workDir, 'rekon-money-flow-desktop.png'),
+      fullPage: true,
+    });
+    await page.locator('.flow-drawer-close').click();
+    await page.locator('.flow-drawer').waitFor({ state: 'hidden' });
+
+    const internalLink = page.locator('.flow-link--internal-transfer').first();
+    assert.ok((await internalLink.count()) > 0, 'An internal transfer path should exist.');
+    await internalLink.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.flow-drawer').waitFor({ state: 'visible' });
+    const internalText = normalize(await page.locator('.flow-drawer').innerText());
+    for (const snippet of [
+      'Internal transfer',
+      'Does not add to Spending',
+      'Outgoing from',
+      'Incoming to',
+    ]) {
+      assert.ok(
+        internalText.includes(snippet),
+        `Internal transfer drawer should contain ${snippet}.`,
+      );
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('.flow-drawer').waitFor({ state: 'hidden' });
+
+    await page.selectOption('#filter-project', 'Proyek Uji');
+    await page.locator('.sy-flow-project-note').waitFor({ state: 'visible' });
+    assert.match(
+      normalize(await page.locator('.sy-flow-metrics').innerText()),
+      /Project tag: Proyek Uji/,
+    );
+    assert.equal(
+      normalize(await page.locator('.sy-flow-project-note').innerText()),
+      'Spending destinations are filtered to project tag "Proyek Uji". Accounts, internal transfers, and Income stay visible as funding context.',
+    );
+    await page.locator('.filter-clear').click();
+    await page.locator('.sy-flow-project-note').waitFor({ state: 'hidden' });
+    await assertNoHorizontalOverflow(page, 'Desktop Money flow');
+    await assertNoGradients(page, 'Desktop Money flow');
+    await assertContrast(page, 'Desktop Money flow');
+    await page.screenshot({
+      path: path.join(workDir, 'rekon-money-flow-desktop.png'),
+      fullPage: true,
+    });
+    await page.locator('.sy-rail__item[href="#/laporan"]').click();
+    await page.waitForSelector('#laporan-heading');
+    await waitForIdle(page);
+    await waitForCards(page, 5);
+
     /* ---------- Delete all data with explicit confirmation ---------- */
     await page.locator('.storage-action').click();
     const deleteAll = page.locator('dialog', { hasText: 'Delete all Rekon data?' });
@@ -1176,6 +1360,63 @@ async function main() {
     await assertContrast(mobilePage, 'Mobile Project tag sheet');
     await mobileTag.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
     await mobileTag.waitFor({ state: 'hidden' });
+
+    /* ---------- Mobile Money flow: list first, scrollable diagram, full-screen drawer ---------- */
+    await mobilePage.locator('.sy-bottomnav__item[href="#/peta"]').click();
+    await mobilePage.waitForSelector('#peta-heading');
+    await mobilePage.waitForSelector('.flow-list-row');
+    assert.equal(normalize(await mobilePage.locator('#peta-heading').innerText()), 'Money flow');
+    assert.equal(await mobilePage.locator('.sy-rail').isVisible(), false);
+    const mobileFlowList = mobilePage.locator('details.flow-list');
+    assert.equal(await mobileFlowList.evaluate((element) => element.open), true);
+    const diagramScroll = await mobilePage.locator('.sy-flow-map-scroll').evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+      overflowX: getComputedStyle(element).overflowX,
+    }));
+    assert.ok(
+      diagramScroll.scrollWidth > diagramScroll.clientWidth && diagramScroll.overflowX === 'auto',
+      'The diagram should scroll inside its container without widening the page.',
+    );
+    await assertNoHorizontalOverflow(mobilePage, 'Mobile Money flow');
+    await assertNoGradients(mobilePage, 'Mobile Money flow');
+    await assertContrast(mobilePage, 'Mobile Money flow');
+    await assertTouchTargets(mobilePage, 'Mobile Money flow', [
+      '.flow-list > summary',
+      '.flow-list-row',
+      '.sy-bottomnav__item',
+    ]);
+    await mobilePage.locator('.flow-list-row').first().click();
+    await mobilePage.locator('.flow-drawer').waitFor({ state: 'visible' });
+    const mobileDrawerBox = await mobilePage.locator('.flow-drawer').boundingBox();
+    assert.ok(
+      mobileDrawerBox && mobileDrawerBox.width >= 359 && mobileDrawerBox.height >= 799,
+      'Money flow drawer must be full-screen on mobile.',
+    );
+    assert.equal(
+      await mobilePage.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+      'Close path details',
+    );
+    await assertTouchTargets(mobilePage, 'Mobile Money flow drawer', [
+      '.flow-drawer-close',
+      '.flow-drawer-actions .sy-btn',
+    ]);
+    await assertNoGradients(mobilePage, 'Mobile Money flow drawer');
+    await assertContrast(mobilePage, 'Mobile Money flow drawer');
+    await mobilePage.screenshot({
+      path: path.join(workDir, 'rekon-money-flow-mobile.png'),
+      fullPage: true,
+    });
+    await mobilePage.keyboard.press('Escape');
+    await mobilePage.locator('.flow-drawer').waitFor({ state: 'hidden' });
+    const mobileFocus = await mobilePage.evaluate(() => ({
+      flowLink: document.activeElement?.getAttribute('data-flow-link-id'),
+      heading: document.activeElement?.id,
+    }));
+    assert.ok(
+      mobileFocus.flowLink !== null || mobileFocus.heading === 'peta-heading',
+      'Closing the drawer should restore focus to a path or the page heading.',
+    );
 
     await mobilePage.locator('.sy-bottomnav__item[href="#/ringkasan"]').click();
     await waitForHome(mobilePage);

@@ -1,4 +1,4 @@
-import { BUILT_IN_CATEGORIES, categoryName, resolveCategory } from './categories';
+import { BUILT_IN_CATEGORIES, resolveCategory } from './categories';
 import type { AnalysisReport, CanonicalEvent, EvidenceRef } from './events';
 import type { OwnershipAnalysis } from './ownership';
 import {
@@ -21,6 +21,7 @@ import {
 } from './shared';
 import { formatMinor, type Statement } from '../model';
 import type { Rules } from '../store';
+import { CATEGORY_LABELS } from '../ui/categories';
 
 type FlowNodeKind =
   | 'external-in'
@@ -121,29 +122,28 @@ export interface FlowAnalysisInput {
 }
 
 const ROLE_NOTES: Record<FlowLinkKind, string> = {
-  income: 'Jalur ini menunjukkan pemasukan dari luar rekening dan dompet milik sendiri.',
+  income: 'This path shows income from outside your own accounts and wallets.',
   expense:
-    'Jalur ini menunjukkan belanja dari rekening/dompet ini ke tujuan tersebut. Nominal dihitung sekali dalam Pengeluaran.',
+    'This path shows spending from this account or wallet to that destination. The amount is counted once in Spending.',
   'internal-transfer':
-    'Jalur Transfer internal menunjukkan uang yang berpindah antar rekening atau dompet sendiri. Nominal transfer tidak menambah Pengeluaran gabungan.',
-  'principal-repayment':
-    'Pembayaran pokok kartu kredit. Mengurangi kas dan utang, bukan Pengeluaran.',
+    'Internal transfer paths show money moving between your own accounts or wallets. The transfer amount does not add to combined Spending.',
+  'principal-repayment': 'Credit card principal repayment. It reduces cash and debt, not Spending.',
   'interest-fee':
-    'Bunga atau biaya bulan ini. Yang keluar sudah termasuk Pengeluaran; bunga diterima menambah kas.',
+    'Interest or fees this month. Outgoing amounts are already included in Spending; interest received adds to cash.',
   untracked:
-    'Dana ditarik tunai atau dipindahkan ke dompet sendiri. Rincian pemakaiannya belum tersedia, jadi dana ini belum dihitung sebagai Pengeluaran.',
+    'Cash withdrawn or moved to your own wallet. Spending details are not available yet, so these funds are not counted as Spending.',
   'needs-review':
-    'Transfer keluar yang belum ditandai sebagai Transfer internal atau bukan. Untuk sementara tidak dihitung sebagai Pengeluaran.',
+    'An outgoing transfer not yet marked as an internal transfer or not internal. For now it is not counted as Spending.',
 };
 
 const KIND_LABELS: Record<FlowLinkKind, string> = {
-  income: 'Pemasukan',
-  expense: 'Pengeluaran',
-  'internal-transfer': 'Transfer internal',
-  'principal-repayment': 'Pelunasan pokok kartu',
-  'interest-fee': 'Bunga & biaya',
-  untracked: 'Dana belum terlacak',
-  'needs-review': 'Perlu ditinjau',
+  income: 'Income',
+  expense: 'Spending',
+  'internal-transfer': 'Internal transfer',
+  'principal-repayment': 'Card principal repayment',
+  'interest-fee': 'Interest & fees',
+  untracked: 'Untracked funds',
+  'needs-review': 'Needs review',
 };
 
 const KIND_ORDER: Record<FlowLinkKind, number> = {
@@ -157,9 +157,9 @@ const KIND_ORDER: Record<FlowLinkKind, number> = {
 };
 
 const MIXED_FUNDING_NOTE =
-  'Dana dari beberapa sumber bercampur di rekening ini. Bukti yang tersedia belum cukup untuk menentukan asal dana pembelian tertentu.';
+  'Funds from several sources are mixed in this account. The available evidence is not enough to determine which source funded a specific purchase.';
 const NEEDS_REVIEW_NOTE =
-  'Transfer keluar yang belum ditandai sebagai Transfer internal atau bukan. Untuk sementara tidak dihitung sebagai Pengeluaran.';
+  'An outgoing transfer not yet marked as an internal transfer or not internal. For now it is not counted as Spending.';
 
 const SPECIAL_TARGETS: {
   nodeId: string;
@@ -170,25 +170,25 @@ const SPECIAL_TARGETS: {
   {
     nodeId: 'target:untracked',
     kind: 'untracked',
-    label: 'Dana belum terlacak',
+    label: 'Untracked funds',
     linkKind: 'untracked',
   },
   {
     nodeId: 'target:card-principal',
     kind: 'card-principal',
-    label: 'Pelunasan pokok kartu',
+    label: 'Card principal repayment',
     linkKind: 'principal-repayment',
   },
   {
     nodeId: 'target:interest-fee',
     kind: 'interest-fee',
-    label: 'Bunga & biaya',
+    label: 'Interest & fees',
     linkKind: 'interest-fee',
   },
   {
     nodeId: 'target:needs-review',
     kind: 'needs-review',
-    label: 'Perlu ditinjau',
+    label: 'Needs review',
     linkKind: 'needs-review',
   },
 ];
@@ -435,11 +435,11 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
         id: `${debit.id}::${credit.id}`,
         date: debit.date,
         ...(debit.row.time ? { time: debit.row.time } : {}),
-        description: debit.description || credit.description || 'Transfer internal',
+        description: debit.description || credit.description || 'Internal transfer',
         amountMinor,
         currency,
         direction: 'neutral',
-        kindLabel: 'Transfer internal',
+        kindLabel: 'Internal transfer',
         accountLabel: fromAccount.label,
         counterpartAccountLabel: toAccount.label,
         evidence: debit.evidence,
@@ -477,11 +477,11 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
         id: event.id,
         date: event.date,
         ...(event.row.time ? { time: event.row.time } : {}),
-        description: event.description || 'Transfer internal',
+        description: event.description || 'Internal transfer',
         amountMinor,
         currency,
         direction: 'neutral',
-        kindLabel: 'Transfer internal',
+        kindLabel: 'Internal transfer',
         accountLabel: fromAccount.label,
         counterpartAccountLabel: destinationLabel,
         evidence: event.evidence,
@@ -512,11 +512,11 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       id: debit?.id ?? credit?.id ?? source.id,
       date: source.date,
       ...(source.row.time ? { time: source.row.time } : {}),
-      description: source.description || 'Pelunasan kartu kredit',
+      description: source.description || 'Credit card repayment',
       amountMinor: absMinor(source),
       currency,
       direction: 'out',
-      kindLabel: 'Pelunasan pokok kartu',
+      kindLabel: 'Card principal repayment',
       accountLabel: sourceAccount.label,
       ...(creditAccount ? { counterpartAccountLabel: creditAccount.label } : {}),
       evidence: (debit ?? credit)?.evidence ?? [],
@@ -565,7 +565,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       fromNodeId: 'external:income',
       toNodeId: accountNodeId(accountKey),
       amountMinor: list.reduce((sum, event) => sum + absMinor(event), 0n),
-      transactions: list.map((event) => makeTransaction(event, 'in', 'Pemasukan', account.label)),
+      transactions: list.map((event) => makeTransaction(event, 'in', 'Income', account.label)),
     });
   }
 
@@ -575,12 +575,12 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
     rawLinks.push({
       id: `interest-received:${accountKey}`,
       kind: 'interest-fee',
-      kindLabel: 'Bunga diterima',
+      kindLabel: 'Interest received',
       fromNodeId: 'external:interest',
       toNodeId: accountNodeId(accountKey),
       amountMinor: list.reduce((sum, event) => sum + absMinor(event), 0n),
       transactions: list.map((event) =>
-        makeTransaction(event, 'in', 'Bunga diterima', account.label),
+        makeTransaction(event, 'in', 'Interest received', account.label),
       ),
     });
   }
@@ -604,9 +604,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       fromNodeId: bucket.fromNodeId,
       toNodeId: bucket.toNodeId,
       amountMinor: bucket.events.reduce((sum, event) => sum + absMinor(event), 0n),
-      transactions: bucket.events.map((event) =>
-        makeTransaction(event, 'out', 'Pengeluaran', label),
-      ),
+      transactions: bucket.events.map((event) => makeTransaction(event, 'out', 'Spending', label)),
     });
   }
 
@@ -620,7 +618,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       toNodeId: 'target:interest-fee',
       amountMinor: list.reduce((sum, event) => sum + absMinor(event), 0n),
       transactions: list.map((event) =>
-        makeTransaction(event, 'out', 'Bunga & biaya', account.label),
+        makeTransaction(event, 'out', 'Interest & fees', account.label),
       ),
     });
   }
@@ -635,7 +633,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       toNodeId: 'target:untracked',
       amountMinor: list.reduce((sum, event) => sum + absMinor(event), 0n),
       transactions: list.map((event) =>
-        makeTransaction(event, 'out', 'Dana belum terlacak', account.label),
+        makeTransaction(event, 'out', 'Untracked funds', account.label),
       ),
     });
   }
@@ -650,7 +648,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       toNodeId: 'target:needs-review',
       amountMinor: list.reduce((sum, event) => sum + absMinor(event), 0n),
       transactions: list.map((event) =>
-        makeTransaction(event, 'out', 'Perlu ditinjau', account.label),
+        makeTransaction(event, 'out', 'Needs review', account.label),
       ),
     });
   }
@@ -670,16 +668,16 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
 
   const fundingKindLabel = (event: CanonicalEvent): string => {
     const role = roleById.get(event.id);
-    if (role === 'income') return 'Pemasukan';
-    if (role === 'interest-received') return 'Bunga diterima';
-    return 'Top-up / transfer masuk';
+    if (role === 'income') return 'Income';
+    if (role === 'interest-received') return 'Interest received';
+    return 'Top-up / transfer in';
   };
 
   const fundingContextFor = (account: AccountInfo): FlowFundingContext[] =>
     account.funding.map((event) => ({
       eventId: event.id,
       date: event.date,
-      label: event.description || 'Dana masuk',
+      label: event.description || 'Funds in',
       amountMinor: absMinor(event),
       kindLabel: fundingKindLabel(event),
     }));
@@ -694,11 +692,14 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       else counts.internal += 1;
     }
     const parts: string[] = [];
-    if (counts.internal > 0) parts.push(`${counts.internal} transfer/top-up masuk`);
-    if (counts.income > 0) parts.push(`${counts.income} Pemasukan`);
-    if (counts.interest > 0) parts.push(`${counts.interest} Bunga diterima`);
-    if (account.hasOpeningBalance) parts.push('saldo awal');
-    return `Konteks: ${parts.join(', ')} pada bulan ini.`;
+    if (counts.internal > 0)
+      parts.push(
+        `${counts.internal} incoming ${counts.internal === 1 ? 'transfer/top-up' : 'transfers/top-ups'}`,
+      );
+    if (counts.income > 0) parts.push(`${counts.income} Income`);
+    if (counts.interest > 0) parts.push(`${counts.interest} Interest received`);
+    if (account.hasOpeningBalance) parts.push('opening balance');
+    return `Context: ${parts.join(', ')} this month.`;
   };
 
   const links: FlowLinkVM[] = rawLinks
@@ -761,7 +762,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
     nodes.push({
       id: 'external:income',
       kind: 'external-in',
-      label: 'Pemasukan',
+      label: 'Income',
       column: 0,
       amountMinor: incomeTotal,
       currency,
@@ -776,7 +777,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
     nodes.push({
       id: 'external:interest',
       kind: 'external-in',
-      label: 'Bunga diterima',
+      label: 'Interest received',
       column: 0,
       amountMinor: interestReceivedTotal,
       currency,
@@ -855,7 +856,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       return {
         id: nodeId,
         kind: 'category' as const,
-        label: categoryName(categoryId) ?? 'Lainnya',
+        label: CATEGORY_LABELS[categoryId] ?? 'Other',
         column: 2 as const,
         amountMinor,
         currency,

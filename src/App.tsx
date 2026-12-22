@@ -1515,7 +1515,7 @@ export default function App() {
     if (typeof document === 'undefined') return;
     document.body.classList.toggle(
       'sinyal-mode',
-      view === 'ringkasan' || view === 'laporan' || view === 'transaksi',
+      view === 'ringkasan' || view === 'laporan' || view === 'transaksi' || view === 'peta',
     );
     return () => {
       document.body.classList.remove('sinyal-mode');
@@ -2307,7 +2307,8 @@ export default function App() {
       : []),
   ];
 
-  const usesSinyalShell = view === 'ringkasan' || view === 'laporan' || view === 'transaksi';
+  const usesSinyalShell =
+    view === 'ringkasan' || view === 'laporan' || view === 'transaksi' || view === 'peta';
 
   return (
     <div
@@ -2350,7 +2351,13 @@ export default function App() {
           onTransactionLink={goToTransaksiWithKind}
         />
       ) : view === 'peta' ? (
-        <main>
+        <SinyalShell
+          view="peta"
+          eyebrow="MONEY FLOW / MAP"
+          title="Money flow"
+          headingId="peta-heading"
+          pendingReview={pendingReviewCount}
+        >
           <PetaView
             map={flowMap}
             filters={effectiveFilters}
@@ -2370,7 +2377,7 @@ export default function App() {
             }}
             onOpenReview={goToReviewTransfers}
           />
-        </main>
+        </SinyalShell>
       ) : view === 'tinjauan' ? (
         <main>
           <TinjauanView
