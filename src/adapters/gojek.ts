@@ -297,22 +297,18 @@ export function parseGojek(pages: Page[]): Statement[] {
     pendingId = false;
     if (draft.invalid) return;
     if (!draft.date) {
-      warn(
-        'unparsed-line',
-        `Pesanan pada halaman ${draft.page} tidak memiliki tanggal; dilewati.`,
-        draft.page,
-      );
+      warn('unparsed-line', `Order on page ${draft.page} has no date; it was skipped.`, draft.page);
       return;
     }
     if (draft.totalMinor === undefined) {
       warn(
         'missing-amount',
-        `Pesanan pada halaman ${draft.page} tidak memiliki total yang dapat dibaca; pesanan dilewati.`,
+        `Order on page ${draft.page} has no readable total; the order was skipped.`,
         draft.page,
       );
       return;
     }
-    const description = draft.description ?? draft.service ?? 'Pesanan Gojek';
+    const description = draft.description ?? draft.service ?? 'Gojek order';
     rows.push({
       date: draft.date,
       ...(draft.time ? { time: draft.time } : {}),
@@ -352,7 +348,7 @@ export function parseGojek(pages: Page[]): Statement[] {
           if (!token) {
             warn(
               'missing-amount',
-              `Jumlah pesanan pada halaman ${page.number} tidak ditemukan pada ringkasan.`,
+              `Order count on page ${page.number} was not found in the summary.`,
               page.number,
             );
           } else {
@@ -361,7 +357,7 @@ export function parseGojek(pages: Page[]): Statement[] {
             if (!/^\d+$/.test(digits) || !Number.isSafeInteger(count)) {
               warn(
                 'invalid-amount',
-                `Jumlah pesanan pada halaman ${page.number} tidak dapat dibaca: "${token}".`,
+                `Order count on page ${page.number} could not be read: "${token}".`,
                 page.number,
               );
             } else if (declaredCount === undefined) {
@@ -373,7 +369,7 @@ export function parseGojek(pages: Page[]): Statement[] {
           if (!amount) {
             warn(
               'invalid-amount',
-              `Total pesanan pada halaman ${page.number} tidak dapat dibaca: "${rawValue}".`,
+              `Order total on page ${page.number} could not be read: "${rawValue}".`,
               page.number,
             );
           } else if (!declaredTotal) {
@@ -428,7 +424,7 @@ export function parseGojek(pages: Page[]): Statement[] {
           draft.invalid = true;
           warn(
             'invalid-date',
-            `Waktu "${rawValue}" pada halaman ${page.number} bukan tanggal yang valid; pesanan dilewati.`,
+            `Time "${rawValue}" on page ${page.number} is not a valid date; the order was skipped.`,
             page.number,
           );
           continue;
@@ -440,7 +436,7 @@ export function parseGojek(pages: Page[]): Statement[] {
           else {
             warn(
               'unparsed-line',
-              `Jam "${parts[4]}" pada halaman ${page.number} tidak dikenali dan diabaikan.`,
+              `Time "${parts[4]}" on page ${page.number} was not recognized and was ignored.`,
               page.number,
             );
           }
@@ -489,7 +485,7 @@ export function parseGojek(pages: Page[]): Statement[] {
           draft.invalid = true;
           warn(
             'invalid-amount',
-            `Total "${rawValue}" pada halaman ${page.number} tidak dapat dibaca; pesanan dilewati.`,
+            `Total "${rawValue}" on page ${page.number} could not be read; the order was skipped.`,
             page.number,
           );
         } else {
@@ -518,7 +514,7 @@ export function parseGojek(pages: Page[]): Statement[] {
     warnings.push({
       code: 'count-mismatch',
       severity: 'warning',
-      message: `Jumlah pesanan pada ringkasan ${declaredCount} tidak sama dengan ${rows.length} pesanan yang terbaca.`,
+      message: `The summary lists ${declaredCount} orders, but ${rows.length} readable orders were found.`,
     });
   }
   if (declaredTotal) {
@@ -537,7 +533,7 @@ export function parseGojek(pages: Page[]): Statement[] {
       warnings.push({
         code: 'total-mismatch',
         severity: 'warning',
-        message: `Total pesanan pada ringkasan ${formatMoney(declaredTotal)} tidak sama dengan jumlah total pesanan terbaca ${formatMinor(sumMinor, currency)}.`,
+        message: `The order total in the summary (${formatMoney(declaredTotal)}) does not match the readable order total (${formatMinor(sumMinor, currency)}).`,
         ...(expected ? { expected } : {}),
         actual: declaredTotal,
         ...(difference ? { difference } : {}),

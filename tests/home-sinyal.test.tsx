@@ -340,11 +340,11 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('aria-label="Primary navigation"');
 
-    const css = readFileSync(new URL('../src/views/home-sinyal.css', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../src/ui/sinyal.css', import.meta.url), 'utf8');
     expect(css).not.toMatch(/(?:linear|radial|conic)-gradient\(/i);
     expect(css).toContain('@media (hover: hover)');
     expect(css).toContain('@media (max-width: 820px)');
-    expect(css).toMatch(/\.home-shell a\.sy-btn--primary\s*\{[^}]*color:\s*var\(--sy-accent-ink\)/);
+    expect(css).toMatch(/\.rk--sinyal a\.sy-btn--primary\s*\{[^}]*color:\s*var\(--sy-accent-ink\)/);
     expect(css).toMatch(/\.sy-empty-state \.sy-btn--primary\s*\{[^}]*min-height:\s*40px/);
   });
 });

@@ -6,11 +6,15 @@ import { ArchiveIcon, CheckIcon, TrashIcon, WarningIcon } from './icons';
 export type StorageStatus = 'loading' | 'ready' | 'unavailable';
 
 function formatSavedTimestamp(iso: string | undefined): string {
-  if (!iso) return 'Tidak tersedia';
+  if (!iso) return 'Not available';
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return 'Tidak tersedia';
+  if (Number.isNaN(date.getTime())) return 'Not available';
   const pad = (value: number): string => String(value).padStart(2, '0');
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}, ${pad(date.getHours())}.${pad(date.getMinutes())}`;
+}
+
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
 export interface StoragePanelProps {
@@ -24,7 +28,7 @@ export interface StoragePanelProps {
   onRequestClearAll: () => void;
 }
 
-/** Panel "Data tersimpan di browser ini": selalu dirender, juga saat kosong. */
+/** "Stored in this browser" panel: always rendered, including when empty. */
 export function StoragePanel({
   status,
   persistedReports,
@@ -39,57 +43,56 @@ export function StoragePanel({
   const loading = status === 'loading';
   const empty = persistedReports === 0 && unsavedReports === 0 && !hasRules;
   const clearDisabled = loading || unavailable || busy || empty;
-  const unsavedText = `${unsavedReports} laporan belum tersimpan`;
-  const lastSavedText = lastSavedAt
-    ? `Terakhir disimpan ${formatSavedTimestamp(lastSavedAt)}`
-    : null;
+  const unsavedText = `${plural(unsavedReports, 'report')} not saved`;
+  const lastSavedText = lastSavedAt ? `Last saved ${formatSavedTimestamp(lastSavedAt)}` : null;
   const clearReason = loading
-    ? 'Tunggu pemeriksaan data tersimpan selesai.'
+    ? 'Wait for the stored data check to finish.'
     : unavailable
-      ? 'Penyimpanan browser tidak tersedia di jendela ini.'
+      ? 'Browser storage is unavailable in this window.'
       : busy
-        ? 'Tunggu proses selesai.'
+        ? 'Wait for the current process to finish.'
         : empty
-          ? 'Belum ada data tersimpan untuk dihapus.'
+          ? 'There is no stored data to delete yet.'
           : undefined;
 
   return (
-    <section className="storage-panel" aria-labelledby="storage-title">
+    <section className="storage-panel sy-panel sy-storage" aria-labelledby="storage-title">
       <div className="storage-head">
         <span className="storage-mark" aria-hidden="true">
           <ArchiveIcon />
         </span>
         <div className="storage-copy">
           <h2 className="storage-title" id="storage-title" tabIndex={-1}>
-            Data tersimpan di browser ini
+            Stored in this browser
           </h2>
           <p className="storage-counts" id="storage-counts" aria-live="polite">
             {loading && (
               <span className="storage-counts-line">
-                <span className="spinner spinner-xs" aria-hidden="true" /> Memeriksa data tersimpan…
+                <span className="spinner spinner-xs" aria-hidden="true" /> Checking stored data...
               </span>
             )}
             {unavailable && (
               <span className="storage-counts-line">
-                Penyimpanan browser tidak tersedia di jendela ini. Hasil impor hanya bertahan sampai
-                halaman ditutup.
+                Browser storage is unavailable in this window. Imported results last only until this
+                page closes.
               </span>
             )}
             {status === 'ready' && persistedReports === 0 && (
               <>
                 <span className="storage-counts-line">
-                  Belum ada data tersimpan.
+                  No stored data yet.
                   {unsavedReports > 0 && <span className="storage-unsaved"> · {unsavedText}</span>}
                 </span>
                 <span className="storage-counts-sub">
-                  Hasil impor akan tersimpan otomatis di browser ini.
+                  Imported results are saved automatically in this browser.
                 </span>
               </>
             )}
             {status === 'ready' && persistedReports > 0 && (
               <>
                 <span className="storage-counts-line">
-                  {persistedReports} laporan · {persistedTransactions} transaksi
+                  {plural(persistedReports, 'report')} ·{' '}
+                  {plural(persistedTransactions, 'transaction')}
                   {unsavedReports > 0 && <span className="storage-unsaved"> · {unsavedText}</span>}
                 </span>
                 {lastSavedText && <span className="storage-counts-sub">{lastSavedText}</span>}
@@ -99,41 +102,39 @@ export function StoragePanel({
         </div>
         <button
           type="button"
-          className="btn-danger-quiet storage-action"
+          className="sy-btn sy-btn--danger-quiet storage-action"
           onClick={onRequestClearAll}
           disabled={clearDisabled}
           aria-describedby={clearDisabled ? 'storage-counts' : undefined}
           title={clearReason}
         >
           <TrashIcon size={14} />
-          Hapus semua data
+          Clear all data
         </button>
       </div>
       <p className="storage-scope">
-        Rekon menyimpan data di browser ini untuk alamat situs yang sedang dibuka. Bila Anda membuka
-        Rekon lewat alamat lain, browser lain, atau perangkat lain, datanya tidak ikut terbawa.
-        Tidak ada akun dan tidak ada unggahan PDF.
+        Rekon stores data in this browser for the address currently open. Opening Rekon from another
+        address, browser, or device does not bring the data along. There are no accounts and no PDF
+        uploads.
       </p>
       <details className="storage-details">
-        <summary>Rincian penyimpanan</summary>
+        <summary>Storage details</summary>
         <ul>
           <li>
-            Yang disimpan: hasil pembacaan laporan (transaksi, saldo, nama berkas, nomor halaman
-            sumber), aturan, koreksi, dan catatan berkas yang sudah pernah diimpor. Tempatnya di
-            penyimpanan lokal browser ini (IndexedDB).
+            Stored: report results (transactions, balances, file names, source page numbers), rules,
+            corrections, and records of files already imported. They live in this browser&apos;s
+            local storage (IndexedDB).
           </li>
           <li>
-            Yang tidak disimpan: berkas PDF asli. PDF hanya dibaca di perangkat ini, tidak pernah
-            diunggah, dan perlu dipilih ulang bila Anda ingin membuka halaman sumber.
+            Not stored: original PDF files. PDFs are read only on this device, never uploaded, and
+            must be selected again to open source pages.
           </li>
           <li>
-            Data terikat pada browser dan alamat situs ini. Data tidak ikut pindah bila Anda membuka
-            Rekon dari alamat lain, memakai browser atau perangkat lain, atau memakai mode privat.
-            Membersihkan data situs di browser juga menghapus data ini.
+            Data is tied to this browser and site address. It does not move when you open Rekon from
+            another address, use another browser or device, or use private mode. Clearing site data
+            in your browser also deletes it.
           </li>
-          <li>
-            Tidak ada akun, tidak ada sinkronisasi antarperangkat, dan tidak ada cadangan di server.
-          </li>
+          <li>No accounts, no cross-device sync, and no server backup.</li>
         </ul>
       </details>
     </section>
@@ -151,7 +152,7 @@ export interface DeleteReportDialogProps {
   onConfirm: () => void;
 }
 
-/** Dialog konfirmasi hapus satu laporan (native <dialog>, fokus awal di Batal). */
+/** Delete-one-report confirmation (native dialog, initial focus on Cancel). */
 export function DeleteReportDialog({
   open,
   busy = false,
@@ -177,7 +178,7 @@ export function DeleteReportDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="dialog dialog-danger"
+      className="dialog dialog-danger sy-dialog"
       aria-labelledby="delete-report-title"
       aria-describedby="delete-report-body"
       onCancel={handleCancel}
@@ -187,7 +188,7 @@ export function DeleteReportDialog({
         <TrashIcon size={20} />
       </div>
       <h2 className="dialog-title" id="delete-report-title">
-        Hapus laporan ini?
+        Delete this report?
       </h2>
       <div className="dialog-body" id="delete-report-body">
         <p className="dialog-subject">
@@ -195,12 +196,12 @@ export function DeleteReportDialog({
           <span className="dialog-subject-meta">{meta}</span>
         </p>
         <p>
-          Laporan ini dan semua transaksinya akan dihapus dari browser ini. Tindakan ini tidak bisa
-          dibatalkan.
+          This report and all its transactions will be deleted from this browser. This action cannot
+          be undone.
         </p>
         {impact && impact.length > 0 && (
           <div className="dialog-list">
-            <p className="dialog-list-title">Dampak ke laporan ini</p>
+            <p className="dialog-list-title">Impact on this report</p>
             <ul>
               {impact.map((line) => (
                 <li key={line}>{line}</li>
@@ -209,8 +210,7 @@ export function DeleteReportDialog({
           </div>
         )}
         <p className="dialog-note">
-          Bila ada transaksi yang juga tercatat di laporan lain, transaksi itu tetap dipertahankan
-          dan ringkasan dihitung ulang.
+          Any transaction also recorded in another report is kept, and summaries are recalculated.
         </p>
       </div>
       <div className="dialog-slot" role={error ? 'alert' : undefined}>
@@ -219,20 +219,25 @@ export function DeleteReportDialog({
       <div className="dialog-actions">
         <button
           type="button"
-          className="btn-ghost dialog-btn"
+          className="sy-btn dialog-btn"
           onClick={onCancel}
           disabled={busy}
           ref={cancelRef}
         >
-          Batal
+          Cancel
         </button>
-        <button type="button" className="btn-danger dialog-btn" onClick={onConfirm} disabled={busy}>
+        <button
+          type="button"
+          className="sy-btn sy-btn--danger dialog-btn"
+          onClick={onConfirm}
+          disabled={busy}
+        >
           {busy ? (
             <>
-              <span className="spinner spinner-xs spinner-light" aria-hidden="true" /> Menghapus…
+              <span className="spinner spinner-xs" aria-hidden="true" /> Deleting...
             </>
           ) : (
-            'Hapus laporan'
+            'Delete report'
           )}
         </button>
       </div>
@@ -252,7 +257,7 @@ export interface DeleteAllDialogProps {
   onConfirm: () => void;
 }
 
-/** Dialog konfirmasi hapus semua data; tombol destruktif aktif hanya setelah centang. */
+/** Delete-all confirmation; destructive button stays disabled until checked. */
 export function DeleteAllDialog({
   open,
   busy = false,
@@ -286,7 +291,7 @@ export function DeleteAllDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="dialog dialog-danger"
+      className="dialog dialog-danger sy-dialog"
       aria-labelledby="delete-all-title"
       aria-describedby="delete-all-body"
       onCancel={handleCancel}
@@ -296,24 +301,22 @@ export function DeleteAllDialog({
         <TrashIcon size={20} />
       </div>
       <h2 className="dialog-title" id="delete-all-title">
-        Hapus semua data Rekon?
+        Delete all Rekon data?
       </h2>
       <div className="dialog-body" id="delete-all-body">
-        <p>
-          Semua yang tampil dan tersimpan di browser ini akan dihapus dan tidak bisa dikembalikan:
-        </p>
+        <p>Everything shown and stored in this browser will be deleted and cannot be restored:</p>
         <ul className="dialog-list">
           {reportCount > 0 && (
             <li>
-              {reportCount} laporan berisi {transactionCount} transaksi
+              {plural(reportCount, 'report')} with {plural(transactionCount, 'transaction')}
             </li>
           )}
-          {unsavedCount > 0 && <li>{unsavedCount} laporan sesi ini yang belum tersimpan</li>}
-          {hasRules && <li>Semua aturan dan koreksi yang tersimpan</li>}
-          {!hasAnything && <li>Tidak ada data tersimpan yang perlu dihapus</li>}
+          {unsavedCount > 0 && <li>{plural(unsavedCount, 'unsaved report')} from this session</li>}
+          {hasRules && <li>All saved rules and corrections</li>}
+          {!hasAnything && <li>No stored data to delete</li>}
         </ul>
         <p className="dialog-note">
-          Rekon tidak punya salinan di server. PDF asli di perangkat Anda tidak ikut terhapus.
+          Rekon has no copy on a server. Original PDFs on your device are not deleted.
         </p>
       </div>
       <label className="check">
@@ -327,7 +330,7 @@ export function DeleteAllDialog({
         <span className="check-box" aria-hidden="true">
           <CheckIcon size={14} />
         </span>
-        <span className="check-label">Saya paham, data ini tidak bisa dikembalikan</span>
+        <span className="check-label">I understand this data cannot be restored</span>
       </label>
       <div className="dialog-slot" role={error ? 'alert' : undefined}>
         {error && <p className="dialog-error-text">{error}</p>}
@@ -335,25 +338,25 @@ export function DeleteAllDialog({
       <div className="dialog-actions">
         <button
           type="button"
-          className="btn-ghost dialog-btn"
+          className="sy-btn dialog-btn"
           onClick={onCancel}
           disabled={busy}
           ref={cancelRef}
         >
-          Batal
+          Cancel
         </button>
         <button
           type="button"
-          className="btn-danger dialog-btn"
+          className="sy-btn sy-btn--danger dialog-btn"
           onClick={onConfirm}
           disabled={busy || !checked}
         >
           {busy ? (
             <>
-              <span className="spinner spinner-xs spinner-light" aria-hidden="true" /> Menghapus…
+              <span className="spinner spinner-xs" aria-hidden="true" /> Deleting...
             </>
           ) : (
-            'Hapus semua data'
+            'Delete all data'
           )}
         </button>
       </div>
@@ -370,7 +373,7 @@ export interface QuotaDialogProps {
   onRetry: () => void;
 }
 
-/** Alertdialog kegagalan simpan: kuota penuh atau kegagalan IndexedDB lain. */
+/** Save-failure alertdialog: full storage quota or another IndexedDB failure. */
 export function QuotaDialog({
   open,
   variant,
@@ -389,12 +392,12 @@ export function QuotaDialog({
     onRequestClose: onDismiss,
     initialFocusRef: dismissRef,
   });
-  const title = variant === 'quota' ? 'Ruang penyimpanan browser penuh' : 'Hasil belum tersimpan';
+  const title = variant === 'quota' ? 'Browser storage is full' : 'Results not saved yet';
 
   return (
     <dialog
       ref={dialogRef}
-      className="dialog dialog-warning"
+      className="dialog dialog-warning sy-dialog"
       role="alertdialog"
       aria-labelledby="quota-title"
       aria-describedby="quota-body"
@@ -411,50 +414,54 @@ export function QuotaDialog({
         {variant === 'quota' ? (
           <>
             <p>
-              Hasil impor yang baru sudah dibaca, tetapi belum bisa disimpan karena ruang
-              penyimpanan browser ini penuh.
+              The new import was read, but could not be saved because this browser&apos;s storage is
+              full.
             </p>
             <p>
               <strong>
-                Data yang sudah tersimpan sebelumnya tetap utuh dan tidak berubah. Hasil yang baru
-                belum tersimpan dan akan hilang bila halaman ditutup.
+                Previously saved data is unchanged. The new results are not saved and will be lost
+                when this page closes.
               </strong>
             </p>
             <ol className="dialog-steps">
               <li>
-                Hapus beberapa laporan lama lewat tombol Hapus laporan, lalu Rekon akan mencoba
-                menyimpan lagi secara otomatis. Anda juga bisa memilih Coba simpan lagi.
+                Delete some older reports with Delete report, and Rekon will try saving again
+                automatically. You can also choose Try saving again.
               </li>
             </ol>
           </>
         ) : (
           <>
             <p>
-              Hasil impor yang baru sudah dibaca, tetapi belum bisa disimpan di browser ini. Data
-              yang sudah tersimpan sebelumnya tetap utuh dan tidak berubah. Hasil yang baru akan
-              hilang bila halaman ditutup.
+              The new import was read, but could not be saved in this browser. Previously saved data
+              is unchanged. The new results will be lost when this page closes.
             </p>
             <ol className="dialog-steps">
-              <li>Pilih Coba simpan lagi untuk mencoba ulang.</li>
+              <li>Choose Try saving again to retry.</li>
             </ol>
           </>
         )}
         {unsavedCount > 0 && (
-          <p className="dialog-count">{unsavedCount} laporan belum tersimpan.</p>
+          <p className="dialog-count">{plural(unsavedCount, 'report')} not saved yet.</p>
         )}
       </div>
       <div className="dialog-actions">
         <button
           type="button"
-          className="btn-ghost dialog-btn"
+          className="sy-btn dialog-btn"
           onClick={onDismiss}
           disabled={busy}
           ref={dismissRef}
         >
-          Mengerti
+          Got it
         </button>
-        <button type="button" className="btn-primary dialog-btn" onClick={onRetry} disabled={busy}>
-          Coba simpan lagi
+        <button
+          type="button"
+          className="sy-btn sy-btn--primary dialog-btn"
+          onClick={onRetry}
+          disabled={busy}
+        >
+          Try saving again
         </button>
       </div>
     </dialog>

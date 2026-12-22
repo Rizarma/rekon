@@ -371,11 +371,11 @@ function readGoPayLineContent(
     }
     const value = parseMoney(text, currency);
     if (!value) {
-      fail('invalid-amount', `Nominal "${text}" pada halaman ${pageNumber} tidak dapat dibaca.`);
+      fail('invalid-amount', `Amount "${text}" on page ${pageNumber} could not be read.`);
       continue;
     }
     if (amount) {
-      fail('unparsed-line', `Satu baris halaman ${pageNumber} memuat lebih dari satu nominal.`);
+      fail('unparsed-line', `One line on page ${pageNumber} contains more than one amount.`);
       continue;
     }
     amount = value;
@@ -438,7 +438,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
       const label = describe(draft.descriptionParts) || 'tanpa keterangan';
       makeWarn(draft.block)(
         'missing-amount',
-        `Transaksi "${label}" pada halaman ${draft.page} tidak memiliki nominal yang dapat dibaca; baris dilewati.`,
+        `Transaction "${label}" on page ${draft.page} has no readable amount; the row was skipped.`,
         draft.page,
       );
       return;
@@ -484,7 +484,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
       if (block.opening.minor !== value.minor || block.opening.currency !== value.currency) {
         makeWarn(block)(
           'balance-mismatch',
-          `Saldo awal pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari yang sudah tercatat (${formatMoney(block.opening)}); nilai pertama dipakai.`,
+          `Opening balance on page ${pageNumber} (${formatMoney(value)}) differs from the value already recorded (${formatMoney(block.opening)}); the first value was used.`,
           pageNumber,
         );
       }
@@ -498,7 +498,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
       if (block.closing.minor !== value.minor || block.closing.currency !== value.currency) {
         makeWarn(block)(
           'balance-mismatch',
-          `Saldo akhir pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari yang sudah tercatat (${formatMoney(block.closing)}); nilai pertama dipakai.`,
+          `Closing balance on page ${pageNumber} (${formatMoney(value)}) differs from the value already recorded (${formatMoney(block.closing)}); the first value was used.`,
           pageNumber,
         );
       }
@@ -519,7 +519,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
         const name = field === 'credit' ? 'masuk' : 'keluar';
         makeWarn(block)(
           'total-mismatch',
-          `Total ${name} pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari ringkasan sebelumnya (${formatMoney(existing)}); nilai pertama dipakai.`,
+          `Total ${name} on page ${pageNumber} (${formatMoney(value)}) differs from the previous summary (${formatMoney(existing)}); the first value was used.`,
           pageNumber,
         );
       }
@@ -533,7 +533,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
       if (block.transactionCount !== value) {
         makeWarn(block)(
           'count-mismatch',
-          `Jumlah transaksi pada halaman ${pageNumber} (${value}) berbeda dari ringkasan sebelumnya (${block.transactionCount}); nilai pertama dipakai.`,
+          `Transaction count on page ${pageNumber} (${value}) differs from the previous summary (${block.transactionCount}); the first value was used.`,
           pageNumber,
         );
       }
@@ -554,7 +554,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
       if (!token) {
         makeWarn(block)(
           'missing-amount',
-          `Jumlah transaksi pada halaman ${pageNumber} tidak ditemukan pada ringkasan.`,
+          `Transaction count on page ${pageNumber} was not found in the summary.`,
           pageNumber,
         );
         return;
@@ -564,7 +564,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
       if (!/^\d+$/.test(digits) || !Number.isSafeInteger(count)) {
         makeWarn(block)(
           'invalid-amount',
-          `Jumlah transaksi pada halaman ${pageNumber} tidak dapat dibaca: "${token}".`,
+          `Transaction count on page ${pageNumber} could not be read: "${token}".`,
           pageNumber,
         );
         return;
@@ -577,7 +577,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
     if (!token) {
       makeWarn(block)(
         'missing-amount',
-        `Nilai ringkasan "${labelRaw}" pada halaman ${pageNumber} tidak ditemukan.`,
+        `Summary value "${labelRaw}" on page ${pageNumber} was not found.`,
         pageNumber,
       );
       return;
@@ -586,7 +586,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
     if (!parsed) {
       makeWarn(block)(
         'invalid-amount',
-        `Nilai ringkasan "${labelRaw}" pada halaman ${pageNumber} tidak dapat dibaca: "${token}".`,
+        `Summary value "${labelRaw}" on page ${pageNumber} could not be read: "${token}".`,
         pageNumber,
       );
       return;
@@ -622,7 +622,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
         if (!currentBlock) {
           makeWarn(null)(
             'unparsed-line',
-            `Baris ringkasan pada halaman ${page.number} berada di luar blok dompet dan diabaikan.`,
+            `Summary row on page ${page.number} is outside the wallet block and was ignored.`,
             page.number,
           );
           continue;
@@ -639,7 +639,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
         if (!currentDraft) {
           makeWarn(currentBlock)(
             'unparsed-line',
-            `Baris ID transaksi pada halaman ${page.number} tidak terkait transaksi dan diabaikan.`,
+            `Transaction ID row on page ${page.number} is not linked to a transaction and was ignored.`,
             page.number,
           );
           continue;
@@ -666,7 +666,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
         if (!parsedDate) {
           makeWarn(rowBlock)(
             'invalid-date',
-            `Tanggal "${content.dateText}" pada halaman ${page.number} bukan tanggal kalender yang valid; baris dilewati.`,
+            `Date "${content.dateText}" on page ${page.number} is not a valid calendar date; the row was skipped.`,
             page.number,
           );
           continue;
@@ -677,7 +677,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
           else {
             makeWarn(rowBlock)(
               'unparsed-line',
-              `Jam "${content.timeText}" pada halaman ${page.number} tidak dikenali dan diabaikan.`,
+              `Time "${content.timeText}" on page ${page.number} was not recognized and was ignored.`,
               page.number,
             );
           }
@@ -713,7 +713,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
         if (content.amount || content.fatal) {
           makeWarn(currentBlock)(
             'unparsed-line',
-            `Baris pada halaman ${page.number} memuat nominal di luar transaksi dan diabaikan.`,
+            `Row on page ${page.number} contains an amount outside any transaction and was ignored.`,
             page.number,
           );
         }
@@ -736,7 +736,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
         else {
           makeWarn(draft.block)(
             'unparsed-line',
-            `Jam "${content.timeText}" pada halaman ${page.number} tidak dikenali dan diabaikan.`,
+            `Time "${content.timeText}" on page ${page.number} was not recognized and was ignored.`,
             page.number,
           );
         }
@@ -747,7 +747,7 @@ export function parseGoPay(pages: Page[]): Statement[] {
           draft.invalid = true;
           makeWarn(draft.block)(
             'unparsed-line',
-            `Baris lanjutan halaman ${page.number} memuat nominal tambahan untuk transaksi yang sama.`,
+            `Continuation line on page ${page.number} contains an extra amount for the same transaction.`,
             page.number,
           );
         } else {

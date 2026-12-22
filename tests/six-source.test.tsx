@@ -1566,7 +1566,7 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
         matchingAnalysis={result.matchingAnalysis}
       />,
     );
-    expect(estimates).toContain('1 dari 3 pesanan masih perkiraan');
+    expect(estimates).toContain('1 of 3 orders are still estimates');
     expect(estimates).toContain('ORD-SINTETIS-003');
     expect(estimates).not.toContain('ORD-SINTETIS-001');
     expect(estimates).not.toContain('ORD-SINTETIS-002');
@@ -1578,8 +1578,8 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
         canonicalEvents={result.canonicalEvents}
       />,
     );
-    expect(panel).toContain('Aturan merchant (1)');
+    expect(panel).toContain('Merchant rules (1)');
     expect(panel).toContain('PEMBELIAN KOPI SINTETIS → Hiburan');
-    expect(panel).toContain('2 koreksi transaksi · 1 transaksi berpenanda proyek');
+    expect(panel).toContain('2 transaction corrections · 1 tagged transaction');
   });
 });

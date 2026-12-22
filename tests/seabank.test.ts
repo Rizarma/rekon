@@ -329,7 +329,7 @@ describe('parseSeaBank', () => {
         code: 'balance-unverified',
         severity: 'warning',
         message:
-          'Data saldo tidak tersedia atau tidak lengkap; pemeriksaan saldo belum dapat dilakukan.',
+          'Balance data is missing or incomplete, so the balance check could not be completed.',
       },
     ]);
   });

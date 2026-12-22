@@ -3,11 +3,11 @@ import { createRoot } from 'react-dom/client';
 
 import App from './App';
 import './styles.css';
-import './views/home-sinyal.css';
+import './ui/sinyal.css';
 
 const container = document.getElementById('root');
 if (!container) {
-  throw new Error('Elemen #root tidak ditemukan.');
+  throw new Error('Element #root not found.');
 }
 
 createRoot(container).render(

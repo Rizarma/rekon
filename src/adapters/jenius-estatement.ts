@@ -274,9 +274,7 @@ export function parseJeniusEStatement(pages: Page[]): Statement[] {
 
       const anchors = tableAnchors(line);
       if (anchors) {
-        const section = getSection(
-          pendingHeading ?? { account: 'Rekening Utama', currency: 'IDR' },
-        );
+        const section = getSection(pendingHeading ?? { account: 'Main Account', currency: 'IDR' });
         active = { section, anchors };
         continue;
       }
@@ -312,7 +310,7 @@ export function parseJeniusEStatement(pages: Page[]): Statement[] {
       if (!date) {
         warn(
           'invalid-date',
-          `Tanggal "${dateMatch[0]}" pada halaman ${page.number} bukan tanggal yang valid; baris dilewati.`,
+          `Date "${dateMatch[0]}" on page ${page.number} is not a valid date; the row was skipped.`,
           page.number,
         );
         continue;
@@ -327,7 +325,7 @@ export function parseJeniusEStatement(pages: Page[]): Statement[] {
       if (!amount) {
         warn(
           'missing-amount',
-          `Transaksi pada halaman ${page.number} tanggal ${dateMatch[0]} tidak memiliki nominal yang dapat dibaca; baris dilewati.`,
+          `Transaction on page ${page.number} tanggal ${dateMatch[0]} has no readable amount; the row was skipped.`,
           page.number,
         );
         continue;
@@ -381,7 +379,7 @@ export function parseJeniusEStatement(pages: Page[]): Statement[] {
       table.section.rows.push({
         date,
         ...(time ? { time } : {}),
-        description: description || 'Transaksi Jenius',
+        description: description || 'Jenius transaction',
         kind,
         entryType: classifyEntry(description),
         amount,

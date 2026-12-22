@@ -295,7 +295,7 @@ export function parseGoPayJago(pages: Page[]): Statement[] {
     rows.push({
       date: draft.date,
       ...(draft.time ? { time: draft.time } : {}),
-      description: description || 'Transaksi GoPay',
+      description: description || 'GoPay transaction',
       kind,
       entryType: classifyEntry(description, kind),
       ...(paymentMethod ? { paymentMethod } : {}),
@@ -336,7 +336,7 @@ export function parseGoPayJago(pages: Page[]): Statement[] {
           currentLineY = undefined;
           warn(
             'missing-amount',
-            `Transaksi pada halaman ${page.number} tanggal ${dateRun.text.trim()} tidak memiliki nominal yang dapat dibaca; baris dilewati.`,
+            `Transaction on page ${page.number} tanggal ${dateRun.text.trim()} has no readable amount; the row was skipped.`,
             page.number,
           );
           continue;

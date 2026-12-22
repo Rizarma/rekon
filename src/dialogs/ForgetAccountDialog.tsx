@@ -12,7 +12,11 @@ export interface ForgetAccountDialogProps {
   onConfirm: () => void;
 }
 
-/** Konfirmasi melupakan aturan rekening tujuan yang diingat. */
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+/** Confirmation before forgetting a remembered destination account rule. */
 export function ForgetAccountDialog({
   open,
   accountLabel,
@@ -37,13 +41,13 @@ export function ForgetAccountDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="dialog dialog-forget"
+      className="dialog dialog-forget sy-dialog"
       aria-labelledby="forget-account-title"
       onCancel={handleCancel}
       onClick={onClick}
     >
       <h2 className="dialog-title" id="forget-account-title">
-        Lupakan rekening tujuan ini?
+        Forget this destination account?
       </h2>
       <div className="dialog-body">
         <p className="dialog-subject">
@@ -51,8 +55,8 @@ export function ForgetAccountDialog({
         </p>
         <p>
           {affectedCount > 0
-            ? `${affectedCount} transfer yang mengikuti aturan ini akan kembali perlu ditinjau. Tanda Transfer internal sekali pada transfer lain tidak berubah.`
-            : 'Aturan rekening ini akan dihapus. Belum ada transfer yang bergantung padanya saat ini.'}
+            ? `${plural(affectedCount, 'transfer')} following this rule will need review again. One-time Internal transfer markings on other transfers stay unchanged.`
+            : 'This account rule will be removed. No transfers depend on it right now.'}
         </p>
       </div>
       <div className="dialog-slot" role={error ? 'alert' : undefined}>
@@ -62,19 +66,24 @@ export function ForgetAccountDialog({
         <button
           ref={cancelRef}
           type="button"
-          className="btn-ghost dialog-btn"
+          className="sy-btn dialog-btn"
           onClick={onCancel}
           disabled={busy}
         >
-          Batal
+          Cancel
         </button>
-        <button type="button" className="btn-danger dialog-btn" onClick={onConfirm} disabled={busy}>
+        <button
+          type="button"
+          className="sy-btn sy-btn--danger dialog-btn"
+          onClick={onConfirm}
+          disabled={busy}
+        >
           {busy ? (
             <>
-              <span className="spinner spinner-xs spinner-light" aria-hidden="true" /> Menyimpan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
           ) : (
-            'Lupakan rekening'
+            'Forget account'
           )}
         </button>
       </div>

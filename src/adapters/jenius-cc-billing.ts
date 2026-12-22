@@ -65,7 +65,7 @@ const MONTH_NUMBERS: Record<string, number> = {
 };
 
 const REPAYMENT_WITHOUT_PURCHASES_MESSAGE =
-  'Pelunasan tercatat tanpa rincian pembelian di berkas ini. Rincian pembelian tidak bisa ditampilkan.';
+  'A repayment is recorded without purchase details in this file. Purchase details cannot be shown.';
 
 interface CardAnchors {
   transactionDateX: number;
@@ -333,7 +333,7 @@ export function parseJeniusCardBilling(pages: Page[]): Statement[] {
       if (!amountMatch) {
         warn(
           'missing-amount',
-          `Transaksi pada halaman ${page.number} tanggal ${firstDateRun?.text.trim() ?? date} tidak memiliki nominal yang dapat dibaca; baris dilewati.`,
+          `Transaction on page ${page.number} tanggal ${firstDateRun?.text.trim() ?? date} has no readable amount; the row was skipped.`,
           page.number,
         );
         continue;
@@ -342,7 +342,7 @@ export function parseJeniusCardBilling(pages: Page[]): Statement[] {
       if (!parsed) {
         warn(
           'invalid-amount',
-          `Nominal "${amountMatch[1] ?? ''}" pada halaman ${page.number} tidak dapat dibaca; baris dilewati.`,
+          `Amount "${amountMatch[1] ?? ''}" on page ${page.number} could not be read; the row was skipped.`,
           page.number,
         );
         continue;
@@ -386,7 +386,7 @@ export function parseJeniusCardBilling(pages: Page[]): Statement[] {
       finalize({
         date,
         ...(postedDate ? { postedDate } : {}),
-        description: description || 'Transaksi Kartu Kredit',
+        description: description || 'Credit card transaction',
         amount,
         kind,
         ...(originalAmount ? { originalAmount } : {}),

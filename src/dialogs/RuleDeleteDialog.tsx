@@ -12,7 +12,11 @@ export interface RuleDeleteDialogProps {
   onConfirm: () => void;
 }
 
-/** Konfirmasi hapus aturan merchant tersimpan. */
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+/** Confirmation before deleting a saved merchant rule. */
 export function RuleDeleteDialog({
   open,
   subjectLabel,
@@ -37,13 +41,13 @@ export function RuleDeleteDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="dialog rule-delete-dialog"
+      className="dialog rule-delete-dialog sy-dialog"
       aria-labelledby="rule-delete-title"
       onCancel={handleCancel}
       onClick={onClick}
     >
       <h2 className="dialog-title" id="rule-delete-title">
-        Hapus aturan merchant?
+        Delete merchant rule?
       </h2>
       <div className="dialog-body">
         <p className="dialog-subject">
@@ -51,8 +55,8 @@ export function RuleDeleteDialog({
         </p>
         <p>
           {affectedCount > 0
-            ? `${affectedCount} transaksi yang memakai aturan ini akan kembali ke koreksi khusus masing-masing atau Kategori bawaan.`
-            : 'Aturan ini tidak sedang dipakai transaksi mana pun.'}
+            ? `${plural(affectedCount, 'transaction')} using this rule will fall back to their own corrections or the default Category.`
+            : 'No transactions are using this rule right now.'}
         </p>
       </div>
       <div className="dialog-slot" role={error ? 'alert' : undefined}>
@@ -62,19 +66,24 @@ export function RuleDeleteDialog({
         <button
           ref={cancelRef}
           type="button"
-          className="btn-ghost dialog-btn"
+          className="sy-btn dialog-btn"
           onClick={onCancel}
           disabled={busy}
         >
-          Batal
+          Cancel
         </button>
-        <button type="button" className="btn-danger dialog-btn" onClick={onConfirm} disabled={busy}>
+        <button
+          type="button"
+          className="sy-btn sy-btn--danger dialog-btn"
+          onClick={onConfirm}
+          disabled={busy}
+        >
           {busy ? (
             <>
-              <span className="spinner spinner-xs spinner-light" aria-hidden="true" /> Menghapus...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Deleting...
             </>
           ) : (
-            'Hapus aturan'
+            'Delete rule'
           )}
         </button>
       </div>

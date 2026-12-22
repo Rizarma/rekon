@@ -156,9 +156,7 @@ describe('Adapter Jenius Kartu Kredit', () => {
     });
     expect(result?.warnings[0]?.message).toContain('Rp722.125,00');
     expect(result?.warnings[0]?.message).toContain('Rp999.000,00');
-    expect(result?.warnings[0]?.message).toMatch(
-      /pembelian, bunga, dan biaya dikurangi pelunasan/i,
-    );
+    expect(result?.warnings[0]?.message).toMatch(/purchases, interest, and fees minus repayments/i);
     expect(statement ? validate(statement) : []).toHaveLength(1);
   });
 
@@ -217,7 +215,7 @@ describe('Adapter Jenius Kartu Kredit', () => {
     expect(result?.warnings[0]?.code).toBe('period-mismatch');
     expect(result?.warnings[0]?.page).toBe(2);
     expect(result?.warnings[0]?.message).toContain('26/11');
-    expect(result?.warnings[0]?.message).toMatch(/di luar periode tagihan/i);
+    expect(result?.warnings[0]?.message).toMatch(/outside the billing period/i);
     expect(result?.warnings[0]?.message).toContain('26/10/2026');
     expect(result?.warnings[0]?.message).toContain('25/11/2026');
     expect(statement?.period?.endDate).toBe('2026-11-25');
@@ -274,7 +272,7 @@ describe('Adapter Jenius Kartu Kredit', () => {
     expect(rows[0]?.pages).toEqual([1]);
     const warning = result?.warnings.find((item) => item.code === 'repayment-without-purchases');
     expect(warning?.message).toBe(
-      'Pelunasan tercatat tanpa rincian pembelian di berkas ini. Rincian pembelian tidak bisa ditampilkan.',
+      'A repayment is recorded without purchase details in this file. Purchase details cannot be shown.',
     );
     expect(statement ? validate(statement) : []).toEqual([]);
     expect(statement?.totals).toEqual({ credit: { minor: 150_000_000, currency: 'IDR' } });
@@ -481,7 +479,7 @@ describe('Adapter Jenius Kartu Kredit', () => {
     const brokenBank: Statement = { ...bankStatement, closingBalance: money(110_000, 'IDR') };
     expect(validate(brokenBank).map((warning) => warning.code)).toEqual(['balance-mismatch']);
     expect(validate(brokenBank)[0]?.message).toContain(
-      'Saldo awal ditambah seluruh mutasi menghasilkan Rp900,00',
+      'The opening balance plus all transactions gives Rp900,00',
     );
   });
 });

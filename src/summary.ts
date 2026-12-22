@@ -215,18 +215,18 @@ export function summarizeBatch(results: ImportResult[]): BatchSummary {
 }
 
 const MONTH_NAMES = [
-  'Januari',
-  'Februari',
-  'Maret',
+  'January',
+  'February',
+  'March',
   'April',
-  'Mei',
-  'Juni',
-  'Juli',
-  'Agustus',
+  'May',
+  'June',
+  'July',
+  'August',
   'September',
-  'Oktober',
+  'October',
   'November',
-  'Desember',
+  'December',
 ];
 
 function monthOrdinal(month: string): number | null {
@@ -245,10 +245,10 @@ function monthLabel(month: string): string {
   return name ? `${name} ${match[1]}` : month;
 }
 
-/** Mengubah periode terstruktur menjadi label yang mudah dibaca, atau "Tidak tersedia". */
+/** Turns a structured period into a readable label, or "Not available". */
 export function formatPeriod(period?: StatementPeriod): string {
   const months = period?.months ?? [];
-  if (months.length === 0) return 'Tidak tersedia';
+  if (months.length === 0) return 'Not available';
   if (months.length === 1) return monthLabel(months[0] ?? '');
 
   const ordinals = months.map(monthOrdinal);
@@ -266,14 +266,14 @@ const SHORT_MONTH_NAMES = [
   'Feb',
   'Mar',
   'Apr',
-  'Mei',
+  'May',
   'Jun',
   'Jul',
-  'Agu',
+  'Aug',
   'Sep',
-  'Okt',
+  'Oct',
   'Nov',
-  'Des',
+  'Dec',
 ];
 
 interface IsoDateParts {

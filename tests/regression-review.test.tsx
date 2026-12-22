@@ -244,10 +244,10 @@ describe('Regresi review: hapus laporan Gojek saat semua pesanan cocok (#10)', (
       />,
     );
     expect(html).toContain('contoh-riwayat-gojek.pdf');
-    expect(html).toContain('Semua 1 pesanan di berkas ini sudah cocok dengan pembayaran GoPay.');
-    expect(html).toContain('>Hapus laporan</button>');
+    expect(html).toContain('All 1 orders in this file match a GoPay payment. Details are in');
+    expect(html).toContain('Delete report');
     expect(html).toMatch(
-      /<button[^>]*class="[^"]*card-delete[^"]*"[^>]*>[\s\S]*?Hapus laporan<\/button>/,
+      /<button[^>]*class="[^"]*card-delete[^"]*"[^>]*>[\s\S]*?Delete report<\/button>/,
     );
     expect(html).not.toMatch(
       /<button[^>]*disabled[^>]*class="[^"]*card-delete[^"]*"|<button[^>]*class="[^"]*card-delete[^"]*"[^>]*disabled/,
@@ -864,8 +864,8 @@ describe('Regresi review: standar dan polish', () => {
     const html = renderToStaticMarkup(
       <StoredRulesPanel rules={rules} ownershipAnalysis={ownership} canonicalEvents={events} />,
     );
-    expect(html).toContain('1 koreksi transaksi');
-    expect(html).not.toContain('2 koreksi transaksi');
+    expect(html).toContain('1 transaction correction');
+    expect(html).not.toContain('2 transaction corrections');
   });
 
   it('TransaksiView menyediakan atribut label kartu untuk layout ponsel di <=820px', () => {

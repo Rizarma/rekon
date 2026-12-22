@@ -12,7 +12,11 @@ export interface StoredRulesPanelProps {
   onRemoveMerchantRule?: (ruleId: string) => void;
 }
 
-/** Panel "Aturan tersimpan" di Laporan & data. */
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+/** "Saved rules" panel on Reports & data. */
 export function StoredRulesPanel({
   rules,
   ownershipAnalysis,
@@ -36,16 +40,16 @@ export function StoredRulesPanel({
   ).length;
 
   return (
-    <section className="stored-rules-panel" aria-labelledby="stored-rules-title">
+    <section className="stored-rules-panel sy-panel" aria-labelledby="stored-rules-title">
       <div className="stored-rules-head">
         <h2 id="stored-rules-title" tabIndex={-1}>
-          Aturan tersimpan
+          Saved rules
         </h2>
       </div>
       <div className="stored-rules-section">
-        <h3>Rekening tujuan yang diingat ({remembered.length})</h3>
+        <h3>Remembered destination accounts ({remembered.length})</h3>
         {remembered.length === 0 ? (
-          <p className="missing">Belum ada rekening tujuan yang diingat.</p>
+          <p className="missing">No remembered destination accounts yet.</p>
         ) : (
           <ul className="stored-rule-list">
             {remembered.map((rule) => (
@@ -53,17 +57,17 @@ export function StoredRulesPanel({
                 <div>
                   <strong>{rule.label}</strong>
                   <span className="stored-rule-count">
-                    {rule.affectedEventIds.length} transfer mengikuti aturan ini
+                    {plural(rule.affectedEventIds.length, 'transfer')} follow this rule
                   </span>
                 </div>
                 <button
                   type="button"
-                  className="btn-ghost stored-rule-action"
+                  className="sy-btn sy-btn--small stored-rule-action"
                   onClick={() => onForgetAccount?.(rule.id)}
                   disabled={locked || !onForgetAccount}
-                  title={locked ? 'Tunggu proses selesai.' : undefined}
+                  title={locked ? 'Wait for the current process to finish.' : undefined}
                 >
-                  Lupakan
+                  Forget
                 </button>
               </li>
             ))}
@@ -71,29 +75,29 @@ export function StoredRulesPanel({
         )}
       </div>
       <div className="stored-rules-section">
-        <h3>Aturan merchant ({merchantRules.length})</h3>
+        <h3>Merchant rules ({merchantRules.length})</h3>
         {merchantRules.length === 0 ? (
-          <p className="missing">Belum ada aturan merchant.</p>
+          <p className="missing">No merchant rules yet.</p>
         ) : (
           <ul className="stored-rule-list">
             {merchantRules.map((rule) => (
               <li key={rule.id} className="stored-rule-row">
                 <div>
                   <strong>
-                    {rule.merchantLabel} → {categoryName(rule.categoryId) ?? 'Lainnya'}
+                    {rule.merchantLabel} → {categoryName(rule.categoryId) ?? 'Other'}
                   </strong>
                   <span className="stored-rule-count">
-                    {usage[rule.id] ?? 0} transaksi memakai aturan ini
+                    {plural(usage[rule.id] ?? 0, 'transaction')} use this rule
                   </span>
                 </div>
                 <button
                   type="button"
-                  className="btn-ghost stored-rule-action"
+                  className="sy-btn sy-btn--small stored-rule-action"
                   onClick={() => onRemoveMerchantRule?.(rule.id)}
                   disabled={locked || !onRemoveMerchantRule}
-                  title={locked ? 'Tunggu proses selesai.' : undefined}
+                  title={locked ? 'Wait for the current process to finish.' : undefined}
                 >
-                  Hapus aturan
+                  Delete rule
                 </button>
               </li>
             ))}
@@ -101,7 +105,8 @@ export function StoredRulesPanel({
         )}
       </div>
       <p className="stored-rules-summary">
-        {correctionCount} koreksi transaksi · {projectTaggedCount} transaksi berpenanda proyek
+        {plural(correctionCount, 'transaction correction')} ·{' '}
+        {plural(projectTaggedCount, 'tagged transaction')}
       </p>
     </section>
   );

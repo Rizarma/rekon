@@ -31,7 +31,7 @@ function overflowWarning(): Warning {
     code: 'amount-overflow',
     severity: 'warning',
     message:
-      'Sebagian perhitungan nominal pada laporan ini melebihi batas bilangan bulat aman; rincian yang terlalu besar tidak ditampilkan agar tidak dibulatkan.',
+      'Some amount calculations in this report exceed the safe integer limit; oversized details are hidden rather than rounded.',
   };
 }
 
@@ -49,7 +49,7 @@ function rowMismatch(
   return {
     code: 'balance-mismatch',
     severity: 'warning',
-    message: `Saldo pada ${row.date} seharusnya ${formatMinor(expectedMinor, currency)}, tercatat ${formatMinor(actualMinor, currency)}.`,
+    message: `The balance on ${row.date} should be ${formatMinor(expectedMinor, currency)}, but is recorded as ${formatMinor(actualMinor, currency)}.`,
     ...(page !== undefined ? { page } : {}),
     ...(expected ? { expected } : {}),
     ...(actual ? { actual } : {}),
@@ -144,7 +144,7 @@ export function validate(statement: Statement): Warning[] {
     warnings.push({
       code: 'no-transactions',
       severity: 'warning',
-      message: 'Laporan dikenali, tetapi tidak ada transaksi yang dapat dibaca.',
+      message: 'The report was recognized, but it contains no readable transactions.',
     });
     return warnings;
   }
@@ -175,7 +175,7 @@ export function validate(statement: Statement): Warning[] {
       warnings.push({
         code: 'total-mismatch',
         severity: 'warning',
-        message: `Total mutasi kredit pada ringkasan ${formatMoney(declared.credit)} tidak sama dengan jumlah baris terbaca ${formatMinor(computedCredit, currency)}.`,
+        message: `The credit total in the summary (${formatMoney(declared.credit)}) does not match the readable rows (${formatMinor(computedCredit, currency)}).`,
         ...(expected ? { expected } : {}),
         actual: declared.credit,
         ...(difference ? { difference } : {}),
@@ -193,7 +193,7 @@ export function validate(statement: Statement): Warning[] {
       warnings.push({
         code: 'total-mismatch',
         severity: 'warning',
-        message: `Total mutasi debit pada ringkasan ${formatMoney(declared.debit)} tidak sama dengan jumlah baris terbaca ${formatMinor(computedDebit, currency)}.`,
+        message: `The debit total in the summary (${formatMoney(declared.debit)}) does not match the readable rows (${formatMinor(computedDebit, currency)}).`,
         ...(expected ? { expected } : {}),
         actual: declared.debit,
         ...(difference ? { difference } : {}),
@@ -203,7 +203,7 @@ export function validate(statement: Statement): Warning[] {
       warnings.push({
         code: 'count-mismatch',
         severity: 'warning',
-        message: `Jumlah transaksi pada ringkasan ${declared.transactionCount} tidak sama dengan ${rows.length} transaksi yang terbaca.`,
+        message: `The summary lists ${declared.transactionCount} transactions, but ${rows.length} readable transactions were found.`,
       });
     }
     const creditRowCount = rows.filter((row) => row.kind === 'credit').length;
@@ -211,7 +211,7 @@ export function validate(statement: Statement): Warning[] {
       warnings.push({
         code: 'count-mismatch',
         severity: 'warning',
-        message: `Jumlah transaksi kredit pada ringkasan ${declared.creditCount} tidak sama dengan ${creditRowCount} transaksi kredit yang terbaca.`,
+        message: `The summary lists ${declared.creditCount} credit transactions, but ${creditRowCount} readable credit transactions were found.`,
       });
     }
     const debitRowCount = rows.filter((row) => row.kind === 'debit').length;
@@ -219,7 +219,7 @@ export function validate(statement: Statement): Warning[] {
       warnings.push({
         code: 'count-mismatch',
         severity: 'warning',
-        message: `Jumlah transaksi debit pada ringkasan ${declared.debitCount} tidak sama dengan ${debitRowCount} transaksi debit yang terbaca.`,
+        message: `The summary lists ${declared.debitCount} debit transactions, but ${debitRowCount} readable debit transactions were found.`,
       });
     }
   }
@@ -235,8 +235,8 @@ export function validate(statement: Statement): Warning[] {
         code: 'balance-mismatch',
         severity: 'warning',
         message: isCard
-          ? `Tagihan sebelumnya ditambah pembelian, bunga, dan biaya dikurangi pelunasan menghasilkan ${formatMinor(expectedMinor, currency)}, sedangkan saldo akhir tercatat ${formatMoney(closing)}. Selisih ${formatMinor(differenceMinor, currency)}.`
-          : `Saldo awal ditambah seluruh mutasi menghasilkan ${formatMinor(expectedMinor, currency)}, sedangkan saldo akhir tercatat ${formatMoney(closing)}. Selisih ${formatMinor(differenceMinor, currency)}.`,
+          ? `The previous balance plus purchases, interest, and fees minus repayments gives ${formatMinor(expectedMinor, currency)}, but the closing balance is ${formatMoney(closing)}. Difference: ${formatMinor(differenceMinor, currency)}.`
+          : `The opening balance plus all transactions gives ${formatMinor(expectedMinor, currency)}, but the closing balance is ${formatMoney(closing)}. Difference: ${formatMinor(differenceMinor, currency)}.`,
         ...(expected ? { expected } : {}),
         actual: closing,
         ...(difference ? { difference } : {}),
@@ -274,7 +274,7 @@ export function validate(statement: Statement): Warning[] {
         warnings.push({
           code: 'balance-mismatch',
           severity: 'warning',
-          message: `Saldo baris pertama ditambah mutasi berikutnya menghasilkan ${formatMinor(expectedMinor, currency)}, sedangkan saldo akhir tercatat ${formatMoney(closing)}.`,
+          message: `The first row balance plus later transactions gives ${formatMinor(expectedMinor, currency)}, but the closing balance is ${formatMoney(closing)}.`,
           ...(expected ? { expected } : {}),
           actual: closing,
           ...(difference ? { difference } : {}),
@@ -288,7 +288,7 @@ export function validate(statement: Statement): Warning[] {
       code: 'balance-unverified',
       severity: 'warning',
       message:
-        'Data saldo tidak tersedia atau tidak lengkap; pemeriksaan saldo belum dapat dilakukan.',
+        'Balance data is missing or incomplete, so the balance check could not be completed.',
     });
   }
 

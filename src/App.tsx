@@ -95,13 +95,14 @@ import {
   type CurrencyTotal,
   type Verdict,
 } from './summary';
-import { AppNav, type AppView } from './ui/AppNav';
+import { AppNav } from './ui/AppNav';
 import {
   DEFAULT_FILTERS,
   buildFilterOptions,
   normalizeFilters,
   type FilterState,
 } from './ui/filters';
+import { SinyalShell, type AppView } from './ui/SinyalShell';
 import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
 import { HomeView, type HomeTransactionKind } from './views/HomeView';
@@ -149,41 +150,41 @@ export interface ReportEntry {
 }
 
 const VERDICT_META: Record<Verdict, { label: string; tone: StatusTone }> = {
-  verified: { label: 'Terverifikasi', tone: 'ok' },
-  mismatch: { label: 'Perlu ditinjau', tone: 'warning' },
-  unverified: { label: 'Perlu ditinjau', tone: 'warning' },
-  rejected: { label: 'Ditolak', tone: 'danger' },
+  verified: { label: 'Verified', tone: 'ok' },
+  mismatch: { label: 'Needs review', tone: 'warning' },
+  unverified: { label: 'Needs review', tone: 'warning' },
+  rejected: { label: 'Rejected', tone: 'danger' },
 };
 
 const SUMMARY_BUCKETS: { verdict: Verdict; title: string; tone: StatusTone }[] = [
-  { verdict: 'verified', title: 'Terverifikasi', tone: 'ok' },
-  { verdict: 'mismatch', title: 'Selisih', tone: 'danger' },
-  { verdict: 'unverified', title: 'Belum terverifikasi', tone: 'warning' },
-  { verdict: 'rejected', title: 'Ditolak', tone: 'muted' },
+  { verdict: 'verified', title: 'Verified', tone: 'ok' },
+  { verdict: 'mismatch', title: 'Mismatch', tone: 'danger' },
+  { verdict: 'unverified', title: 'Unverified', tone: 'warning' },
+  { verdict: 'rejected', title: 'Rejected', tone: 'muted' },
 ];
 
 const REJECTION_REASONS: Partial<Record<Warning['code'], string>> = {
-  'ambiguous-variant': 'Varian laporan ambigu',
-  'encrypted-pdf': 'Terkunci kata sandi',
-  'scanned-pdf': 'PDF pindai tanpa teks',
-  'unknown-format': 'Format laporan tidak dikenal',
-  'invalid-pdf': 'Berkas rusak atau bukan PDF',
-  'amount-overflow': 'Nominal melebihi batas hitung aman',
+  'ambiguous-variant': 'Ambiguous report variant',
+  'encrypted-pdf': 'Password-protected PDF',
+  'scanned-pdf': 'Scanned PDF with no text',
+  'unknown-format': 'Unrecognized report format',
+  'invalid-pdf': 'Damaged file or not a PDF',
+  'amount-overflow': 'Amount exceeds the safe integer limit',
 };
 
 const ENTRY_TYPE_LABELS: Partial<Record<MutationEntryType, string>> = {
   transfer: 'Transfer',
-  payment: 'Pembayaran',
-  interest: 'Bunga',
-  tax: 'Pajak',
+  payment: 'Payment',
+  interest: 'Interest',
+  tax: 'Tax',
   topup: 'Top-up',
 };
 
 const SAVE_STATE_TITLES: Record<SaveState, string | undefined> = {
   saving: undefined,
-  saved: 'Tersimpan di browser ini',
-  unsaved: 'Belum tersimpan di browser ini. Hasil ini akan hilang bila halaman ditutup.',
-  'not-persisted': 'Berkas ini tidak punya transaksi yang bisa disimpan.',
+  saved: 'Saved in this browser',
+  unsaved: 'Not saved in this browser. These results will be lost when this page closes.',
+  'not-persisted': 'This file has no transactions that can be saved.',
 };
 
 interface ValidationSummary {
@@ -201,13 +202,13 @@ function variantLabel(variant: string): string {
   if (variant === 'rekening-tahapan') return 'Rekening Tahapan';
   if (variant === 'rekening-koran') return 'Rekening Koran';
   if (variant === 'rekening-tabungan') return 'Rekening Tabungan';
-  if (variant === 'format-lama') return 'Format lama';
-  if (variant === 'format-baru') return 'Format baru';
+  if (variant === 'format-lama') return 'Legacy layout';
+  if (variant === 'format-baru') return 'New layout';
   if (variant === 'e-statement') return 'E-Statement';
-  if (variant === 'tagihan-bulanan') return 'Tagihan bulanan';
-  if (variant === 'dompet-digital') return 'Dompet Digital';
+  if (variant === 'tagihan-bulanan') return 'Monthly bill';
+  if (variant === 'dompet-digital') return 'Digital wallet';
   if (variant === 'tabungan-jago') return 'Tabungan by Jago';
-  if (variant === 'riwayat-pesanan') return 'Riwayat pesanan';
+  if (variant === 'riwayat-pesanan') return 'Order history';
   return variant;
 }
 
@@ -232,31 +233,31 @@ function hasTransactions(result: ImportResult): boolean {
 
 function validationSummary(warnings: Warning[]): ValidationSummary | null {
   if (warnings.some((warning) => warning.code === 'balance-mismatch')) {
-    return { tone: 'danger', label: 'Saldo tidak cocok' };
+    return { tone: 'danger', label: 'Balance mismatch' };
   }
   if (
     warnings.some(
       (warning) => warning.code === 'total-mismatch' || warning.code === 'count-mismatch',
     )
   ) {
-    return { tone: 'warning', label: 'Total tidak cocok' };
+    return { tone: 'warning', label: 'Total mismatch' };
   }
   if (warnings.some((warning) => warning.code === 'balance-unverified')) {
-    return { tone: 'warning', label: 'Saldo belum terverifikasi' };
+    return { tone: 'warning', label: 'Balance unverified' };
   }
   if (warnings.some((warning) => warning.code === 'no-transactions')) return null;
-  if (warnings.length > 0) return { tone: 'warning', label: 'Perlu ditinjau' };
-  return { tone: 'ok', label: 'Saldo cocok' };
+  if (warnings.length > 0) return { tone: 'warning', label: 'Needs review' };
+  return { tone: 'ok', label: 'Balance matches' };
 }
 
 function periodPhrase(period: StatementPeriod | undefined): string {
   const formatted = formatPeriod(period);
-  return formatted === 'Tidak tersedia' ? 'Periode tidak tersedia' : `Periode ${formatted}`;
+  return formatted === 'Not available' ? 'Period not available' : `Period ${formatted}`;
 }
 
 function cardPeriodPhrase(period: StatementPeriod | undefined): string {
   const formatted = formatBillingPeriod(period);
-  return formatted === 'Tidak tersedia' ? 'Periode tidak tersedia' : `Periode ${formatted}`;
+  return formatted === 'Not available' ? 'Period not available' : `Period ${formatted}`;
 }
 
 function metaLine(result: ImportResult): string {
@@ -264,12 +265,12 @@ function metaLine(result: ImportResult): string {
   const statements = result.statements;
   const single = statements.length === 1 ? statements[0] : undefined;
   if (statements.length === 0) {
-    parts.push('Tidak ada transaksi terbaca');
-    parts.push('Periode tidak tersedia');
+    parts.push('No transactions read');
+    parts.push('Period not available');
   } else if (single?.billing !== undefined) {
-    parts.push(`${single.provider} · Kartu Kredit · ${variantLabel(single.variant)}`);
+    parts.push(`${single.provider} · Credit card · ${variantLabel(single.variant)}`);
     parts.push(cardPeriodPhrase(single.period));
-    parts.push(`${countTransactions(result)} transaksi`);
+    parts.push(`${countTransactions(result)} transactions`);
   } else if (statements.length > 1) {
     const providers = [...new Set(statements.map((statement) => statement.provider))];
     const variants = [...new Set(statements.map((statement) => variantLabel(statement.variant)))];
@@ -277,17 +278,17 @@ function metaLine(result: ImportResult): string {
     const isJenius = providers.length === 1 && providers[0] === 'Jenius';
     const isGoPay = providers.length === 1 && providers[0] === 'GoPay';
     if (isJenius) {
-      parts.push('Jenius', 'Rekening', variants.join(', '));
+      parts.push('Jenius', 'Accounts', variants.join(', '));
     } else {
       parts.push(`${providers.join(', ')} · ${variants.join(', ')}`);
     }
     const accountCount = new Set(statements.map((statement) => statement.account).filter(Boolean))
       .size;
     const currencyCount = new Set(statements.map((statement) => statement.currency)).size;
-    if (accountCount > 1) parts.push(`${accountCount} ${isGoPay ? 'dompet' : 'subrekening'}`);
-    if (currencyCount > 1) parts.push(`${currencyCount} mata uang`);
+    if (accountCount > 1) parts.push(`${accountCount} ${isGoPay ? 'wallets' : 'subaccounts'}`);
+    if (currencyCount > 1) parts.push(`${currencyCount} currencies`);
     parts.push(periods.join(', '));
-    parts.push(`${countTransactions(result)} transaksi`);
+    parts.push(`${countTransactions(result)} transactions`);
   } else {
     const providers = [...new Set(statements.map((statement) => statement.provider))].join(', ');
     const variants = [
@@ -296,9 +297,9 @@ function metaLine(result: ImportResult): string {
     parts.push(`${providers} · ${variants}`);
     const periods = [...new Set(statements.map((statement) => periodPhrase(statement.period)))];
     parts.push(periods.join(', '));
-    parts.push(`${countTransactions(result)} transaksi`);
+    parts.push(`${countTransactions(result)} transactions`);
   }
-  if (result.pageCount !== undefined) parts.push(`${result.pageCount} halaman`);
+  if (result.pageCount !== undefined) parts.push(`${result.pageCount} pages`);
   return parts.join(' · ');
 }
 
@@ -307,16 +308,16 @@ function dialogSubjectMeta(result: ImportResult): string {
   const count = countTransactions(result);
   const single = statements.length === 1 ? statements[0] : undefined;
   if (single?.kind === 'estimate') {
-    return `${single.provider} · Riwayat pesanan · ${count} pesanan`;
+    return `${single.provider} · Order history · ${count} orders`;
   }
-  const total = `${count} transaksi`;
+  const total = `${count} transactions`;
   if (statements.length === 0) return total;
   const providers = [...new Set(statements.map((statement) => statement.provider))].join(', ');
   const variants = [
     ...new Set(statements.map((statement) => variantLabel(statement.variant))),
   ].join(', ');
   if (single?.billing !== undefined) {
-    return `${providers} · Kartu Kredit · ${variants} · ${total}`;
+    return `${providers} · Credit card · ${variants} · ${total}`;
   }
   return `${providers} · ${variants} · ${total}`;
 }
@@ -326,20 +327,17 @@ function rejectionReason(result: ImportResult): string {
     const reason = REJECTION_REASONS[warning.code];
     if (reason) return reason;
   }
-  if (result.status === 'locked') return 'Terkunci kata sandi';
-  if (result.status === 'scan') return 'PDF pindai tanpa teks';
-  if (result.status === 'unknown') return 'Format laporan tidak dikenal';
-  if (result.status === 'invalid') return 'Berkas rusak atau bukan PDF';
-  return 'Tidak dapat dibaca';
+  if (result.status === 'locked') return 'Password-protected PDF';
+  if (result.status === 'scan') return 'Scanned PDF with no text';
+  if (result.status === 'unknown') return 'Unrecognized report format';
+  if (result.status === 'invalid') return 'Damaged file or not a PDF';
+  return 'Could not be read';
 }
 
 function StatusBadge({ verdict }: { verdict: Verdict }) {
   const meta = VERDICT_META[verdict];
   return (
-    <span
-      className={`status-badge status-${meta.tone}`}
-      aria-label={`Status berkas: ${meta.label}`}
-    >
+    <span className={`status-badge status-${meta.tone}`} aria-label={`File status: ${meta.label}`}>
       <span className="status-dot" aria-hidden="true" />
       {meta.label}
     </span>
@@ -351,27 +349,27 @@ function SaveStateChip({ state }: { state: SaveState }) {
   if (state === 'saving') {
     return (
       <span className="save-state save-state-saving" role="status">
-        <span className="spinner spinner-xs" aria-hidden="true" /> Menyimpan…
+        <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
       </span>
     );
   }
   if (state === 'saved') {
     return (
       <span className="save-state save-state-saved" title={title}>
-        <CheckIcon size={13} /> Tersimpan
+        <CheckIcon size={13} /> Saved
       </span>
     );
   }
   if (state === 'unsaved') {
     return (
       <span className="save-state save-state-unsaved" title={title}>
-        <WarningIcon size={12} /> Belum tersimpan
+        <WarningIcon size={12} /> Not saved
       </span>
     );
   }
   return (
     <span className="save-state save-state-muted" title={title}>
-      Tidak disimpan
+      Not saved to browser
     </span>
   );
 }
@@ -379,17 +377,17 @@ function SaveStateChip({ state }: { state: SaveState }) {
 type CardKind = 'purchase' | 'repayment' | 'interest' | 'fee';
 
 const CARD_KIND_LABELS: Record<CardKind, string> = {
-  purchase: 'Pembelian',
-  repayment: 'Pelunasan',
-  interest: 'Bunga',
-  fee: 'Biaya',
+  purchase: 'Purchase',
+  repayment: 'Repayment',
+  interest: 'Interest',
+  fee: 'Fee',
 };
 
 const CARD_BUCKETS: { kind: CardKind; label: string; tone: string }[] = [
-  { kind: 'purchase', label: 'Pembelian', tone: 'purchase' },
-  { kind: 'repayment', label: 'Pelunasan', tone: 'repayment' },
-  { kind: 'interest', label: 'Bunga', tone: 'interest' },
-  { kind: 'fee', label: 'Biaya', tone: 'fee' },
+  { kind: 'purchase', label: 'Purchase', tone: 'purchase' },
+  { kind: 'repayment', label: 'Repayment', tone: 'repayment' },
+  { kind: 'interest', label: 'Interest', tone: 'interest' },
+  { kind: 'fee', label: 'Fee', tone: 'fee' },
 ];
 
 function cardKindOf(row: Row): CardKind {
@@ -431,19 +429,21 @@ function SourceCell({
               key={page}
               type="button"
               className="source-page source-page-btn"
-              aria-label={`Buka halaman ${page} dari ${fileName}`}
+              aria-label={`Open page ${page} of ${fileName}`}
               title={
-                locked ? 'Tunggu proses selesai.' : 'Pilih ulang PDF asli untuk membuka halaman ini'
+                locked
+                  ? 'Wait for the current process to finish.'
+                  : 'Choose the original PDF again to open this page'
               }
               disabled={locked || !onOpenPage}
               onClick={() => onOpenPage?.(entryKey, page)}
             >
-              Halaman {page}
+              Page {page}
             </button>
           ))}
         </span>
       ) : (
-        <span className="source-page source-page-static">Halaman tidak diketahui</span>
+        <span className="source-page source-page-static">Page unknown</span>
       )}
     </td>
   );
@@ -451,7 +451,7 @@ function SourceCell({
 
 function CardBreakdown({ statement }: { statement: Statement }) {
   return (
-    <div className="card-breakdown" aria-label="Rincian jenis transaksi kartu kredit">
+    <div className="card-breakdown" aria-label="Credit card transaction breakdown">
       {CARD_BUCKETS.map((bucket) => {
         const rows = statement.rows.filter((row) => cardKindOf(row) === bucket.kind);
         const totalMinor = rows.reduce(
@@ -465,13 +465,13 @@ function CardBreakdown({ statement }: { statement: Statement }) {
               {rows.length > 0 ? (
                 formatMinor(totalMinor, statement.currency)
               ) : (
-                <span className="dash" aria-label="tidak ada">
+                <span className="dash" aria-label="none">
                   —
                 </span>
               )}
             </span>
             <span className="bd-count">
-              {rows.length > 0 ? `${rows.length} transaksi` : 'Tidak ada transaksi'}
+              {rows.length > 0 ? `${rows.length} transactions` : 'No transactions'}
             </span>
           </div>
         );
@@ -503,16 +503,16 @@ function CardLedgerTable({
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
-            <th scope="col">Jenis</th>
-            <th scope="col">Tanggal belanja</th>
-            <th scope="col">Keterangan</th>
+            <th scope="col">Type</th>
+            <th scope="col">Spending date</th>
+            <th scope="col">Description</th>
             <th scope="col" className="num">
-              Nominal
+              Amount
             </th>
             <th scope="col" className="num">
-              Saldo
+              Balance
             </th>
-            <th scope="col">Sumber</th>
+            <th scope="col">Source</th>
           </tr>
         </thead>
         <tbody>
@@ -527,18 +527,18 @@ function CardLedgerTable({
                 <td className="cell-date">
                   <time dateTime={row.date}>{formatDisplayDate(row.date)}</time>
                   {showPosted && row.postedDate && (
-                    <span className="date-sub">Pembukuan {formatDisplayDate(row.postedDate)}</span>
+                    <span className="date-sub">Posted {formatDisplayDate(row.postedDate)}</span>
                   )}
                 </td>
-                <td className="cell-desc">{row.description || 'Tanpa keterangan'}</td>
+                <td className="cell-desc">{row.description || 'No description'}</td>
                 <td className={`num cell-nominal nominal-${row.kind}`}>
                   {formatSignedMoney(row.amount)}
                   {row.originalAmount && (
                     <span className="cell-origin">
-                      Asal {formatMoney(row.originalAmount)} ·{' '}
+                      Original {formatMoney(row.originalAmount)} ·{' '}
                       {row.exchangeRate
-                        ? `kurs ${formatMoney(row.exchangeRate)}`
-                        : 'kurs tidak tersedia'}
+                        ? `rate ${formatMoney(row.exchangeRate)}`
+                        : 'rate not available'}
                     </span>
                   )}
                 </td>
@@ -546,7 +546,7 @@ function CardLedgerTable({
                   {row.balance ? (
                     formatMoney(row.balance)
                   ) : (
-                    <span className="missing">Tidak tersedia</span>
+                    <span className="missing">Not available</span>
                   )}
                 </td>
                 <SourceCell
@@ -588,21 +588,21 @@ function LedgerTable({
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
-            <th scope="col">Tanggal</th>
-            <th scope="col">Keterangan</th>
+            <th scope="col">Date</th>
+            <th scope="col">Description</th>
             <th scope="col" className="num">
               Debit
             </th>
             <th scope="col" className="num">
-              Kredit
+              Credit
             </th>
             <th scope="col" className="num">
-              Nominal
+              Amount
             </th>
             <th scope="col" className="num">
-              Saldo
+              Balance
             </th>
-            <th scope="col">Sumber</th>
+            <th scope="col">Source</th>
           </tr>
         </thead>
         <tbody>
@@ -613,7 +613,7 @@ function LedgerTable({
                 {row.time && <span className="time-sub">{row.time}</span>}
               </td>
               <td className="cell-desc">
-                <EntryTypeTag type={row.entryType} /> {row.description || 'Tanpa keterangan'}
+                <EntryTypeTag type={row.entryType} /> {row.description || 'No description'}
                 {(row.paymentMethod || row.externalId) && (
                   <span className="desc-meta">
                     {row.paymentMethod && <span className="method-tag">{row.paymentMethod}</span>}
@@ -646,7 +646,7 @@ function LedgerTable({
                 {row.balance ? (
                   formatMoney(row.balance)
                 ) : (
-                  <span className="missing">Tidak tersedia</span>
+                  <span className="missing">Not available</span>
                 )}
               </td>
               <SourceCell
@@ -686,15 +686,15 @@ function StatementBlock({
     !isCard || statement.openingBalance !== undefined || statement.closingBalance !== undefined;
   const billingPeriodText = formatBillingPeriod(statement.period);
   const caption = hasAccount
-    ? `Mutasi ${name} (${statement.currency}) dari berkas ${fileName}`
-    : `Mutasi rekening dari berkas ${fileName}`;
+    ? `${name} transactions (${statement.currency}) from ${fileName}`
+    : `Account transactions from ${fileName}`;
   const regionLabel = hasAccount
-    ? `Tabel mutasi ${name} ${statement.currency}`
-    : `Tabel mutasi rekening dari berkas ${fileName}`;
+    ? `${name} ${statement.currency} transaction table`
+    : `Account transaction table from ${fileName}`;
   return (
     <section
       className="statement statement-block"
-      aria-label={`Mutasi ${name} ${statement.currency}`}
+      aria-label={`${name} ${statement.currency} transactions`}
     >
       <div className="statement-band">
         <div className="statement-id">
@@ -713,30 +713,30 @@ function StatementBlock({
         {isCard && (
           <dl className="statement-meta">
             <div className="fact">
-              <dt>Tanggal cetak</dt>
+              <dt>Statement date</dt>
               <dd>
                 {statement.billing?.statementDate ? (
                   formatDisplayDate(statement.billing.statementDate)
                 ) : (
-                  <span className="missing">Tidak tersedia</span>
+                  <span className="missing">Not available</span>
                 )}
               </dd>
             </div>
             <div className="fact">
-              <dt>Jatuh tempo</dt>
+              <dt>Due date</dt>
               <dd>
                 {statement.billing?.dueDate ? (
                   formatDisplayDate(statement.billing.dueDate)
                 ) : (
-                  <span className="missing">Tidak tersedia</span>
+                  <span className="missing">Not available</span>
                 )}
               </dd>
             </div>
             <div className="fact">
-              <dt>Periode tagihan</dt>
+              <dt>Billing period</dt>
               <dd>
-                {billingPeriodText === 'Tidak tersedia' ? (
-                  <span className="missing">Tidak tersedia</span>
+                {billingPeriodText === 'Not available' ? (
+                  <span className="missing">Not available</span>
                 ) : (
                   billingPeriodText
                 )}
@@ -747,22 +747,18 @@ function StatementBlock({
         {showBalanceFacts && (
           <dl className="balance-facts">
             <div className="fact">
-              <dt>Saldo awal</dt>
+              <dt>Opening balance</dt>
               <dd>
-                {statement.openingBalance
-                  ? formatMoney(statement.openingBalance)
-                  : 'Tidak tersedia'}
+                {statement.openingBalance ? formatMoney(statement.openingBalance) : 'Not available'}
               </dd>
             </div>
             <span className="fact-arrow" aria-hidden="true">
               →
             </span>
             <div className="fact">
-              <dt>Saldo akhir</dt>
+              <dt>Closing balance</dt>
               <dd>
-                {statement.closingBalance
-                  ? formatMoney(statement.closingBalance)
-                  : 'Tidak tersedia'}
+                {statement.closingBalance ? formatMoney(statement.closingBalance) : 'Not available'}
               </dd>
             </div>
           </dl>
@@ -799,18 +795,16 @@ function StatementBlock({
 function WarningList({ warnings }: { warnings: Warning[] }) {
   if (warnings.length === 0) return null;
   return (
-    <div className="warnings" aria-label="Catatan pemeriksaan">
+    <div className="warnings" aria-label="Review notes">
       <p className="warnings-title">
         <WarningIcon />
-        Catatan pemeriksaan
+        Review notes
       </p>
       <ul>
         {warnings.map((warning, index) => (
           <li key={`${warning.code}-${index}`}>
             <span>{warning.message}</span>
-            {warning.page !== undefined && (
-              <span className="page-chip">Halaman {warning.page}</span>
-            )}
+            {warning.page !== undefined && <span className="page-chip">Page {warning.page}</span>}
           </li>
         ))}
       </ul>
@@ -849,7 +843,7 @@ export function ResultCard({
   return (
     <article
       className="result-card"
-      aria-label={`Hasil untuk ${result.fileName}`}
+      aria-label={`Results for ${result.fileName}`}
       data-verdict={verdict}
       data-save-state={entry.saveState}
     >
@@ -862,18 +856,19 @@ export function ResultCard({
           <p className="file-meta">{metaLine(result)}</p>
           {entry.duplicate ? (
             <p className="card-hint card-hint-duplicate">
-              <InfoIcon size={13} /> Berkas ini sudah pernah diimpor sebelumnya.
+              <InfoIcon size={13} /> This file has already been imported.
             </p>
           ) : (
             showHint && (
               <p className="card-hint">
-                <InfoIcon size={13} /> Halaman sumber bisa dibuka dengan memilih ulang PDF aslinya.
+                <InfoIcon size={13} /> Source pages can be opened by choosing the original PDF
+                again.
               </p>
             )
           )}
           {visibleStatements.length > 0 && currencyCount > 1 && (
             <p className="file-note">
-              {currencyCount} mata uang ditampilkan di blok terpisah dan tidak dijumlahkan.
+              {currencyCount} currencies are shown in separate blocks and are not added together.
             </p>
           )}
         </div>
@@ -884,13 +879,13 @@ export function ResultCard({
         </div>
         <button
           type="button"
-          className="btn-danger-quiet card-delete"
+          className="sy-btn sy-btn--small sy-btn--danger-quiet card-delete"
           onClick={() => onRequestDelete?.(entry.key)}
           disabled={locked || !onRequestDelete}
-          title={locked ? 'Tunggu proses selesai.' : undefined}
+          title={locked ? 'Wait for the current process to finish.' : undefined}
         >
           <TrashIcon size={14} />
-          Hapus laporan
+          Delete report
         </button>
       </header>
 
@@ -915,7 +910,7 @@ export function ResultCard({
               {meta.tone === 'ok' ? <CheckIcon /> : <WarningIcon />}
             </span>
             <div>
-              <strong>Tidak ada transaksi untuk ditampilkan.</strong>
+              <strong>No transactions to show.</strong>
               {result.warnings.map((warning, index) => (
                 <p key={`${warning.code}-${index}`}>{warning.message}</p>
               ))}
@@ -934,9 +929,9 @@ function CurrencyLines({ totals }: { totals: CurrencyTotal[] }) {
       {totals.map((total) => (
         <li key={total.currency}>
           <span className="summary-currency-code">{total.currency}</span>
-          <span>{total.transactions} transaksi</span>
-          <span>Masuk {formatMinor(total.creditMinor, total.currency)}</span>
-          <span>Keluar {formatMinor(total.debitMinor, total.currency)}</span>
+          <span>{total.transactions} transactions</span>
+          <span>In {formatMinor(total.creditMinor, total.currency)}</span>
+          <span>Out {formatMinor(total.debitMinor, total.currency)}</span>
         </li>
       ))}
     </ul>
@@ -945,40 +940,40 @@ function CurrencyLines({ totals }: { totals: CurrencyTotal[] }) {
 
 function BatchSummaryPanel({ summary }: { summary: BatchSummary }) {
   return (
-    <section className="batch-summary" aria-label="Ringkasan mutu hasil impor">
+    <section className="batch-summary sy-panel" aria-label="Import quality summary">
       {SUMMARY_BUCKETS.map(({ verdict, title, tone }) => {
         const bucket = summary[verdict];
         return (
           <article
             key={verdict}
             className={`summary-bucket summary-bucket-${tone}`}
-            aria-label={`${title}: ${bucket.files} berkas`}
+            aria-label={`${title}: ${bucket.files} files`}
           >
             <header className="summary-bucket-head">
               <h3>{title}</h3>
-              <span className="summary-files">{bucket.files} berkas</span>
+              <span className="summary-files">{bucket.files} files</span>
             </header>
             {verdict === 'rejected' ? (
               <p className="summary-note">
                 {bucket.files > 0
-                  ? 'Tidak ada transaksi dari berkas ini yang dipakai.'
-                  : 'Tidak ada berkas yang ditolak.'}
+                  ? 'No transactions from these files are used.'
+                  : 'No files were rejected.'}
               </p>
             ) : (
               <>
-                <p className="summary-note">{bucket.transactions} transaksi</p>
+                <p className="summary-note">{bucket.transactions} transactions</p>
                 <CurrencyLines totals={bucket.currencies} />
               </>
             )}
             {verdict === 'mismatch' && summary.discrepancies.length > 0 && (
-              <ul className="summary-discrepancies" aria-label="Rincian selisih">
+              <ul className="summary-discrepancies" aria-label="Discrepancy details">
                 {summary.discrepancies.map((discrepancy, index) => (
                   <li key={`${discrepancy.fileName}-${discrepancy.code}-${index}`}>
                     <strong>{discrepancy.fileName}</strong>
-                    <span>Diharapkan {formatMoney(discrepancy.expected)}</span>
-                    <span>Tercatat {formatMoney(discrepancy.actual)}</span>
+                    <span>Expected {formatMoney(discrepancy.expected)}</span>
+                    <span>Recorded {formatMoney(discrepancy.actual)}</span>
                     {discrepancy.difference && (
-                      <span>Selisih {formatSignedMoney(discrepancy.difference)}</span>
+                      <span>Difference {formatSignedMoney(discrepancy.difference)}</span>
                     )}
                   </li>
                 ))}
@@ -1010,17 +1005,17 @@ export function BatchResults({
   const results = entries.map((entry) => entry.result);
   const summary = summarizeBatch(results);
   const summaryParts = [
-    `${summary.files} berkas`,
-    ...(summary.pages > 0 ? [`${summary.pages} halaman`] : []),
+    `${summary.files} files`,
+    ...(summary.pages > 0 ? [`${summary.pages} pages`] : []),
   ];
 
   return (
     <>
       <div className="results-head">
         <div>
-          <p className="eyebrow">Hasil pembacaan</p>
+          <p className="eyebrow sy-eyebrow">READ RESULTS</p>
           <h2 id="results-heading" tabIndex={-1}>
-            Mutasi dari berkas Anda
+            Transactions from your files
           </h2>
           <p className="results-count" aria-live="polite">
             {summaryParts.join(' · ')}
@@ -1045,7 +1040,7 @@ export function BatchResults({
       {busy && (
         <div className="reading-inline" role="status" aria-live="polite">
           <span className="spinner" aria-hidden="true" />
-          Membaca berkas berikutnya…
+          Reading files in this batch...
         </div>
       )}
     </>
@@ -1081,16 +1076,16 @@ export function EstimateCard({
   const totalCount = totalOrders ?? orderCount;
   const metaParts = [
     'Gojek',
-    'Riwayat pesanan',
+    'Order history',
     visibleOrders !== undefined && orderCount !== totalCount
-      ? `${orderCount} dari ${totalCount} pesanan masih perkiraan`
-      : `${orderCount} pesanan`,
+      ? `${orderCount} of ${totalCount} orders are still estimates`
+      : `${orderCount} orders`,
   ];
-  if (result.pageCount !== undefined) metaParts.push(`${result.pageCount} halaman`);
+  if (result.pageCount !== undefined) metaParts.push(`${result.pageCount} pages`);
   return (
     <article
       className="estimate-card"
-      aria-label={`Perkiraan pesanan Gojek dari ${result.fileName}`}
+      aria-label={`Gojek order estimates from ${result.fileName}`}
       data-save-state={entry.saveState}
     >
       <header className="estimate-head">
@@ -1102,7 +1097,7 @@ export function EstimateCard({
           <p className="file-meta">{metaParts.join(' · ')}</p>
           {entry.duplicate && (
             <p className="card-hint card-hint-duplicate">
-              <InfoIcon size={13} /> Berkas ini sudah pernah diimpor sebelumnya.
+              <InfoIcon size={13} /> This file has already been imported.
             </p>
           )}
         </div>
@@ -1111,13 +1106,13 @@ export function EstimateCard({
         </div>
         <button
           type="button"
-          className="btn-danger-quiet card-delete"
+          className="sy-btn sy-btn--small sy-btn--danger-quiet card-delete"
           onClick={() => onRequestDelete?.(entry.key)}
           disabled={locked || !onRequestDelete}
-          title={locked ? 'Tunggu proses selesai.' : undefined}
+          title={locked ? 'Wait for the current process to finish.' : undefined}
         >
           <TrashIcon size={14} />
-          Hapus laporan
+          Delete report
         </button>
       </header>
 
@@ -1125,20 +1120,19 @@ export function EstimateCard({
         <div
           className="table-scroll"
           role="region"
-          aria-label={`Tabel perkiraan pesanan Gojek dari ${result.fileName}`}
+          aria-label={`Gojek order estimate table from ${result.fileName}`}
           tabIndex={0}
         >
           <table className="estimate-table">
             <caption className="sr-only">
-              Perkiraan pesanan Gojek dari berkas {result.fileName}, tidak dihitung ke total
-              terverifikasi
+              Gojek order estimates from {result.fileName}, not included in verified totals
             </caption>
             <thead>
               <tr>
-                <th scope="col">Waktu</th>
-                <th scope="col">Layanan</th>
-                <th scope="col">Metode</th>
-                <th scope="col">No. pesanan</th>
+                <th scope="col">Time</th>
+                <th scope="col">Service</th>
+                <th scope="col">Method</th>
+                <th scope="col">Order no.</th>
                 <th scope="col" className="num">
                   Total
                 </th>
@@ -1149,18 +1143,18 @@ export function EstimateCard({
                 <tr key={`${row.date}-${row.externalId ?? index}`}>
                   <td className="estimate-time">{formatOrderTime(row.date, row.time)}</td>
                   <td className="estimate-service">
-                    {row.service ?? <span className="missing">Tidak tersedia</span>}
+                    {row.service ?? <span className="missing">Not available</span>}
                     {separated && (
                       <span className="estimate-separated-note">
-                        Ditandai terpisah dari pembayaran GoPay
+                        Flagged separately from the GoPay payment
                       </span>
                     )}
                   </td>
                   <td className="estimate-method">
-                    {row.paymentMethod ?? <span className="missing">Tidak tersedia</span>}
+                    {row.paymentMethod ?? <span className="missing">Not available</span>}
                   </td>
                   <td className="estimate-order">
-                    {row.externalId ?? <span className="missing">Tidak tersedia</span>}
+                    {row.externalId ?? <span className="missing">Not available</span>}
                   </td>
                   <td className="estimate-total">{formatUnsignedMoney(row.amount)}</td>
                 </tr>
@@ -1175,7 +1169,7 @@ export function EstimateCard({
               <InfoIcon size={18} />
             </span>
             <div>
-              <strong>Berkas ini tidak berisi pesanan Gojek yang bisa ditampilkan.</strong>
+              <strong>This file has no Gojek orders to show.</strong>
             </div>
           </div>
         </div>
@@ -1254,38 +1248,38 @@ export function EstimatesSection({
       .map(([currency, totalMinor]) => ({ currency, totalMinor, orders: 0 }));
   })();
   const countLabel = !hasMatching
-    ? `${summary.orders} pesanan · ${summary.reports} laporan`
+    ? `${summary.orders} orders · ${summary.reports} reports`
     : visibleOrderCount === 0
-      ? `${totalOrderCount} pesanan sudah cocok · ${prepared.length} laporan`
+      ? `${totalOrderCount} orders already matched · ${prepared.length} reports`
       : visibleOrderCount < totalOrderCount
-        ? `${visibleOrderCount} dari ${totalOrderCount} pesanan masih perkiraan · ${visibleReportCount} laporan`
-        : `${visibleOrderCount} pesanan · ${prepared.length} laporan`;
+        ? `${visibleOrderCount} of ${totalOrderCount} orders are still estimates · ${visibleReportCount} reports`
+        : `${visibleOrderCount} orders · ${prepared.length} reports`;
 
   return (
     <section className="estimates-section" aria-labelledby="estimates-heading">
       <div className="estimates-head">
         <div>
-          <p className="eyebrow">Di luar total terverifikasi</p>
+          <p className="eyebrow sy-eyebrow">OUTSIDE VERIFIED TOTALS</p>
           <h2 id="estimates-heading" tabIndex={-1}>
-            Perkiraan pesanan Gojek
+            Gojek order estimates
           </h2>
         </div>
         <div className="estimates-meta">
           <span className="badge-estimate">
-            <span aria-hidden="true">≈</span> Perkiraan
+            <span aria-hidden="true">≈</span> Estimate
           </span>
           <p className="estimates-count">{countLabel}</p>
           {visibleCurrencies.map((total) => (
             <p key={total.currency} className="estimates-total">
-              Jumlah perkiraan {formatMinor(total.totalMinor, total.currency)} (di luar total
-              terverifikasi)
+              Estimate total {formatMinor(total.totalMinor, total.currency)} (outside verified
+              totals)
             </p>
           ))}
         </div>
       </div>
       <p className="estimates-lead">
-        Pesanan dari riwayat Gojek yang belum punya bukti pembayaran yang cocok di laporan bank atau
-        dompet. Nominal di sini tidak dihitung ke total terverifikasi.
+        Orders from Gojek history without matching payment evidence in a bank or wallet statement.
+        Amounts here are not included in verified totals.
       </p>
       <div className="estimate-list">
         {prepared.map(({ entry, visibleOrders, totalOrders }) =>
@@ -1294,19 +1288,19 @@ export function EstimatesSection({
               <div className="estimate-matched-info">
                 <strong className="estimate-matched-file">{entry.result.fileName}</strong>
                 <p>
-                  Semua {totalOrders ?? 0} pesanan di berkas ini sudah cocok dengan pembayaran
-                  GoPay. Rinciannya ada di daftar transaksi.
+                  All {totalOrders ?? 0} orders in this file match a GoPay payment. Details are in
+                  Transactions.
                 </p>
               </div>
               <button
                 type="button"
-                className="btn-danger-quiet card-delete"
+                className="sy-btn sy-btn--small sy-btn--danger-quiet card-delete"
                 onClick={() => onRequestDelete?.(entry.key)}
                 disabled={locked || !onRequestDelete}
-                title={locked ? 'Tunggu proses selesai.' : undefined}
+                title={locked ? 'Wait for the current process to finish.' : undefined}
               >
                 <TrashIcon size={14} />
-                Hapus laporan
+                Delete report
               </button>
             </div>
           ) : (
@@ -1322,7 +1316,7 @@ export function EstimatesSection({
         )}
       </div>
       <p className="estimate-privacy">
-        <LockIcon size={13} /> Alamat jemput dan tujuan tidak disimpan maupun ditampilkan.
+        <LockIcon size={13} /> Pickup and destination addresses are neither stored nor displayed.
       </p>
     </section>
   );
@@ -1493,12 +1487,12 @@ export default function App() {
       view === 'ringkasan'
         ? 'Monthly overview - Rekon'
         : view === 'peta'
-          ? 'Peta aliran dana - Rekon'
+          ? 'Money flow - Rekon'
           : view === 'tinjauan'
-            ? 'Tinjauan - Rekon'
+            ? 'Reviews - Rekon'
             : view === 'transaksi'
-              ? 'Daftar transaksi - Rekon'
-              : 'Laporan & data - Rekon';
+              ? 'Transactions - Rekon'
+              : 'Reports & data - Rekon';
     if (!initial && pendingNavFocusRef.current) {
       pendingNavFocusRef.current = false;
       document
@@ -1519,9 +1513,9 @@ export default function App() {
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.body.classList.toggle('home-mode', view === 'ringkasan');
+    document.body.classList.toggle('sinyal-mode', view === 'ringkasan' || view === 'laporan');
     return () => {
-      document.body.classList.remove('home-mode');
+      document.body.classList.remove('sinyal-mode');
     };
   }, [view]);
 
@@ -1571,7 +1565,7 @@ export default function App() {
       }
     } catch (error) {
       if (!(error instanceof StoreError) || error.code !== 'unavailable') {
-        const message = 'Keputusan belum tersimpan. Data lama tetap dipakai. Coba lagi.';
+        const message = 'Decision not saved. Previous data is still in use. Try again.';
         setDecisionErrors((previous) => ({ ...previous, [key]: message }));
         setLiveMessage(message);
         setBusyDecision(null);
@@ -1590,7 +1584,7 @@ export default function App() {
     const saved = await saveRulesChange(withoutDedupeDecision(rulesRef.current, key), key, 'undo');
     if (!saved) return;
     setToast(null);
-    setLiveMessage('Keputusan diurungkan. Item kembali ke Tinjauan.');
+    setLiveMessage('Decision undone. The item is back in Reviews.');
     pendingReviewFocusRef.current = true;
   };
 
@@ -1601,12 +1595,12 @@ export default function App() {
     if (!saved) return;
     const message =
       decision === 'merge'
-        ? 'Transaksi digabungkan. Semua bukti sumber tersedia.'
-        : 'Kedua transaksi tetap terpisah.';
+        ? 'Transactions merged. All source evidence is available.'
+        : 'Both transactions stay separate.';
     setLiveMessage(message);
     setToast({
       message,
-      actionLabel: 'Urungkan',
+      actionLabel: 'Undo',
       onAction: () => {
         setToast(null);
         void undoDedupe(key);
@@ -1620,7 +1614,7 @@ export default function App() {
     const saved = await saveRulesChange(withoutMatchDecision(rulesRef.current, key), key, 'undo');
     if (!saved) return;
     setToast(null);
-    setLiveMessage('Keputusan diurungkan. Item kembali ke Tinjauan.');
+    setLiveMessage('Decision undone. The item is back in Reviews.');
     pendingReviewFocusRef.current = true;
   };
 
@@ -1632,12 +1626,12 @@ export default function App() {
     if (!saved) return;
     const message =
       decision === 'confirmed'
-        ? 'Pembayaran dan pesanan sudah dicocokkan. Pengeluaran dihitung sekali.'
-        : 'Pembayaran dan pesanan sudah dipisahkan.';
+        ? 'Payment and order matched. Spending is counted once.'
+        : 'Payment and order separated.';
     setLiveMessage(message);
     setToast({
       message,
-      actionLabel: 'Urungkan',
+      actionLabel: 'Undo',
       onAction: () => {
         setToast(null);
         void undoMatch(key);
@@ -1655,7 +1649,7 @@ export default function App() {
     );
     if (!saved) return false;
     setToast(null);
-    setLiveMessage('Keputusan diurungkan. Item kembali ke Tinjauan.');
+    setLiveMessage('Decision undone. The item is back in Reviews.');
     pendingReviewFocusRef.current = true;
     return true;
   };
@@ -1673,12 +1667,12 @@ export default function App() {
     if (!saved) return false;
     const message =
       decision === 'internal-once'
-        ? 'Transfer ditandai sebagai Transfer internal.'
-        : 'Transfer ditandai bukan Transfer internal.';
+        ? 'Transfer marked as an Internal transfer.'
+        : 'Transfer marked as not internal.';
     setLiveMessage(message);
     setToast({
       message,
-      actionLabel: 'Urungkan',
+      actionLabel: 'Undo',
       onAction: () => {
         setToast(null);
         void undoTransfer(key);
@@ -1695,7 +1689,7 @@ export default function App() {
     if (!saved) return false;
     setToast(null);
     setLiveMessage(
-      'Rekening tujuan dilupakan. Transfer yang bergantung padanya kembali perlu ditinjau.',
+      'Destination account forgotten. Transfers that depended on it need review again.',
     );
     pendingReviewFocusRef.current = true;
     return true;
@@ -1713,11 +1707,11 @@ export default function App() {
       (item) => item.identityKey === candidate.destinationKey,
     );
     const movedCount = rule?.affectedEventIds.length ?? 1;
-    const message = `Rekening tujuan diingat. ${movedCount} transfer ditandai sebagai Transfer internal.`;
+    const message = `Destination account remembered. ${movedCount} ${movedCount === 1 ? 'transfer was' : 'transfers were'} marked as Internal transfers.`;
     setLiveMessage(message);
     setToast({
       message,
-      actionLabel: 'Urungkan',
+      actionLabel: 'Undo',
       onAction: () => {
         setToast(null);
         void forgetRememberedAccount(rule?.id ?? candidate.destinationKey);
@@ -1752,7 +1746,7 @@ export default function App() {
       setForgetTargetId(null);
       return;
     }
-    setForgetError('Rekening tujuan belum dilupakan. Data tidak berubah. Coba lagi.');
+    setForgetError('Destination account was not forgotten. Data is unchanged. Try again.');
   };
 
   const undoRulesSnapshot = async (previous: Rules, key: string): Promise<boolean> => {
@@ -1760,7 +1754,7 @@ export default function App() {
     const saved = await saveRulesChange(previous, key, 'undo');
     if (!saved) return false;
     setToast(null);
-    setLiveMessage('Perubahan diurungkan. Data sebelumnya dipakai kembali.');
+    setLiveMessage('Change undone. Previous data is in use again.');
     return true;
   };
 
@@ -1778,7 +1772,7 @@ export default function App() {
     if (withUndo) {
       setToast({
         message,
-        actionLabel: 'Urungkan',
+        actionLabel: 'Undo',
         onAction: () => {
           setToast(null);
           void undoRulesSnapshot(previous, key);
@@ -1803,7 +1797,7 @@ export default function App() {
       next,
       eventId,
       'category',
-      'Kategori untuk transaksi ini disimpan.',
+      'Category saved for this transaction.',
       true,
     );
   };
@@ -1816,8 +1810,8 @@ export default function App() {
     const resolved = event ? resolveCategory(event, next) : null;
     const message =
       resolved?.source === 'merchant-rule' && event
-        ? `Koreksi khusus dihapus. Kategori mengikuti aturan merchant "${merchantLabelFor(event) ?? ''}".`
-        : 'Koreksi khusus dihapus. Kategori bawaan.';
+        ? `Transaction correction removed. Category follows the merchant rule "${merchantLabelFor(event) ?? ''}".`
+        : 'Transaction correction removed. Default category in use.';
     return commitRulesChange(previous, next, eventId, 'category', message, true);
   };
 
@@ -1835,7 +1829,7 @@ export default function App() {
       ? (countMerchantRuleUsage(canonicalEvents, next, nextOwnership)[rule.id] ?? 0)
       : 0;
     const others = Math.max(0, usage - 1);
-    const message = `Aturan merchant tersimpan di browser ini.${others > 0 ? ` ${others} transaksi lain ikut diperbarui.` : ''}`;
+    const message = `Merchant rule saved in this browser.${others > 0 ? ` ${others} other ${others === 1 ? 'transaction was' : 'transactions were'} updated too.` : ''}`;
     return commitRulesChange(previous, next, eventId, 'merchant', message, true);
   };
 
@@ -1846,7 +1840,7 @@ export default function App() {
     const saved = await saveRulesChange(next, ruleId, 'undo');
     if (!saved) return false;
     setToast(null);
-    setLiveMessage('Aturan merchant dihapus.');
+    setLiveMessage('Merchant rule deleted.');
     return true;
   };
 
@@ -1856,8 +1850,8 @@ export default function App() {
     const next = saveProjectTag(previous, eventId, tagName);
     const canonicalTag = projectTagFor(next, eventId);
     const message = canonicalTag
-      ? `Penanda proyek "${canonicalTag}" disimpan untuk transaksi ini.`
-      : 'Penanda proyek dihapus dari transaksi ini.';
+      ? `Project tag "${canonicalTag}" saved for this transaction.`
+      : 'Project tag removed from this transaction.';
     return commitRulesChange(previous, next, eventId, 'tag', message, false);
   };
 
@@ -1892,7 +1886,7 @@ export default function App() {
       setRuleDeleteTargetId(null);
       return;
     }
-    setRuleDeleteError('Aturan merchant belum dihapus. Data tidak berubah. Coba lagi.');
+    setRuleDeleteError('Merchant rule was not deleted. Data is unchanged. Try again.');
   };
 
   const goToLaporan = (): void => {
@@ -1977,10 +1971,14 @@ export default function App() {
     if (remaining > 0 && failureVariant) {
       setQuota({ variant: failureVariant, unsavedCount: remaining });
       if (savedCount > 0) {
-        setLiveMessage(`${savedCount} laporan tersimpan, ${remaining} laporan belum tersimpan.`);
+        setLiveMessage(
+          `${savedCount} ${savedCount === 1 ? 'report' : 'reports'} saved, ${remaining} not saved yet.`,
+        );
       }
     } else if (savedCount > 0) {
-      setLiveMessage(`${savedCount} laporan berhasil disimpan di browser ini.`);
+      setLiveMessage(
+        `${savedCount} ${savedCount === 1 ? 'report' : 'reports'} saved in this browser.`,
+      );
     }
   };
 
@@ -2067,13 +2065,15 @@ export default function App() {
         setQuota({ variant: failureVariant, unsavedCount: remaining });
       }
       if (savedInBatch > 0) {
-        setLiveMessage(`${savedInBatch} laporan tersimpan di browser ini.`);
+        setLiveMessage(
+          `${savedInBatch} ${savedInBatch === 1 ? 'report' : 'reports'} saved in this browser.`,
+        );
       } else if (duplicateInBatch > 0) {
-        setLiveMessage('Berkas ini sudah pernah diimpor sebelumnya.');
+        setLiveMessage('This file has already been imported.');
       }
     } catch {
       if (sessionRef.current === session) {
-        setGlobalError('Terjadi kendala saat membaca berkas. Coba pilih ulang berkas.');
+        setGlobalError('Something went wrong while reading the files. Try choosing them again.');
       }
     } finally {
       if (sessionRef.current === session) {
@@ -2146,11 +2146,11 @@ export default function App() {
       if (removedSaved) {
         setLiveMessage(
           remainingSaved > 0
-            ? `Laporan ${target.result.fileName} dihapus. Tersisa ${remainingSaved} laporan tersimpan.`
-            : `Laporan ${target.result.fileName} dihapus. Belum ada laporan tersimpan.`,
+            ? `Report ${target.result.fileName} deleted. ${remainingSaved} saved ${remainingSaved === 1 ? 'report remains' : 'reports remain'}.`
+            : `Report ${target.result.fileName} deleted. No saved reports remain.`,
         );
       } else {
-        setLiveMessage(`${target.result.fileName} dihapus dari daftar sesi ini.`);
+        setLiveMessage(`${target.result.fileName} removed from this session list.`);
       }
       pendingFocusRef.current = focusTargetAfterDelete(entriesRef.current);
       if (entriesRef.current.some((entry) => entry.saveState === 'unsaved')) {
@@ -2159,7 +2159,7 @@ export default function App() {
     } catch {
       deletingRef.current = false;
       setDeleting(false);
-      setDeleteError('Laporan belum terhapus. Data tidak berubah. Coba lagi.');
+      setDeleteError('Report was not deleted. Data is unchanged. Try again.');
     }
   };
 
@@ -2211,11 +2211,11 @@ export default function App() {
       deletingRef.current = false;
       setDeleting(false);
       pendingFocusRef.current = 'storage-title';
-      setLiveMessage('Semua data Rekon sudah dihapus dari browser ini.');
+      setLiveMessage('All Rekon data has been deleted from this browser.');
     } catch {
       deletingRef.current = false;
       setDeleting(false);
-      setDeleteError('Data belum terhapus dan masih utuh. Coba lagi.');
+      setDeleteError('Data was not deleted and is still intact. Try again.');
     }
   };
 
@@ -2284,7 +2284,9 @@ export default function App() {
   const deleteImpact = deleteTarget ? dedupeDeletionImpact(eventsAnalysis, deleteTarget.key) : null;
   const deleteImpactLines = [
     ...(deleteImpact && deleteImpact.keptEvents > 0
-      ? [`${deleteImpact.keptEvents} kejadian tetap disimpan karena masih punya bukti lain.`]
+      ? [
+          `${deleteImpact.keptEvents} ${deleteImpact.keptEvents === 1 ? 'event stays' : 'events stay'} saved because other evidence remains.`,
+        ]
       : []),
     ...(deleteTarget
       ? (() => {
@@ -2294,30 +2296,36 @@ export default function App() {
               pair.gojek.evidence.some((evidence) => evidence.reportKey === deleteTarget.key),
           ).length;
           return affectedPairs > 0
-            ? [`${affectedPairs} pasangan GoPay-Gojek dihitung ulang setelah laporan ini dihapus.`]
+            ? [
+                `${affectedPairs} GoPay-Gojek ${affectedPairs === 1 ? 'pair is' : 'pairs are'} recalculated after this report is deleted.`,
+              ]
             : [];
         })()
       : []),
   ];
 
+  const usesSinyalShell = view === 'ringkasan' || view === 'laporan';
+
   return (
     <div
-      className={`page${hasData ? ' page--has-data' : ''}${view === 'ringkasan' ? ' page--home' : ''}`}
+      className={
+        usesSinyalShell ? 'rk rk--sinyal sy-route' : `page${hasData ? ' page--has-data' : ''}`
+      }
     >
-      {view !== 'ringkasan' && (
+      {!usesSinyalShell && (
         <>
           <header className="topbar">
-            <a className="brand" href="./" aria-label="Rekon, kembali ke awal">
+            <a className="brand" href="./" aria-label="Rekon, back to start">
               <BrandMark />
               <span className="brand-name">Rekon</span>
             </a>
             <div className="topbar-actions">
               <span className="privacy-pill">
                 <LockIcon />
-                Diproses di browser ini
+                Processed in this browser
               </span>
               <button type="button" className="btn-ghost topbar-add" onClick={goToLaporan}>
-                <span aria-hidden="true">+</span> Tambah laporan
+                <span aria-hidden="true">+</span> Add a report
               </button>
             </div>
           </header>
@@ -2412,35 +2420,36 @@ export default function App() {
           />
         </main>
       ) : (
-        <main>
-          <section className="hero">
-            <div className="hero-copy">
-              <p className="eyebrow">Pemeriksa mutasi rekening</p>
-              <h1 id="laporan-heading" tabIndex={-1}>
-                Periksa mutasi rekening,
-                <br />
-                <em>langsung dari PDF.</em>
-              </h1>
-              <p className="hero-lead">
-                Pilih laporan rekening, dompet digital, atau riwayat pesanan Gojek berformat teks
-                dari BCA, SeaBank, Jenius, GoPay, dan Gojek. Rekon menampilkan tanggal, keterangan,
-                jenis mutasi, debit atau kredit, nominal presisi, dan saldo, lengkap dengan halaman
-                sumbernya.
+        <SinyalShell
+          view="laporan"
+          eyebrow="REPORTS / DATA"
+          title="Reports & data"
+          headingId="laporan-heading"
+          pendingReview={pendingReviewCount}
+        >
+          <section className="sy-report-grid" aria-label="Local statement reader">
+            <div className="sy-panel sy-report-intro">
+              <span className="sy-eyebrow">LOCAL STATEMENT READER</span>
+              <h2>Read statements straight from PDF.</h2>
+              <p>
+                Choose bank statements, digital wallet reports, or Gojek order history. Rekon shows
+                dates, descriptions, transaction types, debits or credits, exact amounts, balances,
+                and the source page.
               </p>
-              <ul className="hero-points">
+              <ul className="sy-report-points">
                 <li>
-                  <CheckIcon /> Dibaca di browser ini
+                  <CheckIcon /> Read in this browser
                 </li>
                 <li>
-                  <CheckIcon /> Tanpa unggah
+                  <CheckIcon /> No upload
                 </li>
                 <li>
-                  <CheckIcon /> Tersimpan di browser ini
+                  <CheckIcon /> Saved in this browser
                 </li>
               </ul>
             </div>
 
-            <div className="picker">
+            <div className="picker sy-report-picker">
               <input
                 ref={inputRef}
                 id="pdf-input"
@@ -2449,13 +2458,13 @@ export default function App() {
                 accept=".pdf,application/pdf"
                 multiple
                 onChange={onInputChange}
-                aria-label="Pilih berkas PDF laporan rekening"
+                aria-label="Choose PDF statement files"
                 tabIndex={-1}
               />
               <button
                 ref={dropzoneRef}
                 type="button"
-                className={`dropzone${dragging ? ' is-dragging' : ''}${busy ? ' is-busy' : ''}`}
+                className={`dropzone sy-dropzone${dragging ? ' is-dragging' : ''}${busy ? ' is-busy' : ''}`}
                 onClick={openPicker}
                 onDragOver={onDragOver}
                 onDragEnter={onDragOver}
@@ -2464,98 +2473,100 @@ export default function App() {
                 disabled={locked}
                 aria-describedby="dropzone-hint"
               >
-                <span className="dropzone-icon">
+                <span className="dropzone-icon sy-dropzone__icon">
                   {busy ? <span className="spinner" aria-hidden="true" /> : <UploadIcon />}
                 </span>
-                <span className="dropzone-title">
+                <span className="dropzone-title sy-dropzone__title">
                   {busy
-                    ? 'Membaca berkas di browser ini…'
+                    ? 'Reading files in this browser...'
                     : dragging
-                      ? 'Lepas PDF di sini'
-                      : 'Pilih atau taruh PDF di sini'}
+                      ? 'Drop PDFs here'
+                      : 'Choose or drop PDFs here'}
                 </span>
-                <span className="dropzone-sub">
+                <span className="dropzone-sub sy-dropzone__sub">
                   {busy
-                    ? 'Tunggu sebentar, teks dan saldo sedang diperiksa.'
-                    : 'Laporan BCA, SeaBank, Jenius, GoPay, atau riwayat pesanan Gojek berformat teks, bisa beberapa berkas sekaligus'}
+                    ? 'Hang tight, text and balances are being checked.'
+                    : 'BCA, SeaBank, Jenius, and GoPay statements, or Gojek order history. You can add several files at once.'}
                 </span>
                 {!busy && (
-                  <span className="btn-primary">
+                  <span className="sy-btn sy-btn--primary sy-dropzone__cta">
                     <UploadIcon />
-                    Pilih berkas PDF
+                    Choose files
                   </span>
                 )}
               </button>
-              <p id="dropzone-hint" className="picker-hint">
-                <LockIcon />
-                PDF tidak pernah meninggalkan perangkat ini. Hasil impor tersimpan otomatis di
-                browser ini dan bisa dihapus kapan saja.
+              <p id="dropzone-hint" className="picker-hint sy-picker-hint">
+                <LockIcon size={14} />
+                PDFs never leave this device. Imported results are saved automatically in this
+                browser and can be deleted at any time.
               </p>
             </div>
           </section>
 
           {hasData && (
-            <section className="next-step-strip" aria-label="Langkah berikutnya">
+            <section className="next-step-strip sy-panel sy-next-step" aria-label="Next step">
               <p>
-                <strong>{persistedReportCount} laporan tersimpan</strong> · {pendingReviewCount}{' '}
-                perlu ditinjau
+                <strong>
+                  {persistedReportCount} {persistedReportCount === 1 ? 'report' : 'reports'} saved
+                </strong>{' '}
+                · {pendingReviewCount} need review
               </p>
               <div className="next-step-actions">
-                <a className="btn-ghost" href="#/ringkasan">
-                  Lihat ringkasan
+                <a className="sy-btn sy-btn--small" href="#/ringkasan">
+                  View overview
                 </a>
                 {pendingReviewCount > 0 ? (
-                  <a className="btn-ghost" href="#/tinjauan">
-                    Tinjauan ({pendingReviewCount})
+                  <a className="sy-btn sy-btn--small" href="#/tinjauan">
+                    Reviews ({pendingReviewCount})
                   </a>
                 ) : (
                   <button
                     type="button"
-                    className="btn-ghost"
+                    className="sy-btn sy-btn--small"
                     disabled
-                    title="Tidak ada yang perlu ditinjau."
+                    title="Nothing needs review."
                   >
-                    Tinjauan (0)
+                    Reviews (0)
                   </button>
                 )}
               </div>
             </section>
           )}
 
-          <section className="results" aria-label="Hasil pembacaan">
+          <section className="results sy-results" aria-label="Read results">
             {storageStatus === 'unavailable' && (
-              <div className="notice notice-warning" role="status">
+              <div className="notice notice-warning sy-notice" role="status">
                 <span className="notice-icon">
                   <WarningIcon />
                 </span>
                 <div>
-                  <strong>Penyimpanan browser tidak tersedia</strong>
+                  <strong>Browser storage is unavailable</strong>
                   <p>
-                    Rekon tetap bisa membaca PDF, tetapi hasil impor hanya bertahan sampai halaman
-                    ditutup dan tidak akan tersimpan di browser ini.
+                    Rekon can still read PDFs, but imported results last only until this page closes
+                    and will not be saved in this browser.
                   </p>
                 </div>
               </div>
             )}
 
             {globalError && (
-              <div className="notice notice-danger" role="alert">
+              <div className="notice notice-danger sy-notice sy-notice--danger" role="alert">
                 <span className="notice-icon">
                   <WarningIcon />
                 </span>
                 <div>
-                  <strong>Berkas belum selesai dibaca.</strong>
+                  <strong>Some files could not be read.</strong>
                   <p>{globalError}</p>
                 </div>
               </div>
             )}
 
             {busy && entries.length === 0 && (
-              <div className="reading-card" role="status" aria-live="polite">
+              <div className="reading-card sy-state sy-panel" role="status" aria-live="polite">
                 <span className="spinner" aria-hidden="true" />
                 <div>
-                  <strong>Sedang membaca berkas…</strong>
-                  <span>Berkas tetap di perangkat ini.</span>
+                  <strong>Reading files...</strong>
+                  <span>Files stay on this device.</span>
                 </div>
               </div>
             )}
@@ -2583,50 +2594,49 @@ export default function App() {
             )}
 
             {hasData && !busy && (
-              <p className="analysis-note" role="status">
-                Setelah Deduplikasi dan Pencocokan: {canonicalEvents.length} kejadian unik ·{' '}
-                {pendingReviewCount} perlu ditinjau · {matchingAnalysis.estimates.length} pesanan
-                masih perkiraan · {ownershipAnalysis.untracked.length} dana belum terlacak.
+              <p className="analysis-note sy-analysis-note" role="status">
+                After Deduplication and Matching: {canonicalEvents.length} unique events ·{' '}
+                {pendingReviewCount} need review · {matchingAnalysis.estimates.length} orders are
+                still estimates · {ownershipAnalysis.untracked.length} untracked funds.
               </p>
             )}
 
             {busy && ledgerEntries.length === 0 && estimateEntries.length > 0 && (
-              <div className="reading-inline" role="status" aria-live="polite">
+              <div className="reading-inline sy-reading-inline" role="status" aria-live="polite">
                 <span className="spinner" aria-hidden="true" />
-                Membaca berkas berikutnya…
+                Reading the next file...
               </div>
             )}
 
             {!busy && !hasData && !globalError && storageStatus !== 'loading' && (
-              <section className="info-card" aria-label="Yang ditampilkan Rekon">
-                <p className="eyebrow">Yang ditampilkan</p>
+              <section className="info-card sy-panel sy-info-card" aria-label="What Rekon shows">
+                <p className="eyebrow sy-eyebrow">WHAT REKON SHOWS</p>
                 <div className="info-grid">
                   <div>
-                    <h2>Mutasi terbaca</h2>
+                    <h2>Transactions read</h2>
                     <p>
-                      Tanggal, keterangan, jenis mutasi (transfer, pembayaran, bunga, pajak), debit
-                      atau kredit, nominal presisi, dan saldo bila tersedia.
+                      Dates, descriptions, transaction types (transfer, payment, interest, tax),
+                      debits or credits, exact amounts, and balances when available.
                     </p>
                   </div>
                   <div>
-                    <h2>Sumber tiap baris</h2>
+                    <h2>Source for every row</h2>
                     <p>
-                      Nama berkas dan halaman asal, termasuk keterangan yang berlanjut lintas
-                      halaman.
+                      File name and source page, including descriptions that continue across pages.
                     </p>
                   </div>
                   <div>
-                    <h2>Pemeriksaan saldo</h2>
+                    <h2>Balance check</h2>
                     <p>
-                      Saldo awal ditambah mutasi dibandingkan dengan saldo akhir. Selisih ditandai,
-                      tidak ditebak.
+                      Opening balance plus transactions is compared with the closing balance.
+                      Differences are flagged, never guessed.
                     </p>
                   </div>
                 </div>
                 <p className="info-note">
-                  Saat ini Rekon mengenali laporan BCA, SeaBank, Jenius, GoPay, dan riwayat pesanan
-                  Gojek berformat teks. PDF pindai, terkunci, rusak, atau format lain akan diberi
-                  keterangan tanpa angka tebakan.
+                  Rekon currently recognizes BCA, SeaBank, Jenius, GoPay, and text-based Gojek order
+                  history. Scanned, locked, damaged, or other PDFs get an explanation without
+                  guessed numbers.
                 </p>
               </section>
             )}
@@ -2653,10 +2663,10 @@ export default function App() {
             busy={locked}
             onRequestClearAll={requestDeleteAll}
           />
-        </main>
+        </SinyalShell>
       )}
 
-      {view !== 'ringkasan' && (
+      {!usesSinyalShell && (
         <footer className="footer">
           <span className="footer-brand">Rekon</span>
           <span>

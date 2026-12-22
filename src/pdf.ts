@@ -83,7 +83,7 @@ function classifyError(error: unknown): PdfReadError {
   if (error instanceof PasswordException || name === 'PasswordException') {
     return new PdfReadError(
       'locked',
-      'PDF terkunci dengan kata sandi. Buka kuncinya lalu pilih ulang berkas.',
+      'This PDF is password-protected. Unlock it, then choose the file again.',
     );
   }
   if (
@@ -92,9 +92,9 @@ function classifyError(error: unknown): PdfReadError {
     name === 'MissingPDFException' ||
     name === 'FormatError'
   ) {
-    return new PdfReadError('invalid', 'Berkas rusak atau bukan PDF yang valid.');
+    return new PdfReadError('invalid', 'The file is damaged or not a valid PDF.');
   }
-  return new PdfReadError('invalid', 'Berkas PDF tidak dapat dibaca.');
+  return new PdfReadError('invalid', 'The PDF file could not be read.');
 }
 
 function buildPage(number: number, width: number, height: number, items: unknown[]): Page {
@@ -158,7 +158,7 @@ function buildPage(number: number, width: number, height: number, items: unknown
 export async function extractPdfPages(data: ArrayBuffer): Promise<Page[]> {
   const bytes = new Uint8Array(data);
   if (!hasPdfHeader(bytes)) {
-    throw new PdfReadError('invalid', 'Berkas rusak atau bukan PDF yang valid.');
+    throw new PdfReadError('invalid', 'The file is damaged or not a valid PDF.');
   }
 
   const worker = getSharedWorker();

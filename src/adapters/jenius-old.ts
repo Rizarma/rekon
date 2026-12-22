@@ -200,7 +200,7 @@ function readOldLineContent(
     if (band === 'unknown') {
       fail(
         'unparsed-line',
-        `Nominal pada halaman ${pageNumber} berada di luar kolom mutasi yang dikenali.`,
+        `Amount on page ${pageNumber} is outside the recognized transaction columns.`,
       );
       continue;
     }
@@ -210,11 +210,11 @@ function readOldLineContent(
       if (band === 'balance') {
         warn(
           'invalid-amount',
-          `Saldo "${text}" pada halaman ${pageNumber} tidak dapat dibaca dan diabaikan.`,
+          `Balance "${text}" on page ${pageNumber} could not be read and was ignored.`,
           pageNumber,
         );
       } else {
-        fail('invalid-amount', `Nominal "${text}" pada halaman ${pageNumber} tidak dapat dibaca.`);
+        fail('invalid-amount', `Amount "${text}" on page ${pageNumber} could not be read.`);
       }
       continue;
     }
@@ -222,14 +222,14 @@ function readOldLineContent(
     const magnitude = money(Math.abs(value.minor), currency);
     if (band === 'balance') {
       if (balance) {
-        warn('unparsed-line', `Saldo ganda pada halaman ${pageNumber} diabaikan.`, pageNumber);
+        warn('unparsed-line', `A duplicate balance on page ${pageNumber} was ignored.`, pageNumber);
       } else {
         balance = magnitude;
       }
     } else if (debit || credit) {
       fail(
         'unparsed-line',
-        `Satu baris halaman ${pageNumber} memuat lebih dari satu nominal debit/kredit.`,
+        `One line on page ${pageNumber} contains more than one debit/credit amount.`,
       );
     } else if (band === 'debit') {
       debit = money(-magnitude.minor, currency);
@@ -283,7 +283,7 @@ export function parseOld(pages: Page[]): Statement[] {
       const label = describe(draft.descriptionParts) || 'tanpa keterangan';
       makeWarn(draft.block)(
         'missing-amount',
-        `Transaksi "${label}" pada halaman ${draft.page} tidak memiliki nominal yang dapat dibaca; baris dilewati.`,
+        `Transaction "${label}" on page ${draft.page} has no readable amount; the row was skipped.`,
         draft.page,
       );
       return;
@@ -325,7 +325,7 @@ export function parseOld(pages: Page[]): Statement[] {
         const name = field === 'opening' ? 'awal' : 'akhir';
         makeWarn(block)(
           'balance-mismatch',
-          `Saldo ${name} pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari yang sudah tercatat (${formatMoney(existing)}); nilai pertama dipakai.`,
+          `Balance ${name} on page ${pageNumber} (${formatMoney(value)}) differs from the value already recorded (${formatMoney(existing)}); the first value was used.`,
           pageNumber,
         );
       }
@@ -381,7 +381,7 @@ export function parseOld(pages: Page[]): Statement[] {
         if (!amount) {
           makeWarn(currentBlock)(
             'invalid-amount',
-            `Nilai "${label}" pada halaman ${page.number} tidak dapat dibaca: "${rawValue}".`,
+            `Value "${label}" on page ${page.number} could not be read: "${rawValue}".`,
             page.number,
           );
           continue;
@@ -397,7 +397,7 @@ export function parseOld(pages: Page[]): Statement[] {
         if (!currentBlock) {
           makeWarn(null)(
             'unparsed-line',
-            `Baris bertanggal pada halaman ${page.number} berada di luar blok rekening dan diabaikan.`,
+            `Dated row on page ${page.number} is outside the account block and was ignored.`,
             page.number,
           );
           continue;
@@ -410,7 +410,7 @@ export function parseOld(pages: Page[]): Statement[] {
         if (!parsedDate) {
           makeWarn(currentBlock)(
             'invalid-date',
-            `Tanggal "${dateMatch[0]}" pada halaman ${page.number} bukan tanggal kalender yang valid; baris dilewati.`,
+            `Date "${dateMatch[0]}" on page ${page.number} is not a valid calendar date; the row was skipped.`,
             page.number,
           );
           continue;
@@ -475,7 +475,7 @@ export function parseOld(pages: Page[]): Statement[] {
           draft.invalid = true;
           makeWarn(draft.block)(
             'unparsed-line',
-            `Baris lanjutan halaman ${page.number} memuat lebih dari satu nominal mutasi.`,
+            `Continuation line on page ${page.number} contains more than one transaction amount.`,
             page.number,
           );
         } else if (incomingAmount && incomingKind) {
@@ -483,7 +483,7 @@ export function parseOld(pages: Page[]): Statement[] {
             draft.invalid = true;
             makeWarn(draft.block)(
               'unparsed-line',
-              `Baris lanjutan halaman ${page.number} memuat nominal tambahan untuk transaksi yang sama.`,
+              `Continuation line on page ${page.number} contains an extra amount for the same transaction.`,
               page.number,
             );
           } else {
@@ -496,7 +496,7 @@ export function parseOld(pages: Page[]): Statement[] {
             draft.invalid = true;
             makeWarn(draft.block)(
               'unparsed-line',
-              `Baris lanjutan halaman ${page.number} memuat saldo tambahan untuk transaksi yang sama.`,
+              `Continuation line on page ${page.number} contains an extra balance for the same transaction.`,
               page.number,
             );
           } else {
@@ -520,7 +520,7 @@ export function parseOld(pages: Page[]): Statement[] {
         if (hasStrayNumbers || stray.fatal) {
           makeWarn(currentBlock)(
             'unparsed-line',
-            `Baris pada halaman ${page.number} memuat nominal di luar transaksi dan diabaikan.`,
+            `Row on page ${page.number} contains an amount outside any transaction and was ignored.`,
             page.number,
           );
         }

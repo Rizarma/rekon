@@ -402,7 +402,7 @@ describe('Tahapan: regresi laporan 9 halaman tanpa penanda bank di header', () =
     expect(statement?.rows).toHaveLength(27);
     const warnings = validate(statement!);
     expect(warnings.map((warning) => warning.code)).toEqual(['count-mismatch']);
-    expect(warnings[0]?.message).toContain('kredit');
+    expect(warnings[0]?.message).toContain('credit');
     expect(warnings[0]?.message).toContain('8');
     expect(warnings[0]?.message).toContain('7');
   });

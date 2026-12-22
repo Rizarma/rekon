@@ -1,4 +1,4 @@
-export type AppView = 'laporan' | 'tinjauan' | 'transaksi' | 'ringkasan' | 'peta';
+type AppView = 'laporan' | 'tinjauan' | 'transaksi' | 'ringkasan' | 'peta';
 
 export interface AppNavProps {
   view: AppView;

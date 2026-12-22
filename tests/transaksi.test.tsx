@@ -375,13 +375,13 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onRemoveMerchantRule={() => undefined}
       />,
     );
-    expect(html).toContain('Aturan merchant (1)');
+    expect(html).toContain('Merchant rules (1)');
     expect(html).toContain('PEMBELIAN KEDAI CONTOH');
     expect(html).toContain('Makan &amp; minum');
-    expect(html).toContain('1 transaksi memakai aturan ini');
-    expect(html).toContain('>Hapus aturan</button>');
-    expect(html).toContain('1 koreksi transaksi');
-    expect(html).toContain('1 transaksi berpenanda proyek');
+    expect(html).toContain('1 transaction use this rule');
+    expect(html).toContain('>Delete rule</button>');
+    expect(html).toContain('1 transaction correction');
+    expect(html).toContain('1 tagged transaction');
 
     const empty = renderToStaticMarkup(
       <StoredRulesPanel
@@ -402,8 +402,8 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onRemoveMerchantRule={() => undefined}
       />,
     );
-    expect(empty).toContain('Belum ada aturan merchant.');
-    expect(empty).toContain('Belum ada rekening tujuan yang diingat.');
+    expect(empty).toContain('No merchant rules yet.');
+    expect(empty).toContain('No remembered destination accounts yet.');
 
     const dialog = renderToStaticMarkup(
       <RuleDeleteDialog
@@ -416,11 +416,11 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onConfirm={() => undefined}
       />,
     );
-    expect(dialog).toContain('Hapus aturan merchant?');
+    expect(dialog).toContain('Delete merchant rule?');
     expect(dialog).toContain('PEMBELIAN KEDAI CONTOH → Makan &amp; minum');
     expect(dialog).toContain(
-      '2 transaksi yang memakai aturan ini akan kembali ke koreksi khusus masing-masing atau Kategori bawaan.',
+      '2 transactions using this rule will fall back to their own corrections or the default Category.',
     );
-    expect(dialog).toContain('>Hapus aturan</button>');
+    expect(dialog).toContain('Delete rule</button>');
   });
 });

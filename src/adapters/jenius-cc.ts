@@ -52,7 +52,7 @@ const IGNORED_LINE_PATTERNS: RegExp[] = [
 ];
 
 const REPAYMENT_WITHOUT_PURCHASES_MESSAGE =
-  'Pelunasan tercatat tanpa rincian pembelian di berkas ini. Rincian pembelian tidak bisa ditampilkan.';
+  'A repayment is recorded without purchase details in this file. Purchase details cannot be shown.';
 
 type Warn = (code: WarningCode, message: string, page?: number) => void;
 
@@ -255,7 +255,7 @@ function resolveDateToken(
     if (!date) {
       warn(
         'invalid-date',
-        `Tanggal ${label} "${token}" pada halaman ${pageNumber} bukan tanggal kalender yang valid; baris dilewati.`,
+        `Date ${label} "${token}" on page ${pageNumber} is not a valid calendar date; the row was skipped.`,
         pageNumber,
       );
       return null;
@@ -263,7 +263,7 @@ function resolveDateToken(
     if (range && (date.iso < range.start.iso || date.iso > range.end.iso)) {
       warn(
         'period-mismatch',
-        `Tanggal ${label} "${token}" pada halaman ${pageNumber} berada di luar periode tagihan (${formatIdDate(range.start)} - ${formatIdDate(range.end)}); baris dilewati.`,
+        `Date ${label} "${token}" on page ${pageNumber} is outside the billing period (${formatIdDate(range.start)} - ${formatIdDate(range.end)}); the row was skipped.`,
         pageNumber,
       );
       return null;
@@ -274,7 +274,7 @@ function resolveDateToken(
   if (!buildDate(2000, month, day)) {
     warn(
       'invalid-date',
-      `Tanggal ${label} "${token}" pada halaman ${pageNumber} bukan tanggal kalender yang valid; baris dilewati.`,
+      `Date ${label} "${token}" on page ${pageNumber} is not a valid calendar date; the row was skipped.`,
       pageNumber,
     );
     return null;
@@ -282,7 +282,7 @@ function resolveDateToken(
   if (!range) {
     warn(
       'period-missing',
-      `Tahun untuk tanggal ${label} "${token}" pada halaman ${pageNumber} tidak dapat ditentukan (periode tagihan tidak ditemukan); baris dilewati tanpa menebak.`,
+      `The year for date ${label} "${token}" on page ${pageNumber} could not be determined (billing period not found); the row was skipped without guessing.`,
       pageNumber,
     );
     return null;
@@ -293,7 +293,7 @@ function resolveDateToken(
   }
   warn(
     'period-mismatch',
-    `Tanggal ${label} "${token}" pada halaman ${pageNumber} berada di luar periode tagihan (${formatIdDate(range.start)} - ${formatIdDate(range.end)}); baris dilewati tanpa menebak tahun.`,
+    `Date ${label} "${token}" on page ${pageNumber} is outside the billing period (${formatIdDate(range.start)} - ${formatIdDate(range.end)}); the row was skipped without guessing the year.`,
     pageNumber,
   );
   return null;
@@ -331,7 +331,7 @@ function readCardLineContent(
         if (postedDateText) {
           warn(
             'unparsed-line',
-            `Tanggal pembukuan ganda pada halaman ${pageNumber} diabaikan.`,
+            `Duplicate posting dates on page ${pageNumber} was ignored.`,
             pageNumber,
           );
         } else {
@@ -343,7 +343,7 @@ function readCardLineContent(
         if (purchaseDateText) {
           warn(
             'unparsed-line',
-            `Tanggal belanja ganda pada halaman ${pageNumber} diabaikan.`,
+            `Duplicate spending dates on page ${pageNumber} was ignored.`,
             pageNumber,
           );
         } else {
@@ -354,7 +354,7 @@ function readCardLineContent(
       if (!purchaseDateText) purchaseDateText = text;
       else if (!postedDateText) postedDateText = text;
       else {
-        warn('unparsed-line', `Tanggal tambahan pada halaman ${pageNumber} diabaikan.`, pageNumber);
+        warn('unparsed-line', `Extra date on page ${pageNumber} was ignored.`, pageNumber);
       }
       continue;
     }
@@ -368,7 +368,7 @@ function readCardLineContent(
       if (looksLikeAmount(text)) {
         fail(
           'unparsed-line',
-          `Nominal pada halaman ${pageNumber} berada di luar kolom mutasi yang dikenali.`,
+          `Amount on page ${pageNumber} is outside the recognized transaction columns.`,
         );
       } else {
         texts.push(text);
@@ -385,24 +385,24 @@ function readCardLineContent(
       if (band === 'saldo') {
         warn(
           'invalid-amount',
-          `Saldo "${text}" pada halaman ${pageNumber} tidak dapat dibaca dan diabaikan.`,
+          `Balance "${text}" on page ${pageNumber} could not be read and was ignored.`,
           pageNumber,
         );
       } else {
-        fail('invalid-amount', `Nominal "${text}" pada halaman ${pageNumber} tidak dapat dibaca.`);
+        fail('invalid-amount', `Amount "${text}" on page ${pageNumber} could not be read.`);
       }
       continue;
     }
 
     if (band === 'saldo') {
       if (balance) {
-        warn('unparsed-line', `Saldo ganda pada halaman ${pageNumber} diabaikan.`, pageNumber);
+        warn('unparsed-line', `A duplicate balance on page ${pageNumber} was ignored.`, pageNumber);
       } else {
         // Saldo dipertahankan bertanda agar saldo lebih bayar (negatif) tetap akurat.
         balance = value;
       }
     } else if (nominal) {
-      fail('unparsed-line', `Satu baris halaman ${pageNumber} memuat lebih dari satu nominal.`);
+      fail('unparsed-line', `One line on page ${pageNumber} contains more than one amount.`);
     } else {
       // Bertanda seperti tercantum: negatif = pembelian/bunga/biaya, positif = pelunasan.
       nominal = value;
@@ -545,7 +545,7 @@ export function parseCard(pages: Page[]): Statement[] {
       if (opening.minor !== value.minor || opening.currency !== value.currency) {
         warn(
           'balance-mismatch',
-          `Tagihan sebelumnya pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari yang sudah tercatat (${formatMoney(opening)}); nilai pertama dipakai.`,
+          `Tagihan sebelumnya on page ${pageNumber} (${formatMoney(value)}) differs from the value already recorded (${formatMoney(opening)}); the first value was used.`,
           pageNumber,
         );
       }
@@ -559,7 +559,7 @@ export function parseCard(pages: Page[]): Statement[] {
       if (closing.minor !== value.minor || closing.currency !== value.currency) {
         warn(
           'balance-mismatch',
-          `Tagihan baru pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari yang sudah tercatat (${formatMoney(closing)}); nilai pertama dipakai.`,
+          `Tagihan baru on page ${pageNumber} (${formatMoney(value)}) differs from the value already recorded (${formatMoney(closing)}); the first value was used.`,
           pageNumber,
         );
       }
@@ -581,7 +581,7 @@ export function parseCard(pages: Page[]): Statement[] {
     if (!parsed) {
       warn(
         'invalid-amount',
-        `Nilai ringkasan "${labelText}" pada halaman ${pageNumber} tidak dapat dibaca: "${rawValue}".`,
+        `Summary value "${labelText}" on page ${pageNumber} could not be read: "${rawValue}".`,
         pageNumber,
       );
       return;
@@ -597,7 +597,7 @@ export function parseCard(pages: Page[]): Statement[] {
       ) {
         warn(
           'total-mismatch',
-          `Total pembayaran pada halaman ${pageNumber} berbeda dari ringkasan sebelumnya; nilai pertama dipakai.`,
+          `Payment total on page ${pageNumber} differs from the previous summary; the first value was used.`,
           pageNumber,
         );
       } else if (!declaredCredit) {
@@ -610,7 +610,7 @@ export function parseCard(pages: Page[]): Statement[] {
         if (existing.minor !== amount.minor || existing.currency !== amount.currency) {
           warn(
             'total-mismatch',
-            `Nilai "${labelText}" pada halaman ${pageNumber} berbeda dari ringkasan sebelumnya; nilai pertama dipakai.`,
+            `Value "${labelText}" on page ${pageNumber} differs from the previous summary; the first value was used.`,
             pageNumber,
           );
         }
@@ -688,7 +688,7 @@ export function parseCard(pages: Page[]): Statement[] {
           const label = joined || 'tanpa keterangan';
           warn(
             'missing-amount',
-            `Transaksi "${label}" pada halaman ${page.number} tidak memiliki nominal yang dapat dibaca; baris dilewati.`,
+            `Transaction "${label}" on page ${page.number} has no readable amount; the row was skipped.`,
             page.number,
           );
           continue;
@@ -710,7 +710,7 @@ export function parseCard(pages: Page[]): Statement[] {
         if (hasMoney || content.fatal) {
           warn(
             'unparsed-line',
-            `Baris pada halaman ${page.number} memuat nominal di luar transaksi dan diabaikan.`,
+            `Row on page ${page.number} contains an amount outside any transaction and was ignored.`,
             page.number,
           );
         }
@@ -724,13 +724,13 @@ export function parseCard(pages: Page[]): Statement[] {
         if (!origin) {
           warn(
             'unparsed-line',
-            `Baris nominal asal pada halaman ${page.number} tidak dapat dibaca dan diabaikan.`,
+            `Original-amount row on page ${page.number} could not be read and was ignored.`,
             page.number,
           );
         } else if (draft.originalAmount || draft.exchangeRate) {
           warn(
             'unparsed-line',
-            `Baris nominal asal ganda pada halaman ${page.number} diabaikan.`,
+            `Duplicate original-amount row on page ${page.number} was ignored.`,
             page.number,
           );
         } else {
@@ -749,13 +749,13 @@ export function parseCard(pages: Page[]): Statement[] {
         if (!iso) {
           warn(
             'invalid-date',
-            `Tanggal pembukuan "${joined}" pada halaman ${page.number} bukan tanggal kalender yang valid; diabaikan.`,
+            `Posting date "${joined}" on page ${page.number} is not a valid calendar date; it was ignored.`,
             page.number,
           );
         } else if (draft.postedDate) {
           warn(
             'unparsed-line',
-            `Tanggal pembukuan ganda pada halaman ${page.number} diabaikan.`,
+            `Duplicate posting dates on page ${page.number} was ignored.`,
             page.number,
           );
         } else {
@@ -783,7 +783,7 @@ export function parseCard(pages: Page[]): Statement[] {
         draft.invalid = true;
         warn(
           'unparsed-line',
-          `Baris lanjutan halaman ${page.number} memuat nominal tambahan untuk transaksi yang sama.`,
+          `Continuation line on page ${page.number} contains an extra amount for the same transaction.`,
           page.number,
         );
       }
@@ -792,7 +792,7 @@ export function parseCard(pages: Page[]): Statement[] {
           draft.invalid = true;
           warn(
             'unparsed-line',
-            `Baris lanjutan halaman ${page.number} memuat saldo tambahan untuk transaksi yang sama.`,
+            `Continuation line on page ${page.number} contains an extra balance for the same transaction.`,
             page.number,
           );
         } else {
@@ -826,7 +826,7 @@ export function parseCard(pages: Page[]): Statement[] {
     if (declaredDebits.size > 0 && !canRepresent) {
       warn(
         'amount-overflow',
-        'Sebagian perhitungan total pada laporan ini melebihi batas bilangan bulat aman; total tidak ditampilkan agar tidak dibulatkan.',
+        'Some total calculations in this report exceed the safe integer limit; totals are hidden rather than rounded.',
       );
     }
   }

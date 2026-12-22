@@ -257,7 +257,7 @@ function readLineContent(
 
   const setBalance = (magnitude: Money): void => {
     if (numbers.saldo) {
-      warn('unparsed-line', `Saldo ganda pada halaman ${pageNumber} diabaikan.`, pageNumber);
+      warn('unparsed-line', `A duplicate balance on page ${pageNumber} was ignored.`, pageNumber);
       return;
     }
     numbers.saldo = magnitude;
@@ -268,7 +268,7 @@ function readLineContent(
       fatal = true;
       warn(
         'unparsed-line',
-        `Satu baris halaman ${pageNumber} memuat lebih dari satu nominal keluar/masuk.`,
+        `One line on page ${pageNumber} contains more than one inflow/outflow amount.`,
         pageNumber,
       );
       return;
@@ -299,7 +299,7 @@ function readLineContent(
       fatal = true;
       warn(
         'unparsed-line',
-        `Nominal pada halaman ${pageNumber} berada di luar kolom mutasi yang dikenali.`,
+        `Amount on page ${pageNumber} is outside the recognized transaction columns.`,
         pageNumber,
       );
       continue;
@@ -310,14 +310,14 @@ function readLineContent(
       if (band === 'saldo') {
         warn(
           'invalid-amount',
-          `Saldo "${text}" pada halaman ${pageNumber} tidak dapat dibaca dan diabaikan.`,
+          `Balance "${text}" on page ${pageNumber} could not be read and was ignored.`,
           pageNumber,
         );
       } else {
         fatal = true;
         warn(
           'invalid-amount',
-          `Nominal "${text}" pada halaman ${pageNumber} tidak dapat dibaca.`,
+          `Amount "${text}" on page ${pageNumber} could not be read.`,
           pageNumber,
         );
       }
@@ -458,7 +458,7 @@ function resolveShortDate(
   ) {
     warn(
       'invalid-date',
-      `Tanggal "${shown}" pada halaman ${pageNumber} bukan tanggal kalender yang valid; baris dilewati.`,
+      `Date "${shown}" on page ${pageNumber} is not a valid calendar date; the row was skipped.`,
       pageNumber,
     );
     return null;
@@ -467,7 +467,7 @@ function resolveShortDate(
   if (periodMonths.length === 0) {
     warn(
       'period-missing',
-      `Tahun untuk tanggal "${shown}" pada halaman ${pageNumber} tidak dapat ditentukan (PERIODE tidak ditemukan atau tidak terbaca); baris dilewati tanpa menebak.`,
+      `The year for date "${shown}" on page ${pageNumber} could not be determined (PERIOD not found or unreadable); the row was skipped without guessing.`,
       pageNumber,
     );
     return null;
@@ -488,7 +488,7 @@ function resolveShortDate(
   if (year === null) {
     warn(
       'invalid-date',
-      `Tahun untuk tanggal "${shown}" pada halaman ${pageNumber} tidak dapat dipastikan dari periode laporan; baris dilewati tanpa menebak.`,
+      `The year for date "${shown}" on page ${pageNumber} could not be confirmed from the report period; the row was skipped without guessing.`,
       pageNumber,
     );
     return null;
@@ -498,7 +498,7 @@ function resolveShortDate(
   if (!iso) {
     warn(
       'invalid-date',
-      `Tanggal "${shown}" pada halaman ${pageNumber} bukan tanggal kalender yang valid; baris dilewati.`,
+      `Date "${shown}" on page ${pageNumber} is not a valid calendar date; the row was skipped.`,
       pageNumber,
     );
     return null;
@@ -664,7 +664,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
       const label = describe(draft.descriptionParts) || 'tanpa keterangan';
       warn(
         'missing-amount',
-        `Transaksi "${label}" pada halaman ${draft.page} tidak memiliki nominal yang dapat dibaca; baris dilewati.`,
+        `Transaction "${label}" on page ${draft.page} has no readable amount; the row was skipped.`,
         draft.page,
       );
       return;
@@ -686,7 +686,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
       if (opening.minor !== value.minor || opening.currency !== value.currency) {
         warn(
           'balance-mismatch',
-          `Saldo awal pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari yang sudah tercatat (${formatMoney(opening)}); nilai pertama dipakai.`,
+          `Opening balance on page ${pageNumber} (${formatMoney(value)}) differs from the value already recorded (${formatMoney(opening)}); the first value was used.`,
           pageNumber,
         );
       }
@@ -700,7 +700,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
       if (closing.minor !== value.minor || closing.currency !== value.currency) {
         warn(
           'balance-mismatch',
-          `Saldo akhir pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari yang sudah tercatat (${formatMoney(closing)}); nilai pertama dipakai.`,
+          `Closing balance on page ${pageNumber} (${formatMoney(value)}) differs from the value already recorded (${formatMoney(closing)}); the first value was used.`,
           pageNumber,
         );
       }
@@ -716,7 +716,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
         const name = field === 'credit' ? 'masuk' : 'keluar';
         warn(
           'total-mismatch',
-          `Total mutasi ${name} pada halaman ${pageNumber} (${formatMoney(value)}) berbeda dari ringkasan sebelumnya (${formatMoney(existing)}); nilai pertama dipakai.`,
+          `Transaction total ${name} on page ${pageNumber} (${formatMoney(value)}) differs from the previous summary (${formatMoney(existing)}); the first value was used.`,
           pageNumber,
         );
       }
@@ -730,7 +730,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
       if (totals.transactionCount !== value) {
         warn(
           'count-mismatch',
-          `Jumlah transaksi pada halaman ${pageNumber} (${value}) berbeda dari ringkasan sebelumnya (${totals.transactionCount}); nilai pertama dipakai.`,
+          `Transaction count on page ${pageNumber} (${value}) differs from the previous summary (${totals.transactionCount}); the first value was used.`,
           pageNumber,
         );
       }
@@ -755,7 +755,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
         if (!token) {
           warn(
             'missing-amount',
-            `Jumlah transaksi pada halaman ${pageNumber} tidak ditemukan pada ringkasan.`,
+            `Transaction count on page ${pageNumber} was not found in the summary.`,
             pageNumber,
           );
           continue;
@@ -765,7 +765,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
         if (!/^\d+$/.test(digits) || !Number.isSafeInteger(count)) {
           warn(
             'invalid-amount',
-            `Jumlah transaksi pada halaman ${pageNumber} tidak dapat dibaca: "${token}".`,
+            `Transaction count on page ${pageNumber} could not be read: "${token}".`,
             pageNumber,
           );
           continue;
@@ -779,7 +779,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
       if (!token) {
         warn(
           'missing-amount',
-          `Nilai ringkasan "${occurrence.label}" pada halaman ${pageNumber} tidak ditemukan.`,
+          `Summary value "${occurrence.label}" on page ${pageNumber} was not found.`,
           pageNumber,
         );
         continue;
@@ -788,7 +788,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
       if (!parsed) {
         warn(
           'invalid-amount',
-          `Nilai ringkasan "${occurrence.label}" pada halaman ${pageNumber} tidak dapat dibaca: "${token}".`,
+          `Summary value "${occurrence.label}" on page ${pageNumber} could not be read: "${token}".`,
           pageNumber,
         );
         continue;
@@ -830,7 +830,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
           if (!parsedDate) {
             warn(
               'invalid-date',
-              `Tanggal "${fullMatch[0]}" pada halaman ${page.number} bukan tanggal kalender yang valid; baris dilewati.`,
+              `Date "${fullMatch[0]}" on page ${page.number} is not a valid calendar date; the row was skipped.`,
               page.number,
             );
           }
@@ -866,7 +866,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
           } else {
             warn(
               'missing-amount',
-              `Saldo pada baris "${label}" halaman ${page.number} tidak dapat dibaca.`,
+              `Balance on row "${label}", page ${page.number}, could not be read.`,
               page.number,
             );
           }
@@ -926,7 +926,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
           current.invalid = true;
           warn(
             'unparsed-line',
-            `Baris lanjutan halaman ${page.number} memuat keluar dan masuk sekaligus.`,
+            `Continuation line on page ${page.number} contains both an outflow and an inflow.`,
             page.number,
           );
         } else if (incomingAmount && incomingKind) {
@@ -934,7 +934,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
             current.invalid = true;
             warn(
               'unparsed-line',
-              `Baris lanjutan halaman ${page.number} memuat nominal tambahan untuk transaksi yang sama.`,
+              `Continuation line on page ${page.number} contains an extra amount for the same transaction.`,
               page.number,
             );
           } else {
@@ -948,7 +948,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
             current.invalid = true;
             warn(
               'unparsed-line',
-              `Baris lanjutan halaman ${page.number} memuat saldo tambahan untuk transaksi yang sama.`,
+              `Continuation line on page ${page.number} contains an extra balance for the same transaction.`,
               page.number,
             );
           } else {
@@ -966,7 +966,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
       if (hasStrayNumbers || stray.fatal) {
         warn(
           'unparsed-line',
-          `Baris pada halaman ${page.number} memuat nominal di luar transaksi dan diabaikan.`,
+          `Row on page ${page.number} contains an amount outside any transaction and was ignored.`,
           page.number,
         );
       }

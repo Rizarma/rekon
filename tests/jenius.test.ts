@@ -366,8 +366,8 @@ describe('Adapter Jenius Rekening', () => {
       expect(result?.pageCount).toBe(4);
       expect(result?.warnings).toHaveLength(1);
       expect(result?.warnings[0]?.code).toBe('ambiguous-variant');
-      expect(result?.warnings[0]?.message).toMatch(/Varian laporan Jenius/);
-      expect(result?.warnings[0]?.message).toMatch(/tidak dapat dipastikan/);
+      expect(result?.warnings[0]?.message).toMatch(/report variant for Jenius/);
+      expect(result?.warnings[0]?.message).toMatch(/could not be confirmed/);
       expect(result?.warnings[0]?.message).toMatch(/format-lama/);
       expect(result?.warnings[0]?.message).toMatch(/format-baru/);
       expect(result?.warnings[0]?.message).not.toMatch(/\d{2,}/);

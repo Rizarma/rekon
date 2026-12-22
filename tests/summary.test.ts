@@ -19,24 +19,24 @@ import {
 } from './support/pdf-fixture.mjs';
 
 describe('formatPeriod', () => {
-  it('menampilkan satu bulan dalam bahasa Indonesia', () => {
+  it('menampilkan satu bulan dalam bahasa Inggris', () => {
     expect(formatPeriod({ months: ['2026-11'], raw: 'NOVEMBER 2026' })).toBe('November 2026');
     expect(formatPeriod({ months: ['2026-01'], raw: '01/01/2026 - 31/01/2026' })).toBe(
-      'Januari 2026',
+      'January 2026',
     );
   });
 
   it('menampilkan rentang bulan berurutan dan daftar bulan yang tidak berurutan', () => {
-    expect(formatPeriod({ months: ['2026-12', '2027-01'] })).toBe('Desember 2026 – Januari 2027');
+    expect(formatPeriod({ months: ['2026-12', '2027-01'] })).toBe('December 2026 – January 2027');
     expect(formatPeriod({ months: ['2026-03', '2026-04', '2026-05'] })).toBe(
-      'Maret 2026 – Mei 2026',
+      'March 2026 – May 2026',
     );
-    expect(formatPeriod({ months: ['2026-11', '2027-01'] })).toBe('November 2026, Januari 2027');
+    expect(formatPeriod({ months: ['2026-11', '2027-01'] })).toBe('November 2026, January 2027');
   });
 
   it('menandai periode yang tidak tersedia tanpa mengarang bulan', () => {
-    expect(formatPeriod()).toBe('Tidak tersedia');
-    expect(formatPeriod({ months: [] })).toBe('Tidak tersedia');
+    expect(formatPeriod()).toBe('Not available');
+    expect(formatPeriod({ months: [] })).toBe('Not available');
   });
 });
 

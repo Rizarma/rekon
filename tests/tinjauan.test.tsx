@@ -408,7 +408,7 @@ describe('Pencocokan GoPay-Gojek #10', () => {
       <EstimatesSection entries={[entryFor(gojekMatched)]} matchingAnalysis={matching} />,
     );
     expect(allMatchedHtml).toContain(
-      'Semua 1 pesanan di berkas ini sudah cocok dengan pembayaran GoPay.',
+      'All 1 orders in this file match a GoPay payment. Details are in Transactions.',
     );
     expect(allMatchedHtml).not.toContain('class="estimate-card"');
     expect(allMatchedHtml).not.toContain('ORD-CONTOH-001');
@@ -428,7 +428,7 @@ describe('Pencocokan GoPay-Gojek #10', () => {
     const mixedHtml = renderToStaticMarkup(
       <EstimatesSection entries={[entryFor(gojekMixed)]} matchingAnalysis={mixedMatching} />,
     );
-    expect(mixedHtml).toContain('1 dari 2 pesanan masih perkiraan');
+    expect(mixedHtml).toContain('1 of 2 orders are still estimates');
     expect(mixedHtml).toContain('ORD-TUNAI-002');
     expect(mixedHtml).not.toContain('ORD-CONTOH-001');
     expect((mixedHtml.match(/<tbody>[\s\S]*?<tr>/g) ?? []).length).toBe(1);
@@ -448,6 +448,6 @@ describe('Pencocokan GoPay-Gojek #10', () => {
       />,
     );
     expect(separatedHtml).toContain('ORD-CONTOH-001');
-    expect(separatedHtml).toContain('Ditandai terpisah dari pembayaran GoPay');
+    expect(separatedHtml).toContain('Flagged separately from the GoPay payment');
   });
 });

@@ -236,14 +236,14 @@ export function parseGojekHistory(pages: Page[]): Statement[] {
     if (!draft.amount) {
       warn(
         'missing-amount',
-        `Pesanan pada halaman ${draft.page} tidak memiliki total yang dapat dibaca; pesanan dilewati.`,
+        `Order on page ${draft.page} has no readable total; the order was skipped.`,
         draft.page,
       );
       return;
     }
     const paymentMethod = normalizePaymentMethod(draft.paymentMethodParts);
     const continuation = draft.descriptionParts.join(' ').replace(/\s+/g, ' ').trim();
-    const description = continuation || draft.service || 'Pesanan Gojek';
+    const description = continuation || draft.service || 'Gojek order';
     rows.push({
       date: draft.date,
       ...(draft.time ? { time: draft.time } : {}),

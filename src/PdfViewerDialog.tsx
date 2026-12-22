@@ -10,7 +10,7 @@ export type PickerCheckState = 'idle' | 'checking' | 'mismatch' | 'unreadable' |
 type CheckState = PickerCheckState;
 type RenderState = 'idle' | 'loading' | 'ready' | 'error';
 
-/** Isi slot status dialog pilih ulang PDF (PK-3 sampai PK-7). */
+/** Status slot inside the PDF re-picker dialog. */
 export function PickerSlot({
   state,
   unreadableDetail,
@@ -21,30 +21,32 @@ export function PickerSlot({
   return (
     <>
       {state === 'idle' && (
-        <p className="dialog-hint">Berkas hanya dibaca di browser ini dan tidak diunggah.</p>
+        <p className="dialog-hint">
+          Reading files in this browser only. This file is not uploaded.
+        </p>
       )}
       {state === 'checking' && (
         <p className="dialog-hint dialog-hint-checking">
-          <span className="spinner spinner-xs" aria-hidden="true" /> Memeriksa kecocokan berkas…
+          <span className="spinner spinner-xs" aria-hidden="true" /> Checking file match...
         </p>
       )}
       {state === 'matched' && (
         <p className="dialog-hint dialog-hint-matched" role="status">
-          <CheckIcon size={14} /> Berkas cocok dengan laporan tersimpan.
+          <CheckIcon size={14} /> File matches a saved report.
         </p>
       )}
       {state === 'mismatch' && (
         <div className="dialog-error" role="alert">
-          <strong>Berkas tidak cocok</strong>
+          <strong>File does not match</strong>
           <p>
-            Isi berkas ini tidak sama dengan laporan yang tersimpan, jadi halaman sumbernya tidak
-            dibuka. Data tersimpan tidak berubah.
+            This file&apos;s contents differ from the saved report, so the source page was not
+            opened. Saved data is unchanged.
           </p>
         </div>
       )}
       {state === 'unreadable' && (
         <div className="dialog-error" role="alert">
-          <strong>Berkas tidak bisa dibaca</strong>
+          <strong>File could not be read</strong>
           <p>{unreadableDetail || UNREADABLE_FALLBACK}</p>
         </div>
       )}
@@ -65,12 +67,11 @@ export interface PdfSourceDialogsProps {
   onCloseRequest: () => void;
 }
 
-const UNREADABLE_FALLBACK =
-  'Pastikan Anda memilih berkas PDF laporan asli yang utuh dan tidak terkunci.';
+const UNREADABLE_FALLBACK = 'Make sure you choose the original, complete, unlocked report PDF.';
 
 /**
- * Dialog "Pilih ulang PDF asli" dan viewer halaman sumber. Byte PDF yang dipilih
- * hanya hidup di memori selama viewer terbuka dan tidak pernah ditulis ke penyimpanan.
+ * "Choose the original PDF again" dialog and source-page viewer. PDF bytes only live in memory
+ * while the viewer is open and are never written to storage.
  */
 export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceDialogsProps) {
   const [checkState, setCheckState] = useState<CheckState>('idle');
@@ -120,8 +121,8 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
     setRenderState('loading');
     const stageWidth = stageRef.current?.clientWidth ?? 0;
     const availableWidth = Math.max(240, (stageWidth > 0 ? stageWidth : 860) - 24);
-    // Selalu kirim salinan: React StrictMode menjalankan effect dua kali di dev dan
-    // PDF.js worker men-detach buffer yang diberikan, jadi buffer asli harus utuh.
+    // Always pass a copy: React StrictMode runs the effect twice in dev and PDF.js detaches
+    // the buffer handed to its worker, so the original must stay intact.
     renderPdfPageToCanvas(viewer.buffer.slice(0), viewer.page, canvas, availableWidth)
       .then(() => {
         if (!cancelled) setRenderState('ready');
@@ -147,14 +148,14 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
       buffer = await file.arrayBuffer();
     } catch {
       setCheckState('unreadable');
-      setUnreadableDetail('Berkas tidak bisa dibaca dari perangkat ini.');
+      setUnreadableDetail('The file could not be read from this device.');
       return;
     }
 
     let outcome: { matched: boolean; pageCount: number };
     try {
-      // PDF.js memindahkan (detach) buffer ke worker, jadi berikan salinan agar
-      // buffer asli tetap utuh untuk viewer halaman.
+      // PDF.js transfers (detaches) the buffer to its worker, so pass a copy to keep
+      // the original buffer intact for the page viewer.
       const pages = await extractPdfPages(buffer.slice(0));
       const pageCount = pages.length;
       const storedPages = report.result.pageFingerprints ?? [];
@@ -188,16 +189,16 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
 
   const pickerBusy = checkState === 'checking';
   const primaryLabel = pickerBusy
-    ? 'Memeriksa…'
+    ? 'Checking...'
     : checkState === 'mismatch' || checkState === 'unreadable'
-      ? 'Pilih berkas lain'
-      : 'Pilih PDF asli';
+      ? 'Choose another file'
+      : 'Choose original PDF';
 
   return (
     <>
       <dialog
         ref={picker.dialogRef}
-        className="dialog dialog-picker"
+        className="dialog dialog-picker sy-dialog"
         aria-labelledby="picker-title"
         aria-describedby="picker-body"
         onCancel={picker.onCancel}
@@ -207,13 +208,13 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
           <FileIcon size={20} />
         </div>
         <h2 className="dialog-title" id="picker-title">
-          Pilih ulang PDF asli
+          Choose the original PDF again
         </h2>
         <div className="dialog-body" id="picker-body">
           <p>
-            Halaman sumber tidak ikut tersimpan di browser ini. Pilih kembali berkas{' '}
-            <strong className="dialog-filename">{report?.fileName ?? 'laporan.pdf'}</strong> untuk
-            membuka halaman {request?.page ?? ''}.
+            Source pages are not stored in this browser. Choose{' '}
+            <strong className="dialog-filename">{report?.fileName ?? 'report.pdf'}</strong> again to
+            open page {request?.page ?? ''}.
           </p>
         </div>
         <div className="dialog-slot dialog-slot--picker" aria-live="polite">
@@ -226,25 +227,25 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
             type="file"
             accept=".pdf,application/pdf"
             tabIndex={-1}
-            aria-label="Pilih berkas PDF asli"
+            aria-label="Choose the original PDF"
             onChange={(event) => void handlePickFile(event)}
           />
           <button
             type="button"
-            className="btn-ghost dialog-btn"
+            className="sy-btn dialog-btn"
             onClick={onCloseRequest}
             disabled={pickerBusy}
             ref={pickerCancelRef}
           >
-            Batal
+            Cancel
           </button>
           <button
             type="button"
-            className="btn-primary dialog-btn"
+            className="sy-btn sy-btn--primary dialog-btn"
             onClick={() => pickerInputRef.current?.click()}
             disabled={pickerBusy}
           >
-            {pickerBusy && <span className="spinner spinner-xs spinner-light" aria-hidden="true" />}
+            {pickerBusy && <span className="spinner spinner-xs" aria-hidden="true" />}
             {primaryLabel}
           </button>
         </div>
@@ -252,7 +253,7 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
 
       <dialog
         ref={viewerModal.dialogRef}
-        className="dialog dialog-viewer"
+        className="dialog dialog-viewer sy-dialog sy-viewer"
         aria-labelledby="viewer-title"
         aria-describedby="viewer-status"
         onCancel={viewerModal.onCancel}
@@ -264,14 +265,14 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
           </span>
           <div className="viewer-info">
             <h2 className="dialog-title viewer-filename" id="viewer-title">
-              {viewer?.fileName ?? 'Halaman sumber'}
+              {viewer?.fileName ?? 'Source page'}
             </h2>
             <p className="viewer-status" id="viewer-status">
               <span className="validation validation-ok validation-sm">
-                <CheckIcon size={13} /> Berkas cocok
+                <CheckIcon size={13} /> File matches
               </span>
               <span>
-                Halaman {viewer?.page ?? 1} dari {viewer?.pageCount ?? 1}
+                Page {viewer?.page ?? 1} of {viewer?.pageCount ?? 1}
               </span>
             </p>
           </div>
@@ -279,30 +280,30 @@ export function PdfSourceDialogs({ request, report, onCloseRequest }: PdfSourceD
         <div className="viewer-stage" ref={stageRef}>
           {renderState === 'loading' && (
             <p className="viewer-loading" role="status">
-              <span className="spinner" aria-hidden="true" /> Memuat halaman…
+              <span className="spinner" aria-hidden="true" /> Loading page...
             </p>
           )}
           {renderState === 'error' && (
             <p className="viewer-error" role="alert">
-              Halaman {viewer?.page ?? 1} gagal ditampilkan dari berkas ini. Tutup jendela ini lalu
-              coba pilih berkas lagi.
+              Page {viewer?.page ?? 1} could not be displayed from this file. Close this window and
+              choose the file again.
             </p>
           )}
           <canvas
             ref={canvasRef}
             className="viewer-canvas"
             style={{ display: renderState === 'ready' ? 'block' : 'none' }}
-            aria-label={`Halaman ${viewer?.page ?? 1} dari ${viewer?.fileName ?? 'berkas'}`}
+            aria-label={`Page ${viewer?.page ?? 1} of ${viewer?.pageCount ?? 1} from ${viewer?.fileName ?? 'file'}`}
           />
         </div>
         <div className="dialog-actions">
           <button
             type="button"
-            className="btn-ghost dialog-btn"
+            className="sy-btn dialog-btn"
             onClick={() => setViewer(null)}
             ref={viewerCloseRef}
           >
-            Tutup
+            Close
           </button>
         </div>
       </dialog>

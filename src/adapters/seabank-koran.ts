@@ -346,7 +346,7 @@ export function parseSeaBankKoran(pages: Page[]): Statement[] {
       if (!range) {
         warn(
           'period-missing',
-          `Tahun untuk tanggal "${dateMatch[0]}" pada halaman ${page.number} tidak dapat ditentukan (periode tidak ditemukan); baris dilewati tanpa menebak.`,
+          `The year for date "${dateMatch[0]}" on page ${page.number} could not be determined (period not found); the row was skipped without guessing.`,
           page.number,
         );
         continue;
@@ -355,7 +355,7 @@ export function parseSeaBankKoran(pages: Page[]): Statement[] {
       if (!date) {
         warn(
           'invalid-date',
-          `Tanggal "${dateMatch[0]}" pada halaman ${page.number} berada di luar periode laporan; baris dilewati.`,
+          `Date "${dateMatch[0]}" on page ${page.number} is outside the report period; the row was skipped.`,
           page.number,
         );
         continue;
@@ -387,7 +387,7 @@ export function parseSeaBankKoran(pages: Page[]): Statement[] {
       if (!amount) {
         warn(
           'missing-amount',
-          `Transaksi pada halaman ${page.number} tanggal ${dateMatch[0]} tidak memiliki nominal keluar/masuk yang dapat dibaca; baris dilewati.`,
+          `Transaction on page ${page.number} tanggal ${dateMatch[0]} has no readable inflow/outflow amount; the row was skipped.`,
           page.number,
         );
         continue;
@@ -410,7 +410,7 @@ export function parseSeaBankKoran(pages: Page[]): Statement[] {
 
       rows.push({
         date,
-        description: description || 'Transaksi SeaBank',
+        description: description || 'SeaBank transaction',
         kind: amount.minor < 0 ? 'debit' : 'credit',
         entryType: classifyEntry(description),
         amount,

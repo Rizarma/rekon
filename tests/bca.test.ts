@@ -87,7 +87,7 @@ describe('parseBca', () => {
     expect(conflictWarnings[0]?.page).toBe(2);
     expect(conflictWarnings[0]?.message).toContain('NOVEMBER 2027');
     expect(conflictWarnings[0]?.message).toContain('NOVEMBER 2026');
-    expect(conflictWarnings[0]?.message).toMatch(/tidak menebak|tanpa menebak/i);
+    expect(conflictWarnings[0]?.message).toMatch(/without guessing|not guessed/i);
     expect(validate(statement!).some((warning) => warning.code === 'balance-mismatch')).toBe(true);
   });
 
@@ -645,7 +645,7 @@ describe('Tahapan: parseBca varian REKENING TAHAPAN (DD/MM, kolom MUTASI tunggal
     expect(codes).toContain('count-mismatch');
     expect(codes).not.toContain('balance-mismatch');
 
-    const creditMessage = warnings.find((warning) => warning.message.includes('kredit'))?.message;
+    const creditMessage = warnings.find((warning) => warning.message.includes('credit'))?.message;
     expect(creditMessage).toContain('Rp999.000,00');
     expect(creditMessage).toContain('Rp600.000,00');
     const debitMessage = warnings.find((warning) => warning.message.includes('debit'))?.message;
@@ -674,7 +674,7 @@ describe('Tahapan: parseBca varian REKENING TAHAPAN (DD/MM, kolom MUTASI tunggal
     expect(missingPeriod?.warnings.every((warning) => warning.code === 'period-missing')).toBe(
       true,
     );
-    expect(missingPeriod?.warnings[0]?.message).toMatch(/tahun|periode/i);
+    expect(missingPeriod?.warnings[0]?.message).toMatch(/year|period/i);
     expect(missingPeriod?.openingBalance?.minor).toBe(100000000);
     expect(missingPeriod?.closingBalance?.minor).toBe(124950000);
 
@@ -712,7 +712,7 @@ describe('Tahapan: parseBca varian REKENING TAHAPAN (DD/MM, kolom MUTASI tunggal
     expect(outside?.rows).toEqual([]);
     expect(
       outside?.warnings.some(
-        (warning) => warning.code === 'invalid-date' && /tahun|periode/i.test(warning.message),
+        (warning) => warning.code === 'invalid-date' && /year|period/i.test(warning.message),
       ),
     ).toBe(true);
   });
@@ -810,7 +810,7 @@ describe('Tahapan: parseBca varian REKENING TAHAPAN (DD/MM, kolom MUTASI tunggal
     expect(statement?.openingBalance?.minor).toBe(100000);
     expect(
       statement?.warnings.some(
-        (warning) => warning.code === 'balance-mismatch' && /berbeda/.test(warning.message),
+        (warning) => warning.code === 'balance-mismatch' && /differs/.test(warning.message),
       ),
     ).toBe(true);
   });

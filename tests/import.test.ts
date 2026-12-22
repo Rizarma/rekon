@@ -120,7 +120,7 @@ describe('readBatch', () => {
     expect(codes).toContain('total-mismatch');
     expect(codes).toContain('count-mismatch');
     const creditWarning = result?.warnings.find(
-      (warning) => warning.code === 'total-mismatch' && warning.message.includes('kredit'),
+      (warning) => warning.code === 'total-mismatch' && warning.message.includes('credit'),
     );
     expect(creditWarning?.message).toContain('Rp999.000,00');
     expect(creditWarning?.message).toContain('Rp600.000,00');
@@ -185,12 +185,12 @@ describe('readBatch', () => {
     const lockedResult = results[1];
     expect(lockedResult?.statements).toEqual([]);
     expect(lockedResult?.warnings[0]?.code).toBe('encrypted-pdf');
-    expect(lockedResult?.warnings[0]?.message.toLowerCase()).toContain('terkunci');
+    expect(lockedResult?.warnings[0]?.message.toLowerCase()).toContain('password-protected');
 
     const scanResult = results[2];
     expect(scanResult?.statements).toEqual([]);
     expect(scanResult?.warnings[0]?.code).toBe('scanned-pdf');
-    expect(scanResult?.warnings[0]?.message.toLowerCase()).toContain('pindai');
+    expect(scanResult?.warnings[0]?.message.toLowerCase()).toContain('scanned');
 
     const unknownResult = results[3];
     expect(unknownResult?.statements).toEqual([]);
@@ -258,8 +258,8 @@ describe('readBatch', () => {
     expect(rejected?.pageCount).toBe(2);
     expect(rejected?.warnings).toHaveLength(1);
     expect(rejected?.warnings[0]?.code).toBe('ambiguous-variant');
-    expect(rejected?.warnings[0]?.message).toMatch(/varian/i);
-    expect(rejected?.warnings[0]?.message).toMatch(/tidak dapat dipastikan/i);
+    expect(rejected?.warnings[0]?.message).toMatch(/variant/i);
+    expect(rejected?.warnings[0]?.message).toMatch(/could not be confirmed/i);
     expect(rejected?.warnings[0]?.message).not.toMatch(/\d{2,}/);
     expect(results[1]?.statements[0]?.rows).toHaveLength(5);
   });
@@ -390,7 +390,7 @@ describe('readBatch', () => {
     expect(result?.statements[0]?.closingBalance).toBeUndefined();
     expect(result?.statements[0]?.rows.every((row) => row.balance === undefined)).toBe(true);
     expect(result?.warnings.map((warning) => warning.code)).toEqual(['balance-unverified']);
-    expect(result?.warnings[0]?.message.toLowerCase()).toContain('belum dapat dilakukan');
+    expect(result?.warnings[0]?.message.toLowerCase()).toContain('could not be completed');
   });
 
   it('mencatat sidik isi berkas SHA-256 dan sidik teks per halaman tanpa menyimpan byte PDF', async () => {
@@ -549,8 +549,8 @@ describe('readBatch', () => {
     expect(rejected?.pageCount).toBe(1);
     expect(rejected?.warnings).toHaveLength(1);
     expect(rejected?.warnings[0]?.code).toBe('ambiguous-variant');
-    expect(rejected?.warnings[0]?.message).toMatch(/BCA dan SeaBank/);
-    expect(rejected?.warnings[0]?.message).toMatch(/tidak dapat dipastikan/i);
+    expect(rejected?.warnings[0]?.message).toMatch(/BCA and SeaBank/);
+    expect(rejected?.warnings[0]?.message).toMatch(/could not be confirmed/i);
     expect(rejected?.warnings[0]?.message).not.toMatch(/\d{2,}/);
     expect(results[1]?.statements[0]?.rows).toHaveLength(8);
   });

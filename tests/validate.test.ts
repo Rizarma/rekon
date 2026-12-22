@@ -133,7 +133,7 @@ describe('validate', () => {
     );
 
     expect(warnings.map((warning) => warning.code)).toEqual(['balance-unverified']);
-    expect(warnings[0]?.message.toLowerCase()).toContain('belum');
+    expect(warnings[0]?.message.toLowerCase()).toContain('missing');
   });
 
   it('menandai laporan yang dikenali tetapi tidak berisi transaksi', () => {
@@ -172,7 +172,7 @@ describe('validate', () => {
     );
 
     expect(warnings.map((warning) => warning.code)).toEqual(['count-mismatch', 'count-mismatch']);
-    const creditWarning = warnings.find((warning) => warning.message.includes('kredit'));
+    const creditWarning = warnings.find((warning) => warning.message.includes('credit'));
     expect(creditWarning?.message).toContain('2');
     expect(creditWarning?.message).toContain('1');
     const debitWarning = warnings.find((warning) => warning.message.includes('debit'));
@@ -196,7 +196,7 @@ describe('validate', () => {
       'total-mismatch',
       'total-mismatch',
     ]);
-    const creditWarning = warnings.find((warning) => warning.message.includes('kredit'));
+    const creditWarning = warnings.find((warning) => warning.message.includes('credit'));
     expect(creditWarning?.message).toContain('Rp999.000,00');
     expect(creditWarning?.message).toContain('Rp500.000,00');
     const debitWarning = warnings.find((warning) => warning.message.includes('debit'));
@@ -241,7 +241,7 @@ describe('validate', () => {
     );
 
     expect(warnings.map((warning) => warning.code)).toEqual(['balance-unverified']);
-    expect(warnings[0]?.message).toContain('belum dapat dilakukan');
+    expect(warnings[0]?.message).toContain('could not be completed');
   });
 
   it('menandai belum terverifikasi untuk saldo baris dan saldo akhir tanpa saldo awal', () => {
@@ -417,7 +417,7 @@ describe('validate', () => {
       );
     }).not.toThrow();
     const totalMismatch = totalWarnings.find(
-      (warning) => warning.code === 'total-mismatch' && warning.message.includes('kredit'),
+      (warning) => warning.code === 'total-mismatch' && warning.message.includes('credit'),
     );
     expect(totalMismatch?.message).toContain('Rp180.143.985.094.819,82');
     expect(totalMismatch?.message).toContain('Rp90.071.992.547.409,91');

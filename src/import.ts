@@ -50,15 +50,15 @@ const ADAPTERS: readonly StatementAdapter[] = [
 const SUPPORTED_LABELS = (() => {
   const labels = [...new Set(ADAPTERS.map((adapter) => adapter.label))];
   return labels.length > 1
-    ? `${labels.slice(0, -1).join(', ')} dan ${labels[labels.length - 1]}`
+    ? `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`
     : (labels[0] ?? '');
 })();
 
 function ambiguousMessage(labels: string[], variants: string[]): string {
   if (variants.length > 0) {
-    return `Varian laporan ${labels.join(' dan ')} tidak dapat dipastikan dari isi berkas karena penanda ${variants.join(' dan ')} ditemukan sekaligus. Berkas dilewati tanpa menebak varian atau angkanya.`;
+    return `The report variant for ${labels.join(' and ')} could not be confirmed because markers for ${variants.join(' and ')} appear together in this file. The file was skipped without guessing its variant or amounts.`;
   }
-  return `Laporan ini cocok dengan lebih dari satu penyedia (${labels.join(' dan ')}), sehingga variannya tidak dapat dipastikan dari isi berkas. Berkas dilewati tanpa menebak varian atau angkanya.`;
+  return `This report matches more than one provider (${labels.join(' and ')}), so its variant could not be confirmed from the file. The file was skipped without guessing its variant or amounts.`;
 }
 
 function toHex(bytes: Uint8Array): string {
@@ -126,16 +126,21 @@ function warningForStatement(statement: Statement): Warning[] {
 }
 
 const OVERFLOW_MESSAGE =
-  'Perhitungan nominal berkas ini melebihi batas bilangan bulat aman. Berkas dilewati tanpa menampilkan angka yang dibulatkan; berkas lain tetap dibaca.';
+  'Amount calculations in this file exceed the safe integer limit. The file was skipped without rounding its amounts; other files were still read.';
 
 async function readOneFile(file: File): Promise<ImportResult> {
-  const fileName = file.name || 'Tanpa nama.pdf';
+  const fileName = file.name || 'Untitled.pdf';
 
   let buffer: ArrayBuffer;
   try {
     buffer = await file.arrayBuffer();
   } catch {
-    return problem(fileName, 'invalid', 'invalid-pdf', 'Berkas tidak dapat dibaca dari perangkat.');
+    return problem(
+      fileName,
+      'invalid',
+      'invalid-pdf',
+      'The file could not be read from this device.',
+    );
   }
 
   // Sidik dihitung sebelum ekstraksi karena pdf.js dapat memindahkan buffer ke worker.
@@ -151,7 +156,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
           fileName,
           'locked',
           'encrypted-pdf',
-          `${error.message} Tidak ada transaksi yang dibaca.`,
+          `${error.message} No transactions were read.`,
           undefined,
           'error',
           { fingerprint },
@@ -161,7 +166,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
         fileName,
         'invalid',
         'invalid-pdf',
-        `${error.message} Tidak ada transaksi yang dibaca.`,
+        `${error.message} No transactions were read.`,
         undefined,
         'error',
         { fingerprint },
@@ -171,7 +176,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
       fileName,
       'invalid',
       'invalid-pdf',
-      'Berkas tidak dapat dibaca sebagai PDF. Tidak ada transaksi yang dibaca.',
+      'The file could not be read as a PDF. No transactions were read.',
       undefined,
       'error',
       { fingerprint },
@@ -184,7 +189,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
       fileName,
       'invalid',
       'invalid-pdf',
-      'Berkas PDF tidak memiliki halaman yang dapat dibaca.',
+      'The PDF file has no readable pages.',
       pageCount,
       'error',
       { fingerprint },
@@ -199,7 +204,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
       fileName,
       'scan',
       'scanned-pdf',
-      'PDF ini tidak berisi teks yang bisa dibaca (kemungkinan hasil pindai atau gambar). Rekon belum membaca PDF pindai, jadi tidak ada transaksi yang diambil.',
+      'This PDF has no readable text (it may be scanned or image-only). Rekon does not read scanned PDFs yet, so no transactions were taken.',
       pageCount,
       'error',
       { fingerprint, pageFingerprints },
@@ -212,7 +217,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
       fileName,
       'unknown',
       'unknown-format',
-      `Format laporan belum dikenali sebagai laporan rekening ${SUPPORTED_LABELS}. Tidak ada transaksi yang diambil dari berkas ini.`,
+      `The report format was not recognized as a ${SUPPORTED_LABELS} statement. No transactions were taken from this file.`,
       pageCount,
       'error',
       { fingerprint, pageFingerprints },
@@ -251,7 +256,7 @@ async function readOneFile(file: File): Promise<ImportResult> {
       fileName,
       'invalid',
       'invalid-pdf',
-      'Terjadi kendala saat membaca isi berkas ini. Tidak ada transaksi yang diambil dari berkas ini.',
+      'Something went wrong while reading this file. No transactions were taken from it.',
       pageCount,
       'error',
       { fingerprint, pageFingerprints },
@@ -281,7 +286,7 @@ export async function readBatch(files: ArrayLike<File>): Promise<ImportResult[]>
     try {
       results.push(await readOneFile(file));
     } catch (error) {
-      const fileName = file.name || 'Tanpa nama.pdf';
+      const fileName = file.name || 'Untitled.pdf';
       results.push(
         error instanceof RangeError
           ? problem(fileName, 'warning', 'amount-overflow', OVERFLOW_MESSAGE, undefined, 'warning')
@@ -289,7 +294,7 @@ export async function readBatch(files: ArrayLike<File>): Promise<ImportResult[]>
               fileName,
               'invalid',
               'invalid-pdf',
-              'Terjadi kendala saat membaca berkas ini. Tidak ada transaksi yang diambil dari berkas ini.',
+              'Something went wrong while reading this file. No transactions were taken from it.',
               undefined,
               'error',
             ),

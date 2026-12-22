@@ -183,11 +183,11 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
         onConfirm={() => undefined}
       />,
     );
-    expect(forget).toContain('Lupakan rekening tujuan ini?');
+    expect(forget).toContain('Forget this destination account?');
     expect(forget).toContain(
-      '3 transfer yang mengikuti aturan ini akan kembali perlu ditinjau. Tanda Transfer internal sekali pada transfer lain tidak berubah.',
+      '3 transfers following this rule will need review again. One-time Internal transfer markings on other transfers stay unchanged.',
     );
-    expect(forget).toContain('>Lupakan rekening</button>');
+    expect(forget).toContain('>Forget account</button>');
 
     const forgetZero = renderToStaticMarkup(
       <ForgetAccountDialog
@@ -201,7 +201,7 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
       />,
     );
     expect(forgetZero).toContain(
-      'Aturan rekening ini akan dihapus. Belum ada transfer yang bergantung padanya saat ini.',
+      'This account rule will be removed. No transfers depend on it right now.',
     );
   });
 
@@ -260,10 +260,10 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
         onForgetAccount={() => undefined}
       />,
     );
-    expect(panel).toContain('Aturan tersimpan');
-    expect(panel).toContain('Rekening tujuan yang diingat (1)');
+    expect(panel).toContain('Saved rules');
+    expect(panel).toContain('Remembered destination accounts (1)');
     expect(panel).toContain('REK-CONTOH-02');
-    expect(panel).toContain('>Lupakan</button>');
+    expect(panel).toContain('>Forget</button>');
 
     const emptyPanel = renderToStaticMarkup(
       <StoredRulesPanel
@@ -273,7 +273,7 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
         onForgetAccount={() => undefined}
       />,
     );
-    expect(emptyPanel).toContain('Belum ada rekening tujuan yang diingat.');
+    expect(emptyPanel).toContain('No remembered destination accounts yet.');
 
     const resolvedHtml = renderToStaticMarkup(
       <TinjauanView
