@@ -482,3 +482,190 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(html).not.toContain('No transactions for this selection');
   });
 });
+
+describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
+  it('tidak menampilkan pemberitahuan sementara saat analisis tidak menandai alasan', () => {
+    const data = buildHomeData(twoMonthReports());
+    expect(data.summary.provisionalReasons).toEqual([]);
+    const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
+    expect(html).not.toContain('data-provisional');
+    expect(html).not.toContain('Provisional totals');
+    expect(html).not.toContain('Some figures may still change');
+    expect(html).toContain('+Rp7,777,500.00');
+  });
+
+  it('menampilkan alasan analisis bulanan dalam bahasa Inggris dengan aksi sesuai konteks', () => {
+    const reports = twoMonthReports();
+    const rules = emptyRules();
+    const events = analyzeEvents(reports, rules).events;
+    const ownership = analyzeOwnership(events, rules);
+    const september = analyzeMonthly({
+      events,
+      rules,
+      ownership,
+      reports,
+      month: '2026-09',
+      currency: 'IDR',
+      project: 'semua',
+    });
+    expect(september.provisionalReasons).toEqual([
+      expect.objectContaining({ kind: 'coverage-gap', action: 'tambah-laporan' }),
+    ]);
+    const emptyHtml = renderToStaticMarkup(
+      <HomeView
+        hasReports
+        summary={september}
+        filters={{ month: '2026-09', currency: 'IDR', project: 'semua' }}
+        filterOptions={{
+          months: ['2026-09', '2026-11', '2026-12'],
+          currencies: ['IDR'],
+          projectTags: [],
+        }}
+        storageStatus="ready"
+        onFiltersChange={() => undefined}
+        onClearProjectFilter={() => undefined}
+      />,
+    );
+    expect(emptyHtml).toContain('data-provisional="true"');
+    expect(emptyHtml).toContain('Provisional totals');
+    expect(emptyHtml).toContain('Some figures may still change');
+    expect(emptyHtml).toContain('Some days in this period have no statement data yet.');
+    expect(emptyHtml).toContain('Add a report');
+    expect(emptyHtml).not.toContain('View source reports');
+    expect(emptyHtml).not.toContain('Open Review');
+
+    const cardReportsData = cardReports();
+    const cardEvents = analyzeEvents(cardReportsData, emptyRules()).events;
+    const cardOwnership = analyzeOwnership(cardEvents, emptyRules());
+    const october = analyzeMonthly({
+      events: cardEvents,
+      rules: emptyRules(),
+      ownership: cardOwnership,
+      reports: cardReportsData,
+      month: '2026-10',
+      currency: 'IDR',
+      project: 'semua',
+    });
+    expect(october.provisionalReasons.map((reason) => reason.kind)).toEqual(
+      expect.arrayContaining(['coverage-gap', 'billing-cutoff']),
+    );
+    expect(october.provisionalReasons.every((reason) => reason.action === 'lihat-laporan')).toBe(
+      true,
+    );
+    const octoberHtml = renderToStaticMarkup(
+      <HomeView
+        hasReports
+        summary={october}
+        filters={{ month: '2026-10', currency: 'IDR', project: 'semua' }}
+        filterOptions={{ months: ['2026-10', '2026-11'], currencies: ['IDR'], projectTags: [] }}
+        storageStatus="ready"
+        onFiltersChange={() => undefined}
+        onClearProjectFilter={() => undefined}
+      />,
+    );
+    expect(octoberHtml).toContain('data-provisional="true"');
+    expect(octoberHtml).toContain(
+      'This card statement only covers transactions up to its statement date.',
+    );
+    expect(octoberHtml).toContain('Affected files:');
+    expect(octoberHtml).toContain('kartu-oktober.pdf');
+    expect(octoberHtml).toContain('View source reports');
+    expect(octoberHtml).toContain('href="#/laporan"');
+    const octoberProvisional = octoberHtml.slice(
+      octoberHtml.indexOf('data-provisional'),
+      octoberHtml.indexOf('</section>', octoberHtml.indexOf('data-provisional')),
+    );
+    expect(octoberProvisional).not.toContain('Add a report');
+    expect(octoberProvisional).not.toContain('Open Review');
+  });
+
+  it('menerjemahkan semua jenis alasan dan menampilkan aksi tinjauan untuk keputusan tertunda', () => {
+    const reports = twoMonthReports();
+    const base = buildHomeData(reports);
+    const summary: MonthlySummaryVM = {
+      ...base.summary,
+      coverage: {
+        ...base.summary.coverage,
+        pendingReviewCount: 3,
+        pendingDuplicateCount: 2,
+        pendingMatchCount: 1,
+        pendingTransferCount: 2,
+      },
+      provisionalReasons: [
+        { kind: 'coverage-gap', message: 'x', action: 'tambah-laporan' },
+        {
+          kind: 'balance-mismatch',
+          message: 'x',
+          action: 'lihat-laporan',
+          reportFiles: ['contoh-selisih.pdf'],
+        },
+        { kind: 'billing-cutoff', message: 'x', action: 'lihat-laporan' },
+        { kind: 'repayment-without-details', message: 'x', action: 'lihat-laporan' },
+        { kind: 'pending-duplicates', message: '2 kandidat', action: 'buka-tinjauan' },
+        { kind: 'pending-matches', message: '1 pasangan', action: 'buka-tinjauan' },
+        { kind: 'pending-transfers', message: '2 transfer', action: 'buka-tinjauan' },
+      ],
+    };
+    const html = renderHome({ ...base, summary });
+    for (const text of [
+      'Provisional totals',
+      'Some figures may still change',
+      'Some days in this period have no statement data yet.',
+      'A statement&#x27;s opening balance, inflows, and outflows don&#x27;t match its closing balance.',
+      'This card statement only covers transactions up to its statement date.',
+      'A card repayment is recorded in Cash out, but the card purchase details aren&#x27;t available yet',
+      '2 possible duplicates still need review. Each is counted separately for now.',
+      '1 GoPay-Gojek match still needs review.',
+      '2 outgoing transfers are not marked yet and appear as Needs review in cash flow.',
+      'Affected files: contoh-selisih.pdf',
+      'Add a report',
+      'View source reports',
+      'Open Review',
+      'href="#/tinjauan"',
+      'href="#/laporan"',
+    ]) {
+      expect(html).toContain(text);
+    }
+    expect(html).toContain('aria-label="Reviews, 3 pending"');
+    expect(html).not.toContain('Hasil sementara');
+    expect(html).not.toContain('Pelunasan kartu tercatat');
+    expect(html).not.toContain('kandidat duplikat');
+  });
+
+  it('mengaitkan transfer keluar yang belum ditandai dengan tautan ke Review', () => {
+    const reports = [
+      report('bank-des', 'bank-desember.pdf', [
+        statement([row('2026-12-10', -rp(100_000), 'TRANSFER KE REK-CONTOH-99', 'transfer')]),
+      ]),
+    ];
+    const data = buildHomeData(reports);
+    expect(data.summary.provisionalReasons).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'pending-transfers', action: 'buka-tinjauan' }),
+      ]),
+    );
+    const html = renderHome(data);
+    expect(html).toContain('data-provisional="true"');
+    expect(html).toContain('1 outgoing transfer is not marked yet');
+    expect(html).toContain('Open Review');
+    expect(html).toContain('href="#/tinjauan"');
+  });
+
+  it('menyediakan tautan transaksi dengan konteks yang didukung Rekon', () => {
+    const data = buildHomeData(twoMonthReports());
+    const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
+    for (const label of [
+      'View transactions',
+      'View spending transactions',
+      'View untracked',
+      'View interest &amp; fees',
+      'View internal transfers',
+      'View card repayments',
+    ]) {
+      expect(html).toContain(label);
+    }
+    expect(html.match(/class="sy-link" href="#\/transaksi"/g)?.length).toBe(6);
+    expect(html).toContain('href="#/laporan"');
+    expect(html).toContain('View reports');
+  });
+});

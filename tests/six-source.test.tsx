@@ -1510,6 +1510,9 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
     expect(ringkasan).toContain('Rp6,279,500.00');
     expect(ringkasan).toContain('Rp605,500.00');
     expect(ringkasan).toContain('Based on 10 reports');
+    expect(ringkasan).toContain('Provisional totals');
+    expect(ringkasan).toContain('View source reports');
+    expect(ringkasan).toContain(FILE_NAMES.gopayMismatch);
 
     const peta = renderToStaticMarkup(
       <PetaView

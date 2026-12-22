@@ -2331,6 +2331,19 @@ async function main() {
     assert.ok(await page.locator('.sy-untracked').isVisible());
     assert.ok(await page.locator('.home-spending-total').isVisible());
     assert.ok(await page.locator('.sy-content .sy-catlist').isVisible());
+    assert.ok(await page.locator('[data-provisional="true"]').isVisible());
+    const mainProvisionalText = normalize(
+      await page.locator('[data-provisional="true"]').innerText(),
+    );
+    assert.match(mainProvisionalText, /Provisional totals/i);
+    assert.match(mainProvisionalText, /Some figures may still change/);
+    assert.equal(
+      await page
+        .locator('[data-provisional="true"] a')
+        .filter({ hasText: 'View source reports' })
+        .getAttribute('href'),
+      '#/laporan',
+    );
     const homePeriod = page.locator('#home-period');
     const homePeriodValue = await homePeriod.inputValue();
     const homePeriodOptions = await homePeriod.locator('option').evaluateAll((options) =>
@@ -2349,6 +2362,33 @@ async function main() {
         otherPeriod.label,
         { timeout: 10000 },
       );
+      await homePeriod.selectOption(homePeriodValue);
+      await page.waitForFunction(
+        (label) =>
+          document.querySelector('.home-period-label')?.textContent?.trim() === label.toUpperCase(),
+        homePeriodOptions.find((option) => option.value === homePeriodValue)?.label ?? '',
+        { timeout: 10000 },
+      );
+    }
+    if (await homePeriod.locator('option[value="2026-11"]').count()) {
+      await homePeriod.selectOption('2026-11');
+      await page.waitForFunction(
+        () => document.querySelector('.home-period-label')?.textContent?.trim() === 'NOVEMBER 2026',
+        null,
+        { timeout: 10000 },
+      );
+      const novemberProvisional = page.locator('[data-provisional="true"]');
+      assert.match(
+        normalize(await novemberProvisional.innerText()),
+        /possible duplicates still need review/i,
+      );
+      const reviewAction = novemberProvisional.locator('a[href="#/tinjauan"]');
+      assert.equal(normalize(await reviewAction.innerText()), 'Open Review');
+      await reviewAction.click();
+      await page.waitForSelector('#tinjauan-heading');
+      await page.locator('.app-nav a[href="#/ringkasan"]').click();
+      await page.waitForSelector('#home-heading');
+      await page.waitForSelector('.home-net-value');
       await homePeriod.selectOption(homePeriodValue);
       await page.waitForFunction(
         (label) =>
@@ -2387,7 +2427,7 @@ async function main() {
     );
     assert.deepEqual(cspViolations, [], 'Home tidak boleh melanggar CSP.');
 
-    // Keputusan tinjauan: gabungkan satu kandidat duplikat Jenius lama/baru.
+    // Keputusan tinjauan: buka Review, lalu gabungkan duplikat.
     await page.locator('.sy-inbox-btn').click();
     await page.waitForSelector('#tinjauan-heading');
     const duplicateCard = page
@@ -2644,8 +2684,51 @@ async function main() {
       );
       const outsideAmounts = await textList(homePage.locator('.sy-other__list li strong'));
       assert.deepEqual(outsideAmounts, ['Rp300,000.00', 'Rp0.00']);
+      assert.ok(await homePage.locator('[data-provisional="true"]').isVisible());
+      assert.match(
+        normalize(await homePage.locator('[data-provisional="true"]').innerText()),
+        /Provisional totals/i,
+      );
 
       const homePeriodSelect = homePage.locator('#home-period');
+      if (extended) {
+        const decProvisional = homePage.locator('[data-provisional="true"]');
+        const decProvisionalText = normalize(await decProvisional.innerText());
+        assert.match(decProvisionalText, /Some days in this period have no statement data yet\./);
+        assert.match(decProvisionalText, /Affected files:.*home-bca-des-sintetis\.pdf/);
+        assert.equal(
+          await decProvisional
+            .locator('a')
+            .filter({ hasText: 'View source reports' })
+            .getAttribute('href'),
+          '#/laporan',
+        );
+        assert.equal(
+          await decProvisional.locator('a').filter({ hasText: 'Add a report' }).count(),
+          0,
+        );
+        await decProvisional.locator('a').filter({ hasText: 'View source reports' }).click();
+        await homePage.waitForSelector('#laporan-heading');
+        await homePage.locator('.app-nav a[href="#/ringkasan"]').click();
+        await homePage.waitForSelector('#home-heading');
+        await homePage.waitForSelector('.home-net-value');
+
+        await homePage
+          .locator('.sy-link')
+          .filter({ hasText: 'View spending transactions' })
+          .click();
+        await homePage.waitForSelector('#transaksi-heading');
+        assert.equal(await homePage.locator('#filter-kind').inputValue(), 'pengeluaran');
+        await homePage.locator('.app-nav a[href="#/ringkasan"]').click();
+        await homePage.waitForSelector('#home-heading');
+        await homePage.waitForSelector('.home-net-value');
+        await homePage.locator('.sy-link').filter({ hasText: 'View untracked' }).click();
+        await homePage.waitForSelector('#transaksi-heading');
+        assert.equal(await homePage.locator('#filter-kind').inputValue(), 'dana-belum-terlacak');
+        await homePage.locator('.app-nav a[href="#/ringkasan"]').click();
+        await homePage.waitForSelector('#home-heading');
+        await homePage.waitForSelector('.home-net-value');
+      }
       await homePeriodSelect.selectOption('2026-11');
       await homePage.waitForFunction(
         () => document.querySelector('.home-period-label')?.textContent?.trim() === 'NOVEMBER 2026',
@@ -2711,6 +2794,11 @@ async function main() {
           normalize(await homePage.locator('.home-shell .sy-catlist').innerText()),
           /Food & dining\s+USD 1,250\.00/,
         );
+        assert.equal(
+          await homePage.locator('[data-provisional="true"]').count(),
+          0,
+          'Hasil lengkap tanpa alasan sementara tidak boleh menampilkan pemberitahuan sementara.',
+        );
 
         await homePeriodSelect.selectOption('2026-10');
         await homePage.waitForSelector('[data-empty-state="no-transactions"]');
@@ -2721,6 +2809,23 @@ async function main() {
         assert.match(noTransactionsText, /There are no USD transactions in October 2026\./);
         assert.match(noTransactionsText, /Change month/);
         assert.match(noTransactionsText, /Change currency/);
+        const emptyProvisional = homePage.locator('[data-provisional="true"]');
+        assert.ok(await emptyProvisional.isVisible());
+        assert.match(
+          normalize(await emptyProvisional.innerText()),
+          /Some days in this period have no statement data yet\./,
+        );
+        assert.equal(
+          await emptyProvisional
+            .locator('a')
+            .filter({ hasText: 'Add a report' })
+            .getAttribute('href'),
+          '#/laporan',
+        );
+        assert.equal(
+          await emptyProvisional.locator('a').filter({ hasText: 'View source reports' }).count(),
+          0,
+        );
         await homePage
           .locator('[data-empty-state="no-transactions"] button')
           .filter({ hasText: 'Change currency' })

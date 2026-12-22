@@ -593,6 +593,70 @@ body.home-mode {
   font-size: 11.5px;
 }
 
+.sy-provisional {
+  padding: 15px 17px;
+  border: 1px solid rgba(255, 180, 84, 0.36);
+  border-left: 2px solid var(--sy-amber);
+  border-radius: 14px;
+  background-color: var(--sy-panel);
+  color: var(--sy-text);
+}
+
+.sy-provisional__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sy-provisional__head > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--sy-amber);
+}
+
+.sy-provisional__head h2 {
+  margin: 3px 0 0;
+  color: var(--sy-text);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.sy-provisional__list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 10px 0 0 26px;
+  padding: 0 0 0 16px;
+  color: var(--sy-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.sy-provisional__list li::marker {
+  color: var(--sy-amber);
+}
+
+.sy-provisional__list p {
+  margin: 0;
+}
+
+.sy-provisional__files {
+  margin-top: 3px !important;
+  color: var(--sy-faint);
+  font-family: var(--sy-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.01em;
+}
+
+.sy-provisional__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0 26px;
+}
+
 /* Buttons & states --------------------------------------------------- */
 
 .sy-btn {
@@ -1376,6 +1440,13 @@ body.home-mode {
   margin: 2px 0 0;
   color: var(--sy-muted);
   font-size: 11px;
+}
+
+.sy-coverage__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
 }
 
 .sy-foot {

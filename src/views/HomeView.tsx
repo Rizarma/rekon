@@ -100,6 +100,51 @@ function plural(count: number, singular: string, pluralForm = `${singular}s`): s
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
+type ProvisionalReason = MonthlySummaryVM['provisionalReasons'][number];
+
+function reportFilesSummary(files: readonly string[]): string {
+  if (files.length <= 3) return files.join(', ');
+  return `${files.slice(0, 3).join(', ')} +${files.length - 3} more files`;
+}
+
+function reasonCount(reason: ProvisionalReason, fallback: number): number {
+  const match = /\d+/.exec(reason.message);
+  return match ? Number(match[0]) : fallback;
+}
+
+function provisionalCopy(reason: ProvisionalReason, summary: MonthlySummaryVM): string {
+  switch (reason.kind) {
+    case 'coverage-gap':
+      return 'Some days in this period have no statement data yet. Figures only cover the period available in your reports.';
+    case 'balance-mismatch':
+      return "A statement's opening balance, inflows, and outflows don't match its closing balance. Amounts from that statement are held out of verified totals.";
+    case 'billing-cutoff':
+      return 'This card statement only covers transactions up to its statement date. Spending after that date may not be included yet.';
+    case 'repayment-without-details':
+      return "A card repayment is recorded in Cash out, but the card purchase details aren't available yet, so the purchase dates and amounts can't be checked.";
+    case 'pending-duplicates': {
+      const count = reasonCount(reason, summary.coverage.pendingDuplicateCount);
+      return count === 1
+        ? '1 possible duplicate still needs review. It is counted separately for now.'
+        : `${count} possible duplicates still need review. Each is counted separately for now.`;
+    }
+    case 'pending-matches': {
+      const count = reasonCount(reason, summary.coverage.pendingMatchCount);
+      return count === 1
+        ? '1 GoPay-Gojek match still needs review.'
+        : `${count} GoPay-Gojek matches still need review.`;
+    }
+    case 'pending-transfers': {
+      const count = reasonCount(reason, summary.coverage.pendingTransferCount);
+      return count === 1
+        ? '1 outgoing transfer is not marked yet and appears as Needs review in cash flow.'
+        : `${count} outgoing transfers are not marked yet and appear as Needs review in cash flow.`;
+    }
+    default:
+      return reason.message;
+  }
+}
+
 function categoryMeta(categoryId: string, fallbackName: string): { label: string; color: string } {
   return CATEGORY_META[categoryId] ?? { label: fallbackName, color: 'var(--sy-cat-other)' };
 }
@@ -289,6 +334,11 @@ export function HomeView({
     projectActive &&
     summary.expense.transactionCount === 0;
   const filterDisabled = locked || loading;
+  const reasonActions = {
+    addReport: summary.provisionalReasons.some((reason) => reason.action === 'tambah-laporan'),
+    viewSource: summary.provisionalReasons.some((reason) => reason.action === 'lihat-laporan'),
+    review: summary.provisionalReasons.some((reason) => reason.action === 'buka-tinjauan'),
+  };
 
   const transactionLink = (kind: HomeTransactionKind, label = 'View transactions') => (
     <a className="sy-link" href="#/transaksi" onClick={() => onTransactionLink?.(kind)}>
@@ -488,6 +538,55 @@ export function HomeView({
                     <strong>Browser storage is unavailable.</strong>
                     <p>Changes last only until this tab closes.</p>
                   </div>
+                )}
+
+                {summary.provisionalReasons.length > 0 && (
+                  <section
+                    className="sy-provisional"
+                    data-provisional="true"
+                    aria-labelledby="home-provisional-title"
+                  >
+                    <div className="sy-provisional__head">
+                      <CircleAlertIcon size={16} />
+                      <div>
+                        <span className="sy-eyebrow sy-eyebrow--amber">Provisional totals</span>
+                        <h2 id="home-provisional-title">Some figures may still change</h2>
+                      </div>
+                    </div>
+                    <ul className="sy-provisional__list">
+                      {summary.provisionalReasons.map((reason, index) => (
+                        <li key={`${reason.kind}-${index}`}>
+                          <p>{provisionalCopy(reason, summary)}</p>
+                          {reason.reportFiles && reason.reportFiles.length > 0 && (
+                            <p className="sy-provisional__files">
+                              Affected files: {reportFilesSummary(reason.reportFiles)}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {(reasonActions.addReport ||
+                      reasonActions.viewSource ||
+                      reasonActions.review) && (
+                      <div className="sy-provisional__actions">
+                        {reasonActions.addReport && (
+                          <a className="sy-btn" href="#/laporan">
+                            Add a report
+                          </a>
+                        )}
+                        {reasonActions.viewSource && (
+                          <a className="sy-btn" href="#/laporan">
+                            View source reports
+                          </a>
+                        )}
+                        {reasonActions.review && (
+                          <a className="sy-btn" href="#/tinjauan">
+                            Open Review
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </section>
                 )}
 
                 {!summary.hasMonthCurrencyData ? (
@@ -905,20 +1004,25 @@ export function HomeView({
                           </p>
                         </div>
                       </div>
-                      {pendingReview > 0 ? (
-                        <a className="sy-btn" href="#/tinjauan">
-                          Open Review
+                      <div className="sy-coverage__actions">
+                        <a className="sy-link" href="#/laporan">
+                          View reports
                         </a>
-                      ) : (
-                        <button
-                          type="button"
-                          className="sy-btn"
-                          disabled
-                          title="Nothing needs review."
-                        >
-                          Open Review
-                        </button>
-                      )}
+                        {pendingReview > 0 ? (
+                          <a className="sy-btn" href="#/tinjauan">
+                            Open Review
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            className="sy-btn"
+                            disabled
+                            title="Nothing needs review."
+                          >
+                            Open Review
+                          </button>
+                        )}
+                      </div>
                     </footer>
                   </>
                 )}
