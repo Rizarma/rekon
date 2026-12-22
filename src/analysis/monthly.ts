@@ -625,15 +625,6 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
           (statementCoversMonth(item.statement, month) ||
             statementCoversMonth(item.statement, previous)),
       );
-      const hasWarning = cycleStatements.some(
-        (item) =>
-          item.statement.warnings.some(
-            (warning) => warning.code === 'repayment-without-purchases',
-          ) ||
-          item.report.result.warnings.some(
-            (warning) => warning.code === 'repayment-without-purchases',
-          ),
-      );
       const hasCardPurchaseDetails = cycleStatements.some(
         (item) =>
           item.card &&
@@ -643,7 +634,9 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
               (row.date.startsWith(month) || row.date.startsWith(previous)),
           ),
       );
-      if (hasWarning || !hasCardPurchaseDetails) {
+      // Peringatan per berkas (mis. tagihan November hanya berisi pelunasan) tidak
+      // cukup bila rincian pembelian tersedia di bulan/siklus sebelumnya.
+      if (!hasCardPurchaseDetails) {
         const cardStatements = cycleStatements.filter((item) => item.card);
         const cardKeys = [...new Set(cardStatements.map((item) => item.report.key))];
         const cardFiles = [...new Set(cardStatements.map((item) => item.report.result.fileName))];
