@@ -86,29 +86,29 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
       />,
     );
 
-    expect(html).toContain('Transfer yang perlu ditinjau');
-    expect(html).toContain('Transfer ke rekening sendiri?');
+    expect(html).toContain('Transfer to review');
+    expect(html).toContain('Transfer to your own account?');
     expect(html).toContain('Rp500.000,00');
     expect(html).toContain('10/12/2026');
     expect(html).toContain(
-      'Laporan rekening tujuan belum diimpor. Jika tujuan transfer ini milik Anda, tandai sebagai Transfer internal.',
+      'The destination account statement has not been imported. If this destination is yours, mark it as an internal transfer.',
     );
     expect(html).toContain('BCA · Rekening Contoh A');
     expect(html).toContain('REKENING CONTOH B');
     expect(html).toContain('contoh-mutasi-utama-des.pdf');
     expect(html).toContain('Open page 5 of contoh-mutasi-utama-des.pdf');
-    expect(html).toContain('>Tandai sekali</button>');
-    expect(html).toContain('>Ingat rekening tujuan</button>');
-    expect(html).toContain('>Bukan transfer internal</button>');
-    expect(html).toContain('Tandai transfer ini saja sebagai Transfer internal.');
+    expect(html).toContain('>Mark once</button>');
+    expect(html).toContain('>Remember destination</button>');
+    expect(html).toContain('>Not an internal transfer</button>');
+    expect(html).toContain('Mark only this transfer as an internal transfer.');
     expect(html).toContain(
-      'Identitas rekening tujuan belum bisa dipastikan. Kemiripan nama saja belum cukup untuk mengingat rekening ini.',
+      'The destination account identity cannot be confirmed yet. A similar name alone is not enough to remember this account.',
     );
     expect(html).toMatch(
-      /<button[^>]*disabled[^>]*>Ingat rekening tujuan<\/button>|<button[^>]*disabled[^>]*aria-describedby="[^"]+"[^>]*>Ingat rekening tujuan<\/button>/,
+      /<button[^>]*disabled[^>]*>Remember destination<\/button>|<button[^>]*disabled[^>]*aria-describedby="[^"]+"[^>]*>Remember destination<\/button>/,
     );
     expect(html).toContain(
-      'Nominal transfer tidak menambah Pengeluaran gabungan. Biaya admin tetap dihitung sebagai Pengeluaran (Rp2.500,00).',
+      'The transfer amount does not add to combined Spending. Admin fees still count as Spending (Rp2.500,00).',
     );
   });
 
@@ -125,11 +125,11 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
         onCancelEdit={() => undefined}
       />,
     );
-    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Ingat rekening tujuan<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Remember destination<\/button>/);
     expect(html).toContain(
-      'Tandai transfer ini sebagai Transfer internal dan ingat rekening tujuan sebagai milik Anda di browser ini.',
+      'Mark this transfer as an internal transfer and remember the destination as yours in this browser.',
     );
-    expect(html).toContain('>Batal</button>');
+    expect(html).toContain('>Cancel</button>');
     expect(html).toContain('REK-CONTOH-02');
   });
 
@@ -149,15 +149,15 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
         onConfirm={() => undefined}
       />,
     );
-    expect(remember).toContain('Ingat rekening tujuan ini?');
+    expect(remember).toContain('Remember this destination account?');
     expect(remember).toContain('REK-CONTOH-02');
-    expect(remember).toContain('ID sumber REK-CONTOH-02');
+    expect(remember).toContain('Source ID REK-CONTOH-02');
     expect(remember).toContain(
-      'Transfer ini dan transfer lain ke rekening yang sama akan dianggap sebagai Transfer internal. Aturan ini tersimpan di browser ini dan bisa dilupakan di Laporan &amp; data.',
+      'This transfer and other transfers to the same account will be treated as internal transfers. This rule is saved in this browser and can be forgotten in Reports &amp; data.',
     );
-    expect(remember).toContain('2 transfer lain yang belum diputuskan akan ikut dipindahkan.');
-    expect(remember).toContain('>Batal</button>');
-    expect(remember).toContain('>Ingat rekening</button>');
+    expect(remember).toContain('2 other undecided transfers will move with it.');
+    expect(remember).toContain('>Cancel</button>');
+    expect(remember).toContain('>Remember account</button>');
 
     const rememberZero = renderToStaticMarkup(
       <RememberAccountDialog
@@ -170,7 +170,7 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
         onConfirm={() => undefined}
       />,
     );
-    expect(rememberZero).toContain('Belum ada transfer lain ke rekening ini di data saat ini.');
+    expect(rememberZero).toContain('No other transfers to this account in the current data.');
 
     const forget = renderToStaticMarkup(
       <ForgetAccountDialog
@@ -217,9 +217,9 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
         ownershipAnalysis={ownership}
       />,
     );
-    expect(pendingHtml).toContain('Perlu ditinjau (1)');
-    expect(pendingHtml).toContain('Transfer yang perlu ditinjau');
-    expect(pendingHtml).toContain('Transfer ke rekening sendiri?');
+    expect(pendingHtml).toContain('Needs review (1)');
+    expect(pendingHtml).toContain('Transfers to review');
+    expect(pendingHtml).toContain('Transfer to your own account?');
 
     const candidate = ownership.candidates[0]!;
     const rules = withTransferDecision(
@@ -238,11 +238,11 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
         initialTab="resolved"
       />,
     );
-    expect(resolvedHtml).toContain('Sudah diputuskan (1)');
-    expect(resolvedHtml).toContain('Transfer internal');
-    expect(resolvedHtml).toContain('Transfer internal sekali');
-    expect(resolvedHtml).toContain('>Ubah penandaan</button>');
-    expect(resolvedHtml).toContain('>Urungkan</button>');
+    expect(resolvedHtml).toContain('Decided (1)');
+    expect(resolvedHtml).toContain('Internal transfer');
+    expect(resolvedHtml).toContain('Internal transfer once');
+    expect(resolvedHtml).toContain('>Change marking</button>');
+    expect(resolvedHtml).toContain('>Undo</button>');
   });
 
   it('menampilkan rekening diingat di panel Aturan tersimpan dan riwayat transfer remembered', () => {
@@ -284,7 +284,7 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
         initialTab="resolved"
       />,
     );
-    expect(resolvedHtml).toContain('Transfer internal · rekening diingat');
-    expect(resolvedHtml).toContain('>Ubah penandaan</button>');
+    expect(resolvedHtml).toContain('Internal transfer · account remembered');
+    expect(resolvedHtml).toContain('>Change marking</button>');
   });
 });

@@ -19,14 +19,14 @@ export interface EvidenceCompareProps {
   onOpenPage?: (reportKey: string, page: number) => void;
 }
 
-/** Dua panel bukti berdampingan; perbedaan keterangan/ID ditampilkan apa adanya. */
+/** Two evidence panels side by side; description/ID differences are shown as written. */
 export function EvidenceCompare({ left, right, locked = false, onOpenPage }: EvidenceCompareProps) {
   const panels = [left, right];
   return (
     <div className="evidence-compare">
       {panels.map((panel) => (
         <section className="compare-panel" key={panel.label} aria-label={panel.label}>
-          <h4 className="compare-label">{panel.label}</h4>
+          <h4 className="compare-label sy-eyebrow">{panel.label}</h4>
           <dl className="compare-facts">
             {panel.facts.map((fact) => (
               <div className="compare-fact" key={fact.label}>

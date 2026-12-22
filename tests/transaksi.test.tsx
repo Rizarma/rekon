@@ -21,7 +21,7 @@ import {
 import { emptyRules, type Rules } from '../src/store';
 import { FilterBar } from '../src/ui/FilterBar';
 import { buildFilterOptions, normalizeFilters, type FilterState } from '../src/ui/filters';
-import { AppNav } from '../src/ui/AppNav';
+import { SinyalShell } from '../src/ui/SinyalShell';
 import { categoryLabel } from '../src/ui/categories';
 import { StoredRulesPanel } from '../src/views/StoredRulesPanel';
 import { TransaksiView } from '../src/views/TransaksiView';
@@ -146,13 +146,24 @@ function renderTransaksi(filters: FilterState = baseFilters()) {
 }
 
 describe('Transaksi, filter bersama, dan Kategori #12', () => {
-  it('mengaktifkan tab Transaksi di navigasi bersama tab Ringkasan dan Peta aliran dana', () => {
-    const html = renderToStaticMarkup(<AppNav view="transaksi" pendingReview={0} />);
+  it('mengaktifkan Transaksi di navigasi utama shell Sinyal bersama Home, Money flow, dan Reports & data', () => {
+    const html = renderToStaticMarkup(
+      <SinyalShell
+        view="transaksi"
+        eyebrow="TRANSACTIONS / ALL"
+        title="Transactions"
+        headingId="transaksi-heading"
+        pendingReview={0}
+      >
+        <p>Content</p>
+      </SinyalShell>,
+    );
     expect(html).toContain('href="#/transaksi"');
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain('>Transaksi<');
-    expect(html).toContain('Ringkasan bulanan');
-    expect(html).toContain('Peta aliran dana');
+    expect(html).toContain('<span>Transactions</span>');
+    expect(html).toContain('<span>Home</span>');
+    expect(html).toContain('<span>Money flow</span>');
+    expect(html).toContain('<span>Reports &amp; data</span>');
   });
 
   it('merender filter bersama dengan IDR default, kontrol bulan, dan opsi Penanda proyek', () => {

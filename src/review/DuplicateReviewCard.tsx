@@ -15,6 +15,10 @@ export interface DuplicateReviewCardProps {
   onOpenPage?: (reportKey: string, page: number) => void;
 }
 
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
 function panelFor(
   label: string,
   candidate: DuplicateCandidate,
@@ -23,22 +27,22 @@ function panelFor(
   const event = candidate[side];
   const evidence = event.evidence[0];
   if (!evidence) {
-    throw new Error('Kandidat duplikat membutuhkan bukti sumber.');
+    throw new Error('A duplicate candidate needs source evidence.');
   }
-  const sourceId = event.externalIds.length > 0 ? event.externalIds.join(', ') : 'Tidak ada';
+  const sourceId = event.externalIds.length > 0 ? event.externalIds.join(', ') : 'None';
   return {
     label,
     facts: [
-      { label: 'Tanggal', value: formatDisplayDate(event.date) },
-      { label: 'Nominal', value: formatUnsignedMoney(event.amount) },
-      { label: 'Keterangan', value: event.description },
-      { label: 'ID sumber', value: sourceId },
+      { label: 'Date', value: formatDisplayDate(event.date) },
+      { label: 'Amount', value: formatUnsignedMoney(event.amount) },
+      { label: 'Description', value: event.description },
+      { label: 'Source ID', value: sourceId },
     ],
     evidence,
   };
 }
 
-/** Kartu tinjauan satu kandidat duplikat: bandingkan dua bukti lalu gabungkan atau pisahkan. */
+/** Review card for one duplicate candidate: compare two sources, then merge or keep separate. */
 export function DuplicateReviewCard({
   candidate,
   locked = false,
@@ -50,35 +54,41 @@ export function DuplicateReviewCard({
   onOpenPage,
 }: DuplicateReviewCardProps) {
   const headingId = `duplicate-title-${candidate.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
-  const left = panelFor('Bukti 1', candidate, 'left');
-  const right = panelFor('Bukti 2', candidate, 'right');
+  const left = panelFor('Evidence 1', candidate, 'left');
+  const right = panelFor('Evidence 2', candidate, 'right');
   const extraEvidence = [
     ...candidate.left.evidence.slice(1).map((evidence, index) => ({
-      label: `Bukti ${index + 3}`,
+      label: `Evidence ${index + 3}`,
       evidence,
     })),
     ...candidate.right.evidence.slice(1).map((evidence, index) => ({
-      label: `Bukti ${candidate.left.evidence.length + index + 2}`,
+      label: `Evidence ${candidate.left.evidence.length + index + 2}`,
       evidence,
     })),
   ];
   const buttonsDisabled = locked || busy;
 
   return (
-    <article className="review-card" aria-labelledby={headingId} data-review-key={candidate.id}>
+    <article
+      className="review-card sy-panel"
+      aria-labelledby={headingId}
+      data-review-key={candidate.id}
+    >
       <header className="review-head">
         <div>
-          <p className="review-eyebrow">Kemungkinan transaksi yang sama</p>
-          <h3 id={headingId}>Apakah ini transaksi yang sama?</h3>
+          <p className="review-eyebrow sy-eyebrow">Possible duplicate transaction</p>
+          <h3 id={headingId}>Is this the same transaction?</h3>
           <p className="review-meta">
             {formatUnsignedMoney(candidate.amount)} · {formatDisplayDate(candidate.date)}
           </p>
         </div>
-        <span className="evidence-count">{candidate.evidenceCount} bukti sumber</span>
+        <span className="evidence-count sy-count-chip">
+          {plural(candidate.evidenceCount, 'source evidence', 'source evidence')}
+        </span>
       </header>
       <p className="review-description">
-        Tanggal dan nominalnya sama. Periksa bukti sumber untuk memastikan apakah kedua catatan ini
-        berasal dari satu transaksi.
+        The date and amount match. Check the source evidence to confirm both records come from one
+        transaction.
       </p>
       <EvidenceCompare
         left={left}
@@ -88,7 +98,7 @@ export function DuplicateReviewCard({
       />
       {extraEvidence.length > 0 && (
         <details className="more-evidence">
-          <summary>+ {candidate.evidenceCount - 2} bukti lain</summary>
+          <summary>+ {candidate.evidenceCount - 2} more evidence</summary>
           <EvidenceList
             items={extraEvidence}
             locked={locked}
@@ -104,26 +114,25 @@ export function DuplicateReviewCard({
       <div className="review-actions">
         <button
           type="button"
-          className="btn-primary review-primary"
+          className="sy-btn sy-btn--primary review-primary"
           onClick={onMerge}
           disabled={buttonsDisabled}
         >
           {busy && busyAction !== 'separate' ? (
             <>
-              <span className="spinner spinner-xs spinner-light" aria-hidden="true" />{' '}
-              Menggabungkan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Merging...
             </>
           ) : (
-            'Gabungkan'
+            'Merge'
           )}
         </button>
-        <button type="button" className="btn-ghost" onClick={onSeparate} disabled={buttonsDisabled}>
+        <button type="button" className="sy-btn" onClick={onSeparate} disabled={buttonsDisabled}>
           {busy && busyAction === 'separate' ? (
             <>
-              <span className="spinner spinner-xs" aria-hidden="true" /> Menyimpan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
           ) : (
-            'Tetap terpisah'
+            'Keep separate'
           )}
         </button>
       </div>

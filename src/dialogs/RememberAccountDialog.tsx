@@ -13,7 +13,11 @@ export interface RememberAccountDialogProps {
   onConfirm: () => void;
 }
 
-/** Konfirmasi sebelum aturan rekening tujuan diingat di browser ini. */
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+/** Confirmation before remembering a destination account rule in this browser. */
 export function RememberAccountDialog({
   open,
   candidate,
@@ -38,29 +42,29 @@ export function RememberAccountDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="dialog dialog-remember"
+      className="dialog dialog-remember sy-dialog"
       aria-labelledby="remember-account-title"
       onCancel={handleCancel}
       onClick={onClick}
     >
       <h2 className="dialog-title" id="remember-account-title">
-        Ingat rekening tujuan ini?
+        Remember this destination account?
       </h2>
       <div className="dialog-body">
         <p className="dialog-subject">
           <span className="dialog-filename">{candidate.destinationLabel}</span>
           {candidate.destinationExternalId && (
-            <span className="dialog-subject-meta">ID sumber {candidate.destinationExternalId}</span>
+            <span className="dialog-subject-meta">Source ID {candidate.destinationExternalId}</span>
           )}
         </p>
         <p>
-          Transfer ini dan transfer lain ke rekening yang sama akan dianggap sebagai Transfer
-          internal. Aturan ini tersimpan di browser ini dan bisa dilupakan di Laporan &amp; data.
+          This transfer and other transfers to the same account will be treated as internal
+          transfers. This rule is saved in this browser and can be forgotten in Reports &amp; data.
         </p>
         <p className="dialog-note">
           {pendingCount > 0
-            ? `${pendingCount} transfer lain yang belum diputuskan akan ikut dipindahkan.`
-            : 'Belum ada transfer lain ke rekening ini di data saat ini.'}
+            ? `${plural(pendingCount, 'other undecided transfer')} will move with it.`
+            : 'No other transfers to this account in the current data.'}
         </p>
       </div>
       <div className="dialog-slot" role={error ? 'alert' : undefined}>
@@ -70,24 +74,24 @@ export function RememberAccountDialog({
         <button
           ref={cancelRef}
           type="button"
-          className="btn-ghost dialog-btn"
+          className="sy-btn dialog-btn"
           onClick={onCancel}
           disabled={busy}
         >
-          Batal
+          Cancel
         </button>
         <button
           type="button"
-          className="btn-primary dialog-btn"
+          className="sy-btn sy-btn--primary dialog-btn"
           onClick={onConfirm}
           disabled={busy}
         >
           {busy ? (
             <>
-              <span className="spinner spinner-xs spinner-light" aria-hidden="true" /> Menyimpan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
           ) : (
-            'Ingat rekening'
+            'Remember account'
           )}
         </button>
       </div>

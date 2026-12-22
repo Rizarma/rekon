@@ -30,7 +30,7 @@ function feeTotal(candidate: TransferCandidate) {
   return { total, currency };
 }
 
-/** Kartu tinjauan transfer keluar yang rekening tujuannya belum diimpor. */
+/** Review card for an outgoing transfer whose destination statement has not been imported. */
 export function TransferReviewCard({
   candidate,
   locked = false,
@@ -57,30 +57,30 @@ export function TransferReviewCard({
 
   return (
     <article
-      className="review-card transfer-card"
+      className="review-card transfer-card sy-panel"
       aria-labelledby={headingId}
       data-review-key={candidate.id}
     >
       <header className="review-head">
         <div>
-          <p className="review-eyebrow">Transfer yang perlu ditinjau</p>
-          <h3 id={headingId}>Transfer ke rekening sendiri?</h3>
+          <p className="review-eyebrow sy-eyebrow">Transfer to review</p>
+          <h3 id={headingId}>Transfer to your own account?</h3>
           <p className="review-meta">
             {formatUnsignedMoney(candidate.event.amount)} ·{' '}
             {formatDisplayDate(candidate.event.date)}
           </p>
         </div>
-        <span className="review-warn-badge">Perlu ditinjau</span>
+        <span className="review-warn-badge sy-count-chip">Needs review</span>
       </header>
       <p className="review-description">
-        Laporan rekening tujuan belum diimpor. Jika tujuan transfer ini milik Anda, tandai sebagai
-        Transfer internal.
+        The destination account statement has not been imported. If this destination is yours, mark
+        it as an internal transfer.
       </p>
-      <section className="transfer-source-panel" aria-label="Sumber keluar">
+      <section className="transfer-source-panel" aria-label="Outgoing source">
         <p className="transfer-route">
           <strong>{candidate.sourceLabel}</strong>
           <span aria-hidden="true"> → </span>
-          <span>tujuan: {candidate.destinationLabel} (belum diimpor)</span>
+          <span>destination: {candidate.destinationLabel} (not imported)</span>
         </p>
         <p className="transfer-description">{candidate.event.description}</p>
         {evidence && (
@@ -93,10 +93,10 @@ export function TransferReviewCard({
       </section>
       {feeTotalMoney && (
         <div className="transfer-fee-note">
-          <strong>Info biaya</strong>
+          <strong>Fee info</strong>
           <p>
-            Nominal transfer tidak menambah Pengeluaran gabungan. Biaya admin tetap dihitung sebagai
-            Pengeluaran ({feeTotalMoney}).
+            The transfer amount does not add to combined Spending. Admin fees still count as
+            Spending ({feeTotalMoney}).
           </p>
         </div>
       )}
@@ -108,58 +108,58 @@ export function TransferReviewCard({
       <div className="review-actions transfer-actions">
         <button
           type="button"
-          className="btn-primary review-primary"
+          className="sy-btn sy-btn--primary review-primary"
           onClick={onMarkOnce}
           disabled={disabled}
         >
           {busy && busyAction === 'once' ? (
             <>
-              <span className="spinner spinner-xs spinner-light" aria-hidden="true" /> Menyimpan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
           ) : (
-            'Tandai sekali'
+            'Mark once'
           )}
         </button>
         <button
           type="button"
-          className="btn-ghost"
+          className="sy-btn"
           onClick={onRemember}
           disabled={rememberDisabled}
           aria-describedby={!candidate.canRemember ? rememberReasonId : undefined}
         >
           {busy && busyAction === 'remember' ? (
             <>
-              <span className="spinner spinner-xs" aria-hidden="true" /> Menyimpan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
           ) : (
-            'Ingat rekening tujuan'
+            'Remember destination'
           )}
         </button>
-        <button type="button" className="btn-ghost" onClick={onNotInternal} disabled={disabled}>
+        <button type="button" className="sy-btn" onClick={onNotInternal} disabled={disabled}>
           {busy && busyAction === 'not-internal' ? (
             <>
-              <span className="spinner spinner-xs" aria-hidden="true" /> Menyimpan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
           ) : (
-            'Bukan transfer internal'
+            'Not an internal transfer'
           )}
         </button>
         {editing && (
-          <button type="button" className="btn-ghost" onClick={onCancelEdit} disabled={busy}>
-            Batal
+          <button type="button" className="sy-btn" onClick={onCancelEdit} disabled={busy}>
+            Cancel
           </button>
         )}
       </div>
-      <p className="transfer-help">Tandai transfer ini saja sebagai Transfer internal.</p>
+      <p className="transfer-help">Mark only this transfer as an internal transfer.</p>
       {candidate.canRemember ? (
         <p className="transfer-help">
-          Tandai transfer ini sebagai Transfer internal dan ingat rekening tujuan sebagai milik Anda
-          di browser ini.
+          Mark this transfer as an internal transfer and remember the destination as yours in this
+          browser.
         </p>
       ) : (
         <p className="transfer-help transfer-help-warn" id={rememberReasonId}>
-          Identitas rekening tujuan belum bisa dipastikan. Kemiripan nama saja belum cukup untuk
-          mengingat rekening ini.
+          The destination account identity cannot be confirmed yet. A similar name alone is not
+          enough to remember this account.
         </p>
       )}
     </article>

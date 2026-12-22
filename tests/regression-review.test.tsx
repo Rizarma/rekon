@@ -26,7 +26,7 @@ import {
   type Warning,
 } from '../src/model';
 import { emptyRules, type Rules } from '../src/store';
-import { AppNav } from '../src/ui/AppNav';
+import { SinyalShell } from '../src/ui/SinyalShell';
 import { buildFilterOptions } from '../src/ui/filters';
 import { HomeView } from '../src/views/HomeView';
 import { StoredRulesPanel } from '../src/views/StoredRulesPanel';
@@ -930,9 +930,21 @@ describe('Regresi review: standar dan polish', () => {
     ).toEqual(['Tabungan · Bank Contoh', 'Tabungan · Bank Lain'].sort());
   });
 
-  it('AppNav lengkap tetap konsisten setelah perbaikan', () => {
-    const html = renderToStaticMarkup(<AppNav view="transaksi" pendingReview={0} />);
-    expect(html).toContain('Ringkasan bulanan');
-    expect(html).toContain('Peta aliran dana');
+  it('navigasi shell Sinyal tetap konsisten setelah perbaikan', () => {
+    const html = renderToStaticMarkup(
+      <SinyalShell
+        view="transaksi"
+        eyebrow="TRANSACTIONS / ALL"
+        title="Transactions"
+        headingId="transaksi-heading"
+        pendingReview={0}
+      >
+        <p>Content</p>
+      </SinyalShell>,
+    );
+    expect(html).toContain('Home');
+    expect(html).toContain('Money flow');
+    expect(html).toContain('Reports &amp; data');
+    expect(html).toContain('Reviews');
   });
 });

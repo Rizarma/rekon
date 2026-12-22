@@ -26,30 +26,6 @@ function Svg({
   );
 }
 
-export function BrandMark() {
-  return (
-    <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
-        <path
-          d="M8 22c3.5-8 7.8-11.2 15-12"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        <circle cx="8" cy="22" r="2.7" fill="currentColor" />
-        <path
-          d="M17.5 21.5c3-1.2 5.6-3.6 7-6.6"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          opacity="0.65"
-        />
-        <circle cx="24.5" cy="15" r="2.3" stroke="currentColor" strokeWidth="2" />
-      </svg>
-    </span>
-  );
-}
-
 export function UploadIcon() {
   return (
     <Svg size={20}>

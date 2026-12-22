@@ -15,7 +15,12 @@ import {
   buildImageOnlyPdf,
   buildTahapanStatementPdf,
 } from '../tests/support/pdf-fixture.mjs';
-import { buildBcaFixture, buildSeaBankFixture } from '../tests/support/six-source-fixtures.mjs';
+import {
+  buildBcaFixture,
+  buildGojekFixture,
+  buildGoPayFixture,
+  buildSeaBankFixture,
+} from '../tests/support/six-source-fixtures.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -501,6 +506,72 @@ async function main() {
       buildSeaBankFixture({
         openingMinor: rp(1_000_000),
         rows: [{ date: '2026-12-04', description: 'TERIMA TRANSFER BCA', minor: rp(300_000) }],
+      }),
+    ],
+    [
+      'review-dup-a.pdf',
+      buildBcaFixture({
+        periodLabel: 'DESEMBER 2026',
+        openingMinor: rp(1_000_000),
+        rows: [{ date: '2026-12-12', description: 'KOPI DUPLIKAT SINTETIS', minor: -rp(45_000) }],
+      }),
+    ],
+    [
+      'review-dup-b.pdf',
+      buildBcaFixture({
+        periodLabel: 'DESEMBER 2026',
+        openingMinor: rp(2_000_000),
+        rows: [
+          { date: '2026-12-12', description: 'KOPI DUPLIKAT SINTETIS', minor: -rp(45_000) },
+          { date: '2026-12-13', description: 'SETORAN TAMBAHAN SINTETIS', minor: rp(100_000) },
+        ],
+      }),
+    ],
+    [
+      'review-gopay.pdf',
+      buildGoPayFixture({
+        account: 'GoPay Saldo',
+        openingMinor: rp(100_000),
+        rows: [
+          {
+            date: '2026-12-12',
+            time: '19:02',
+            method: 'GoPay',
+            description: 'PEMBAYARAN QRIS KEDAI CONTOH',
+            minor: -rp(78_500),
+            id: 'GP-REVIEW-0001',
+          },
+        ],
+      }),
+    ],
+    [
+      'review-gojek.pdf',
+      buildGojekFixture({
+        orders: [
+          {
+            date: '2026-12-12',
+            time: '19:05',
+            service: 'GoFood',
+            method: 'GoPay',
+            description: 'Merchant Berbeda',
+            totalMinor: rp(78_500),
+            externalId: 'ORD-REVIEW-001',
+          },
+        ],
+      }),
+    ],
+    [
+      'review-transfer.pdf',
+      buildBcaFixture({
+        periodLabel: 'DESEMBER 2026',
+        openingMinor: rp(2_000_000),
+        rows: [
+          {
+            date: '2026-12-15',
+            description: 'TRANSFER KE REK-CONTOH-77 A/N REKENING CONTOH B',
+            minor: -rp(500_000),
+          },
+        ],
       }),
     ],
   ]);
@@ -1189,6 +1260,297 @@ async function main() {
     assertCleanRuntime(desktop.tracker, desktop.cspViolations, origin, 'Desktop flow');
     await desktop.context.close();
 
+    /* ---------- Reviews desktop: three candidates, decisions, undo, remembered account ---------- */
+    const reviews = await newTrackedPage(browser, { width: 1440, height: 1000 });
+    const reviewsPage = reviews.page;
+    await reviewsPage.goto(url, { waitUntil: 'networkidle' });
+    await waitForIdle(reviewsPage);
+    await reviewsPage
+      .locator('#pdf-input')
+      .setInputFiles(
+        [
+          'review-dup-a.pdf',
+          'review-dup-b.pdf',
+          'review-gopay.pdf',
+          'review-gojek.pdf',
+          'review-transfer.pdf',
+        ].map((name) => path.join(workDir, name)),
+      );
+    await waitForCards(reviewsPage, 4);
+    await waitForIdle(reviewsPage);
+    assert.equal(await reviewsPage.locator('.estimate-card').count(), 1);
+    await reviewsPage.locator('.sy-inbox-btn').click();
+    await reviewsPage.waitForSelector('#tinjauan-heading');
+    await reviewsPage.waitForSelector('.review-card');
+    assert.equal(normalize(await reviewsPage.locator('#tinjauan-heading').innerText()), 'Reviews');
+    assert.equal(
+      normalize(await reviewsPage.locator('.sy-top__copy .sy-eyebrow').innerText()),
+      'REVIEWS / QUEUE',
+    );
+    assert.match(
+      normalize(await reviewsPage.locator('.sy-page-lead').innerText()),
+      /Check the evidence before merging, matching, or marking transfers\./,
+    );
+    assert.equal(
+      normalize(await reviewsPage.locator('.sy-page-sub').innerText()),
+      'Decisions are saved in this browser.',
+    );
+    assert.deepEqual(await textList(reviewsPage.locator('.review-section-head h2')), [
+      'Possible duplicate transactions',
+      'GoPay and Gojek matches',
+      'Transfers to review',
+    ]);
+    const pendingTabBefore = normalize(
+      await reviewsPage.locator('#review-tab-pending').innerText(),
+    );
+    assert.match(pendingTabBefore, /^Needs review \(\d+\)$/);
+    assert.equal(
+      normalize(await reviewsPage.locator('#review-tab-resolved').innerText()),
+      'Decided (0)',
+    );
+    assert.match(
+      normalize(await reviewsPage.locator('.review-card-list').first().innerText()).toLowerCase(),
+      /possible duplicate transaction/,
+    );
+    const reviewsText = normalize(await reviewsPage.locator('.sy-content').innerText());
+    for (const snippet of [
+      'Is this the same transaction?',
+      'Is this payment for this order?',
+      'Transfer to your own account?',
+      'Merge',
+      'Keep separate',
+      'Confirm match',
+      'Separate',
+      'Mark once',
+      'Remember destination',
+      'Not an internal transfer',
+    ]) {
+      assert.ok(reviewsText.includes(snippet), `Reviews queue should contain: ${snippet}`);
+    }
+    await assertNoHorizontalOverflow(reviewsPage, 'Desktop Reviews');
+    await assertNoGradients(reviewsPage, 'Desktop Reviews');
+    await assertContrast(reviewsPage, 'Desktop Reviews');
+    await reviewsPage.screenshot({
+      path: path.join(workDir, 'rekon-reviews-desktop.png'),
+      fullPage: true,
+    });
+
+    await reviewsPage.locator('#review-tab-pending').focus();
+    await reviewsPage.keyboard.press('ArrowRight');
+    assert.equal(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'review-tab-resolved',
+    );
+    await reviewsPage.keyboard.press('ArrowLeft');
+    assert.equal(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'review-tab-pending',
+    );
+
+    const duplicateSection = reviewsPage.locator('.review-section', {
+      has: reviewsPage.locator('#duplicate-section-title'),
+    });
+    const duplicateCard = duplicateSection.locator('.review-card').first();
+    await assertContrast(reviewsPage, 'Desktop Reviews duplicate card');
+    await duplicateCard.locator('.sy-btn--primary', { hasText: 'Merge' }).click();
+    await reviewsPage.waitForFunction(() =>
+      document.querySelector('#results-live')?.textContent?.includes('Transactions merged.'),
+    );
+    await reviewsPage
+      .locator('.review-section', { hasText: 'Possible duplicate transactions' })
+      .waitFor({ state: 'hidden' });
+    await reviewsPage.locator('#review-tab-resolved').click();
+    const duplicateResolved = reviewsPage.locator('.resolved-item', { hasText: 'Duplicate' });
+    await duplicateResolved.waitFor({ state: 'visible' });
+    assert.match(
+      normalize(await duplicateResolved.innerText()),
+      /Transactions merged\. All source evidence is available\./,
+    );
+    await duplicateResolved.locator('button', { hasText: 'Undo' }).click();
+    await duplicateResolved.waitFor({ state: 'hidden' });
+    await reviewsPage.locator('#review-tab-pending').click();
+    await reviewsPage
+      .locator('.review-section', { hasText: 'Possible duplicate transactions' })
+      .waitFor({ state: 'visible' });
+
+    const matchSection = reviewsPage.locator('.review-section', {
+      has: reviewsPage.locator('#match-section-title'),
+    });
+    const matchCard = matchSection.locator('.review-card').first();
+    assert.match(normalize(await matchCard.innerText()), /Confirm match/);
+    await matchCard.locator('.sy-btn--primary', { hasText: 'Confirm match' }).click();
+    await reviewsPage.waitForFunction(() =>
+      document.querySelector('#results-live')?.textContent?.includes('Payment and order matched.'),
+    );
+    await matchSection.waitFor({ state: 'hidden' });
+    await reviewsPage.locator('#review-tab-resolved').click();
+    const matchResolved = reviewsPage.locator('.resolved-item', { hasText: 'GoPay-Gojek' });
+    await matchResolved.waitFor({ state: 'visible' });
+    assert.match(
+      normalize(await matchResolved.innerText()),
+      /Payment and order matched\. Spending is counted once\./,
+    );
+    await matchResolved.locator('button', { hasText: 'Undo' }).click();
+    await matchResolved.waitFor({ state: 'hidden' });
+    await reviewsPage.locator('#review-tab-pending').click();
+    await matchSection.waitFor({ state: 'visible' });
+    await matchSection
+      .locator('.review-card')
+      .first()
+      .locator('button', { hasText: 'Separate' })
+      .click();
+    await reviewsPage.waitForFunction(() =>
+      document
+        .querySelector('#results-live')
+        ?.textContent?.includes('Payment and order separated.'),
+    );
+    await matchSection.waitFor({ state: 'hidden' });
+    await reviewsPage.locator('#review-tab-resolved').click();
+    const separatedResolved = reviewsPage.locator('.resolved-item', { hasText: 'GoPay-Gojek' });
+    await separatedResolved.waitFor({ state: 'visible' });
+    assert.match(normalize(await separatedResolved.innerText()), /Payment and order separated\./);
+    await reviewsPage.locator('#review-tab-pending').click();
+
+    const transferSection = reviewsPage.locator('.review-section', {
+      has: reviewsPage.locator('#transfer-section-title'),
+    });
+    const transferCard = transferSection.locator('.review-card').first();
+    const transferText = normalize(await transferCard.innerText());
+    assert.match(transferText, /destination: .*\(not imported\)/);
+    assert.match(transferText, /Remember destination/);
+    await transferCard.locator('button', { hasText: 'Remember destination' }).click();
+    const rememberDialog = reviewsPage.locator('dialog.dialog-remember');
+    await rememberDialog.waitFor({ state: 'visible' });
+    assert.equal(
+      normalize(await rememberDialog.locator('#remember-account-title').innerText()),
+      'Remember this destination account?',
+    );
+    assert.equal(await activeText(reviewsPage), 'Cancel');
+    const rememberText = normalize(await rememberDialog.innerText());
+    assert.match(rememberText, /Source ID REK-CONTOH-77/);
+    assert.match(
+      rememberText,
+      /This transfer and other transfers to the same account will be treated as internal transfers\. This rule is saved in this browser and can be forgotten in Reports & data\./,
+    );
+    await assertNoGradients(reviewsPage, 'Desktop Remember account dialog');
+    await assertContrast(reviewsPage, 'Desktop Remember account dialog');
+    await rememberDialog.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
+    await rememberDialog.waitFor({ state: 'hidden' });
+    assert.match(
+      await reviewsPage.evaluate(() => document.activeElement?.textContent ?? ''),
+      /Remember destination/,
+    );
+    await transferCard.locator('button', { hasText: 'Remember destination' }).click();
+    await rememberDialog.waitFor({ state: 'visible' });
+    await rememberDialog.locator('.dialog-actions button', { hasText: 'Remember account' }).click();
+    await rememberDialog.waitFor({ state: 'hidden' });
+    await reviewsPage.waitForFunction(() =>
+      document
+        .querySelector('#results-live')
+        ?.textContent?.includes('Destination account remembered.'),
+    );
+    await transferSection.waitFor({ state: 'hidden' });
+
+    await reviewsPage.locator('.sy-rail__item[href="#/laporan"]').click();
+    await reviewsPage.waitForSelector('#laporan-heading');
+    await waitForIdle(reviewsPage);
+    await reviewsPage
+      .locator('.stored-rules-panel', { hasText: 'Remembered destination accounts (1)' })
+      .waitFor();
+    const rememberedRow = reviewsPage
+      .locator('.stored-rule-row', { hasText: 'REK-CONTOH-77' })
+      .first();
+    await rememberedRow.waitFor({ state: 'visible' });
+    await rememberedRow.locator('button', { hasText: 'Forget' }).click();
+    const forgetDialog = reviewsPage.locator('dialog.dialog-forget');
+    await forgetDialog.waitFor({ state: 'visible' });
+    assert.equal(await activeText(reviewsPage), 'Cancel');
+    assert.match(normalize(await forgetDialog.innerText()), /Forget this destination account\?/);
+    await forgetDialog.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
+    await forgetDialog.waitFor({ state: 'hidden' });
+    assert.equal(await rememberedRow.count(), 1);
+    await rememberedRow.locator('button', { hasText: 'Forget' }).click();
+    await forgetDialog.waitFor({ state: 'visible' });
+    await forgetDialog.locator('.dialog-actions button', { hasText: 'Forget account' }).click();
+    await forgetDialog.waitFor({ state: 'hidden' });
+    await reviewsPage
+      .locator('.stored-rules-panel', { hasText: 'No remembered destination accounts yet.' })
+      .waitFor();
+    await reviewsPage.locator('.sy-inbox-btn').click();
+    await reviewsPage.waitForSelector('#tinjauan-heading');
+    await reviewsPage.waitForSelector('.review-card');
+    const transferCardAgain = reviewsPage
+      .locator('.review-section', { has: reviewsPage.locator('#transfer-section-title') })
+      .locator('.review-card')
+      .first();
+    await transferCardAgain.locator('button', { hasText: 'Mark once' }).click();
+    await reviewsPage.waitForFunction(() =>
+      document
+        .querySelector('#results-live')
+        ?.textContent?.includes('Transfer marked as an Internal transfer.'),
+    );
+    await reviewsPage.locator('#review-tab-resolved').click();
+    const onceResolved = reviewsPage.locator('.resolved-item', {
+      hasText: 'Internal transfer once',
+    });
+    await onceResolved.waitFor({ state: 'visible' });
+    await onceResolved.locator('button', { hasText: 'Change marking' }).click();
+    await reviewsPage.locator('#editing-transfer-title').waitFor({ state: 'visible' });
+    const editingCard = reviewsPage
+      .locator('.review-section', { has: reviewsPage.locator('#editing-transfer-title') })
+      .locator('.review-card');
+    await editingCard.locator('button', { hasText: 'Not an internal transfer' }).click();
+    await reviewsPage.waitForFunction(() =>
+      document
+        .querySelector('#results-live')
+        ?.textContent?.includes('Transfer marked as not internal.'),
+    );
+    await reviewsPage.locator('#editing-transfer-title').waitFor({ state: 'hidden' });
+    const notInternalResolved = reviewsPage
+      .locator('.resolved-item', { hasText: 'Not an internal transfer' })
+      .first();
+    await notInternalResolved.waitFor({ state: 'visible' });
+    await notInternalResolved.locator('button', { hasText: 'Undo' }).click();
+    await notInternalResolved.waitFor({ state: 'hidden' });
+    await reviewsPage.locator('#review-tab-pending').click();
+    await reviewsPage
+      .locator('.review-section', { has: reviewsPage.locator('#transfer-section-title') })
+      .waitFor({ state: 'visible' });
+
+    await reviewsPage.reload({ waitUntil: 'networkidle' });
+    await reviewsPage.waitForSelector('#tinjauan-heading');
+    await reviewsPage.waitForSelector('#review-tab-resolved');
+    assert.equal(
+      normalize(await reviewsPage.locator('#review-tab-resolved').innerText()),
+      'Decided (1)',
+    );
+    await reviewsPage.locator('#review-tab-resolved').click();
+    await reviewsPage
+      .locator('.resolved-item', { hasText: 'Payment and order separated.' })
+      .waitFor({ state: 'visible' });
+    await assertNoHorizontalOverflow(reviewsPage, 'Desktop Reviews reload');
+    await assertNoGradients(reviewsPage, 'Desktop Reviews reload');
+    await assertContrast(reviewsPage, 'Desktop Reviews reload');
+
+    await reviewsPage.locator('.sy-rail__item[href="#/peta"]').click();
+    await reviewsPage.waitForSelector('#peta-heading');
+    await reviewsPage.waitForSelector('.flow-link--needs-review');
+    const reviewFlowLink = reviewsPage.locator('.flow-link--needs-review').first();
+    await reviewFlowLink.focus();
+    await reviewsPage.keyboard.press('Enter');
+    await reviewsPage.locator('.flow-drawer').waitFor({ state: 'visible' });
+    const openReviewButton = reviewsPage.locator('.flow-drawer-actions button', {
+      hasText: 'Open transfer in Reviews',
+    });
+    await openReviewButton.click();
+    await reviewsPage.waitForSelector('#tinjauan-heading');
+    await reviewsPage.waitForSelector('#review-tab-pending');
+    await reviewsPage
+      .locator('.review-section', { has: reviewsPage.locator('#transfer-section-title') })
+      .waitFor({ state: 'visible' });
+    assertCleanRuntime(reviews.tracker, reviews.cspViolations, origin, 'Desktop Reviews flow');
+    await reviews.context.close();
+
     /* ---------- Mobile 360px: empty, import, sheets, touch targets ---------- */
     const mobile = await newTrackedPage(browser, { width: 360, height: 800 });
     const mobilePage = mobile.page;
@@ -1431,6 +1793,93 @@ async function main() {
     });
     assertCleanRuntime(mobile.tracker, mobile.cspViolations, origin, 'Mobile flow');
     await mobile.context.close();
+
+    /* ---------- Mobile Reviews: stacked cards, tabs, full-screen remember dialog ---------- */
+    const mobileReviews = await newTrackedPage(browser, { width: 360, height: 800 });
+    const mobileReviewsPage = mobileReviews.page;
+    await mobileReviewsPage.goto(url, { waitUntil: 'networkidle' });
+    await waitForIdle(mobileReviewsPage);
+    await mobileReviewsPage
+      .locator('#pdf-input')
+      .setInputFiles(
+        [
+          'review-dup-a.pdf',
+          'review-dup-b.pdf',
+          'review-gopay.pdf',
+          'review-gojek.pdf',
+          'review-transfer.pdf',
+        ].map((name) => path.join(workDir, name)),
+      );
+    await waitForCards(mobileReviewsPage, 4);
+    await waitForIdle(mobileReviewsPage);
+    assert.equal(await mobileReviewsPage.locator('.estimate-card').count(), 1);
+    await mobileReviewsPage.locator('.sy-inbox-btn').click();
+    await mobileReviewsPage.waitForSelector('#tinjauan-heading');
+    await mobileReviewsPage.waitForSelector('.review-card');
+    assert.equal(
+      normalize(await mobileReviewsPage.locator('#tinjauan-heading').innerText()),
+      'Reviews',
+    );
+    assert.equal(await mobileReviewsPage.locator('.sy-top__mobile-title').isVisible(), true);
+    assert.equal(
+      await mobileReviewsPage
+        .locator('.evidence-compare')
+        .first()
+        .evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length),
+      1,
+      'Evidence comparison should be one column on mobile.',
+    );
+    const mobilePageButton = await mobileReviewsPage
+      .locator('.compare-panel .source-page-btn')
+      .first()
+      .evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { background: style.backgroundColor, color: style.color };
+      });
+    assert.equal(
+      mobilePageButton.background,
+      'rgb(22, 28, 36)',
+      `Evidence page button should use the dark panel color. Got ${JSON.stringify(mobilePageButton)}`,
+    );
+    await assertNoHorizontalOverflow(mobileReviewsPage, 'Mobile Reviews');
+    await assertNoGradients(mobileReviewsPage, 'Mobile Reviews');
+    await assertContrast(mobileReviewsPage, 'Mobile Reviews');
+    await assertTouchTargets(mobileReviewsPage, 'Mobile Reviews', [
+      '.sy-tab',
+      '.review-card .sy-btn',
+      '.sy-bottomnav__item',
+    ]);
+    await mobileReviewsPage.screenshot({
+      path: path.join(workDir, 'rekon-reviews-mobile.png'),
+      fullPage: true,
+    });
+    const mobileTransferCard = mobileReviewsPage
+      .locator('.review-section', { has: mobileReviewsPage.locator('#transfer-section-title') })
+      .locator('.review-card')
+      .first();
+    await mobileTransferCard.locator('button', { hasText: 'Remember destination' }).click();
+    const mobileRemember = mobileReviewsPage.locator('dialog.dialog-remember');
+    await mobileRemember.waitFor({ state: 'visible' });
+    assert.equal(await activeText(mobileReviewsPage), 'Cancel');
+    const mobileRememberBox = await mobileRemember.boundingBox();
+    assert.ok(
+      mobileRememberBox && mobileRememberBox.width >= 359 && mobileRememberBox.height >= 799,
+      'Remember account dialog must be full-screen on mobile.',
+    );
+    await assertTouchTargets(mobileReviewsPage, 'Mobile Remember account sheet', [
+      '.dialog-actions .dialog-btn',
+    ]);
+    await assertNoGradients(mobileReviewsPage, 'Mobile Remember account sheet');
+    await assertContrast(mobileReviewsPage, 'Mobile Remember account sheet');
+    await mobileRemember.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
+    await mobileRemember.waitFor({ state: 'hidden' });
+    assertCleanRuntime(
+      mobileReviews.tracker,
+      mobileReviews.cspViolations,
+      origin,
+      'Mobile Reviews flow',
+    );
+    await mobileReviews.context.close();
 
     console.log('Browser verification passed.');
     console.log(`Screenshots: ${workDir}`);

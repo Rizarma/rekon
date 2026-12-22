@@ -47,7 +47,6 @@ import {
   type StorageStatus,
 } from './Data';
 import {
-  BrandMark,
   CheckIcon,
   FileIcon,
   InfoIcon,
@@ -94,7 +93,6 @@ import {
   type CurrencyTotal,
   type Verdict,
 } from './summary';
-import { AppNav } from './ui/AppNav';
 import {
   DEFAULT_FILTERS,
   buildFilterOptions,
@@ -1513,14 +1511,11 @@ export default function App() {
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.body.classList.toggle(
-      'sinyal-mode',
-      view === 'ringkasan' || view === 'laporan' || view === 'transaksi' || view === 'peta',
-    );
+    document.body.classList.add('sinyal-mode');
     return () => {
       document.body.classList.remove('sinyal-mode');
     };
-  }, [view]);
+  }, []);
 
   useEffect(() => {
     if (view !== 'laporan' || !pendingPickerFocusRef.current || storageStatus === 'loading') return;
@@ -1890,22 +1885,6 @@ export default function App() {
       return;
     }
     setRuleDeleteError('Merchant rule was not deleted. Data is unchanged. Try again.');
-  };
-
-  const goToLaporan = (): void => {
-    if (view === 'laporan') {
-      if (storageStatus !== 'loading') {
-        dropzoneRef.current?.scrollIntoView({ block: 'center' });
-        dropzoneRef.current?.focus();
-      }
-      return;
-    }
-    pendingPickerFocusRef.current = true;
-    if (typeof window !== 'undefined' && window.location.hash !== '#/laporan') {
-      window.location.hash = '#/laporan';
-    } else {
-      setView('laporan');
-    }
   };
 
   const attemptSave = async (
@@ -2307,36 +2286,8 @@ export default function App() {
       : []),
   ];
 
-  const usesSinyalShell =
-    view === 'ringkasan' || view === 'laporan' || view === 'transaksi' || view === 'peta';
-
   return (
-    <div
-      className={
-        usesSinyalShell ? 'rk rk--sinyal sy-route' : `page${hasData ? ' page--has-data' : ''}`
-      }
-    >
-      {!usesSinyalShell && (
-        <>
-          <header className="topbar">
-            <a className="brand" href="./" aria-label="Rekon, back to start">
-              <BrandMark />
-              <span className="brand-name">Rekon</span>
-            </a>
-            <div className="topbar-actions">
-              <span className="privacy-pill">
-                <LockIcon />
-                Processed in this browser
-              </span>
-              <button type="button" className="btn-ghost topbar-add" onClick={goToLaporan}>
-                <span aria-hidden="true">+</span> Add a report
-              </button>
-            </div>
-          </header>
-          <AppNav view={view} pendingReview={pendingReviewCount} />
-        </>
-      )}
-
+    <div className="rk rk--sinyal sy-route">
       {view === 'ringkasan' ? (
         <HomeView
           hasReports={hasData}
@@ -2379,7 +2330,13 @@ export default function App() {
           />
         </SinyalShell>
       ) : view === 'tinjauan' ? (
-        <main>
+        <SinyalShell
+          view="tinjauan"
+          eyebrow="REVIEWS / QUEUE"
+          title="Reviews"
+          headingId="tinjauan-heading"
+          pendingReview={pendingReviewCount}
+        >
           <TinjauanView
             hasReports={hasData}
             {...(reviewFocusRequest === 'transfer' ? { initialFocusSection: 'transfer' } : {})}
@@ -2403,7 +2360,7 @@ export default function App() {
               setSourceRequest({ entryKey, page });
             }}
           />
-        </main>
+        </SinyalShell>
       ) : view === 'transaksi' ? (
         <SinyalShell
           view="transaksi"
@@ -2680,16 +2637,6 @@ export default function App() {
             onRequestClearAll={requestDeleteAll}
           />
         </SinyalShell>
-      )}
-
-      {!usesSinyalShell && (
-        <footer className="footer">
-          <span className="footer-brand">Rekon</span>
-          <span>
-            Semua pembacaan terjadi di browser ini. Tidak ada berkas yang dikirim ke server. Data
-            tersimpan di browser ini sampai Anda menghapusnya.
-          </span>
-        </footer>
       )}
 
       <div id="results-live" className="sr-only" role="status" aria-live="polite">

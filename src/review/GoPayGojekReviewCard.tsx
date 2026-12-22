@@ -20,18 +20,18 @@ function dateTimeLabel(date: string, time: string | undefined): string {
 
 function reasonSummary(candidate: MatchCandidate): string {
   const parts: string[] = [];
-  if (candidate.reasons.amountSame) parts.push('Nominal sama');
-  if (candidate.reasons.methodSame) parts.push('Metode sama');
+  if (candidate.reasons.amountSame) parts.push('Same amount');
+  if (candidate.reasons.methodSame) parts.push('Same method');
   parts.push(
     candidate.reasons.timeDifferenceMinutes === null
-      ? 'Waktu tidak tersedia'
-      : `Selisih waktu ${candidate.reasons.timeDifferenceMinutes} menit`,
+      ? 'Time not available'
+      : `Time difference ${candidate.reasons.timeDifferenceMinutes} minutes`,
   );
-  parts.push(candidate.reasons.merchantMatched ? 'Merchant cocok' : 'Merchant belum cocok');
+  parts.push(candidate.reasons.merchantMatched ? 'Merchant matched' : 'Merchant not matched yet');
   return parts.join(' · ');
 }
 
-/** Kartu tinjauan pasangan meragukan GoPay-Gojek. */
+/** Review card for a GoPay-Gojek match that needs confirmation. */
 export function GoPayGojekReviewCard({
   candidate,
   locked = false,
@@ -46,49 +46,53 @@ export function GoPayGojekReviewCard({
   const gopayEvidence = candidate.gopay.evidence[0];
   const gojekEvidence = candidate.gojek.evidence[0];
   if (!gopayEvidence || !gojekEvidence) {
-    throw new Error('Kandidat pencocokan membutuhkan bukti GoPay dan Gojek.');
+    throw new Error('A match candidate needs GoPay and Gojek evidence.');
   }
   const gopayPanel: ComparePanel = {
-    label: 'GoPay · sumber nominal',
+    label: 'GoPay · amount source',
     facts: [
-      { label: 'Waktu', value: dateTimeLabel(candidate.gopay.date, candidate.gopay.row.time) },
-      { label: 'Keterangan', value: candidate.gopay.description },
-      { label: 'Metode', value: candidate.gopay.row.paymentMethod ?? 'GoPay' },
-      { label: 'Nominal', value: formatUnsignedMoney(candidate.amount) },
+      { label: 'Time', value: dateTimeLabel(candidate.gopay.date, candidate.gopay.row.time) },
+      { label: 'Description', value: candidate.gopay.description },
+      { label: 'Method', value: candidate.gopay.row.paymentMethod ?? 'GoPay' },
+      { label: 'Amount', value: formatUnsignedMoney(candidate.amount) },
     ],
     evidence: gopayEvidence,
   };
   const gojekPanel: ComparePanel = {
-    label: 'Gojek · sumber rincian',
+    label: 'Gojek · details source',
     facts: [
-      { label: 'Waktu', value: dateTimeLabel(candidate.gojek.date, candidate.gojek.row.time) },
-      { label: 'Layanan', value: candidate.gojek.row.service ?? 'Tidak tersedia' },
+      { label: 'Time', value: dateTimeLabel(candidate.gojek.date, candidate.gojek.row.time) },
+      { label: 'Service', value: candidate.gojek.row.service ?? 'Not available' },
       { label: 'Merchant', value: candidate.gojek.description },
       {
-        label: 'No. pesanan',
-        value: candidate.gojek.externalIds[0] ?? 'Tidak tersedia',
+        label: 'Order no.',
+        value: candidate.gojek.externalIds[0] ?? 'Not available',
       },
-      { label: 'Metode', value: candidate.gojek.row.paymentMethod ?? 'Tidak tersedia' },
+      { label: 'Method', value: candidate.gojek.row.paymentMethod ?? 'Not available' },
     ],
     evidence: gojekEvidence,
   };
   const buttonsDisabled = locked || busy;
 
   return (
-    <article className="review-card" aria-labelledby={headingId} data-review-key={candidate.id}>
+    <article
+      className="review-card sy-panel"
+      aria-labelledby={headingId}
+      data-review-key={candidate.id}
+    >
       <header className="review-head">
         <div>
-          <p className="review-eyebrow">Pencocokan GoPay dan Gojek</p>
-          <h3 id={headingId}>Apakah pembayaran ini untuk pesanan ini?</h3>
+          <p className="review-eyebrow sy-eyebrow">GoPay and Gojek match</p>
+          <h3 id={headingId}>Is this payment for this order?</h3>
           <p className="review-meta">
             {formatUnsignedMoney(candidate.amount)} · {formatDisplayDate(candidate.date)}
           </p>
         </div>
-        <span className="evidence-count">Perlu ditinjau</span>
+        <span className="review-warn-badge sy-count-chip">Needs review</span>
       </header>
       <p className="review-description">
-        Pembayaran GoPay ini mungkin terkait dengan pesanan Gojek ini. Bandingkan tanggal, jam,
-        nominal, dan merchant yang tercantum.
+        This GoPay payment may relate to this Gojek order. Compare the date, time, amount, and
+        merchant.
       </p>
       <EvidenceCompare
         left={gopayPanel}
@@ -96,9 +100,7 @@ export function GoPayGojekReviewCard({
         locked={locked}
         {...(onOpenPage ? { onOpenPage } : {})}
       />
-      <p className="match-source-note">
-        Nominal pembayaran dari GoPay. Rincian pesanan dari Gojek.
-      </p>
+      <p className="match-source-note">Payment amount from GoPay. Order details from Gojek.</p>
       <p className="match-reasons">{reasonSummary(candidate)}</p>
       {error && (
         <div className="review-error" role="alert">
@@ -108,30 +110,30 @@ export function GoPayGojekReviewCard({
       <div className="review-actions">
         <button
           type="button"
-          className="btn-primary review-primary"
+          className="sy-btn sy-btn--primary review-primary"
           onClick={onConfirm}
           disabled={buttonsDisabled}
         >
           {busy && busyAction !== 'separate' ? (
             <>
-              <span className="spinner spinner-xs spinner-light" aria-hidden="true" /> Menyimpan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
           ) : (
-            'Konfirmasi pasangan'
+            'Confirm match'
           )}
         </button>
-        <button type="button" className="btn-ghost" onClick={onSeparate} disabled={buttonsDisabled}>
+        <button type="button" className="sy-btn" onClick={onSeparate} disabled={buttonsDisabled}>
           {busy && busyAction === 'separate' ? (
             <>
-              <span className="spinner spinner-xs" aria-hidden="true" /> Menyimpan...
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
           ) : (
-            'Pisahkan'
+            'Separate'
           )}
         </button>
       </div>
       <p className="review-footnote">
-        Bila dipisahkan, pesanan Gojek tetap perkiraan dan tidak menambah Pengeluaran.
+        If separated, the Gojek order stays an estimate and does not add to Spending.
       </p>
     </article>
   );

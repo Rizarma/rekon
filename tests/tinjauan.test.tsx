@@ -8,7 +8,7 @@ import { money, type ImportResult, type Row, type Statement } from '../src/model
 import { DuplicateReviewCard } from '../src/review/DuplicateReviewCard';
 import { GoPayGojekReviewCard } from '../src/review/GoPayGojekReviewCard';
 import { emptyRules } from '../src/store';
-import { AppNav } from '../src/ui/AppNav';
+import { SinyalShell } from '../src/ui/SinyalShell';
 import { TinjauanView } from '../src/views/TinjauanView';
 
 function row(date: string, minor: number, description: string, pages = [1]): Row {
@@ -146,35 +146,45 @@ function entryFor(reportData: AnalysisReport): ReportEntry {
 }
 
 describe('Navigasi Wave 2 dan Tinjauan #9', () => {
-  it('menampilkan tab Laporan & data dan Tinjauan dengan badge tertunda yang bisa diakses', () => {
-    const html = renderToStaticMarkup(<AppNav view="laporan" pendingReview={2} />);
+  it('menampilkan tombol Reviews dengan badge tertunda yang bisa diakses di shell Sinyal', () => {
+    const html = renderToStaticMarkup(
+      <SinyalShell
+        view="tinjauan"
+        eyebrow="REVIEWS / QUEUE"
+        title="Reviews"
+        headingId="tinjauan-heading"
+        pendingReview={2}
+      >
+        <p>Content</p>
+      </SinyalShell>,
+    );
 
-    expect(html).toContain('aria-label="Navigasi utama"');
+    expect(html).toContain('aria-label="Primary navigation"');
     expect(html).toContain('href="#/laporan"');
     expect(html).toContain('href="#/tinjauan"');
-    expect(html).toContain('Laporan &amp; data');
-    expect(html).toContain('aria-current="page"');
-    expect(html).toContain('aria-label="Tinjauan, 2 perlu ditinjau"');
-    expect(html).toContain('class="nav-badge"');
+    expect(html).toContain('Reports &amp; data');
+    expect(html).toContain('class="sy-inbox-btn"');
+    expect(html).toContain('aria-label="Reviews, 2 pending"');
+    expect(html).toContain('class="sy-count"');
     expect(html).toContain('href="#/ringkasan"');
-    expect(html).toContain('Ringkasan bulanan');
+    expect(html).toContain('Home');
     expect(html).toContain('href="#/peta"');
-    expect(html).toContain('Peta aliran dana');
+    expect(html).toContain('Money flow');
     expect(html).toContain('href="#/transaksi"');
-    expect(html).toContain('Transaksi');
+    expect(html).toContain('Transactions');
   });
 
   it('menampilkan empty state Tinjauan tanpa laporan dan tetap menyediakan tautan impor', () => {
     const events = analyzeEvents([], emptyRules());
     const html = renderToStaticMarkup(<TinjauanView hasReports={false} eventsAnalysis={events} />);
 
-    expect(html).toContain('Tinjauan');
-    expect(html).toContain('Belum ada laporan untuk ditinjau');
+    expect(html).toContain('Check the evidence before merging, matching, or marking transfers.');
+    expect(html).toContain('No reports to review yet');
     expect(html).toContain(
-      'Impor laporan keuangan lebih dulu untuk mulai memeriksa kandidat duplikat, pasangan GoPay-Gojek, dan transfer.',
+      'Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.',
     );
     expect(html).toContain('href="#/laporan"');
-    expect(html).toContain('Tambah laporan');
+    expect(html).toContain('Add a report');
   });
 
   it('merender kartu kandidat duplikat lengkap dengan perbandingan bukti dan tombol aksi', () => {
@@ -191,21 +201,21 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
       />,
     );
 
-    expect(html).toContain('Kemungkinan transaksi yang sama');
-    expect(html).toContain('2 bukti sumber');
-    expect(html).toContain('Apakah ini transaksi yang sama?');
+    expect(html).toContain('Possible duplicate transaction');
+    expect(html).toContain('2 source evidence');
+    expect(html).toContain('Is this the same transaction?');
     expect(html).toContain('Rp45.000,00');
     expect(html).toContain('12/12/2026');
     expect(html).toContain(
-      'Tanggal dan nominalnya sama. Periksa bukti sumber untuk memastikan apakah kedua catatan ini berasal dari satu transaksi.',
+      'The date and amount match. Check the source evidence to confirm both records come from one transaction.',
     );
     expect(html).toContain('contoh-mutasi-utama-des.pdf');
     expect(html).toContain('contoh-mutasi-tambahan-des.pdf');
     expect(html).toContain('Rekening Contoh A');
     expect(html).toContain('Open page 3 of contoh-mutasi-utama-des.pdf');
     expect(html).toContain('Open page 1 of contoh-mutasi-tambahan-des.pdf');
-    expect(html).toContain('>Gabungkan</button>');
-    expect(html).toContain('>Tetap terpisah</button>');
+    expect(html).toContain('>Merge</button>');
+    expect(html).toContain('>Keep separate</button>');
     expect(html).not.toContain('>Hapus');
   });
 
@@ -217,10 +227,10 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
       <TinjauanView hasReports eventsAnalysis={initial} onOpenPage={() => undefined} />,
     );
 
-    expect(pendingHtml).toContain('Perlu ditinjau (1)');
-    expect(pendingHtml).toContain('Sudah diputuskan (0)');
-    expect(pendingHtml).toContain('Kemungkinan transaksi yang sama');
-    expect(pendingHtml).toContain('Apakah ini transaksi yang sama?');
+    expect(pendingHtml).toContain('Needs review (1)');
+    expect(pendingHtml).toContain('Decided (0)');
+    expect(pendingHtml).toContain('Possible duplicate transactions');
+    expect(pendingHtml).toContain('Is this the same transaction?');
 
     const rules = withDedupeDecision(
       emptyRules(),
@@ -232,19 +242,19 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     const resolvedHtml = renderToStaticMarkup(
       <TinjauanView hasReports eventsAnalysis={merged} initialTab="resolved" />,
     );
-    expect(resolvedHtml).toContain('Sudah diputuskan (1)');
-    expect(resolvedHtml).toContain('Duplikat');
-    expect(resolvedHtml).toContain('Transaksi digabungkan. Semua bukti sumber tersedia.');
-    expect(resolvedHtml).toContain('>Urungkan</button>');
+    expect(resolvedHtml).toContain('Decided (1)');
+    expect(resolvedHtml).toContain('Duplicate');
+    expect(resolvedHtml).toContain('Transactions merged. All source evidence is available.');
+    expect(resolvedHtml).toContain('>Undo</button>');
     expect(resolvedHtml).not.toContain('Apakah ini transaksi yang sama?');
 
     const afterDelete = analyzeEvents([reports[1]!], rules);
     const staleHtml = renderToStaticMarkup(
       <TinjauanView hasReports eventsAnalysis={afterDelete} initialTab="resolved" />,
     );
-    expect(staleHtml).toContain('1 bukti tersisa');
-    expect(staleHtml).toMatch(/<button[^>]*disabled[^>]*>Urungkan<\/button>/);
-    expect(staleHtml).toContain('Bukti pembanding sudah tidak tersedia.');
+    expect(staleHtml).toContain('1 evidence remaining');
+    expect(staleHtml).toMatch(/<button[^>]*disabled[^>]*>Undo<\/button>/);
+    expect(staleHtml).toContain('Comparison evidence is no longer available.');
   });
 
   it('menyembunyikan keputusan yatim dari riwayat Tinjauan', () => {
@@ -260,8 +270,8 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     const html = renderToStaticMarkup(
       <TinjauanView hasReports={false} eventsAnalysis={orphaned} />,
     );
-    expect(html).not.toContain('Sudah diputuskan (1)');
-    expect(html).toContain('Belum ada laporan untuk ditinjau');
+    expect(html).not.toContain('Decided (1)');
+    expect(html).toContain('No reports to review yet');
   });
 
   it('menampilkan pesan error simpan di kartu tanpa menghilangkan tombol aksi', () => {
@@ -273,13 +283,13 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
         eventsAnalysis={analysis}
         errors={{
           [analysis.candidates[0]?.id ?? '']:
-            'Keputusan belum tersimpan. Data lama tetap dipakai. Coba lagi.',
+            'Decision not saved. Previous data is still in use. Try again.',
         }}
       />,
     );
     expect(html).toContain('role="alert"');
-    expect(html).toContain('Keputusan belum tersimpan. Data lama tetap dipakai. Coba lagi.');
-    expect(html).toContain('>Gabungkan</button>');
+    expect(html).toContain('Decision not saved. Previous data is still in use. Try again.');
+    expect(html).toContain('>Merge</button>');
   });
 });
 
@@ -297,29 +307,29 @@ describe('Pencocokan GoPay-Gojek #10', () => {
       />,
     );
 
-    expect(html).toContain('Pencocokan GoPay dan Gojek');
-    expect(html).toContain('Perlu ditinjau');
-    expect(html).toContain('Apakah pembayaran ini untuk pesanan ini?');
+    expect(html).toContain('GoPay and Gojek match');
+    expect(html).toContain('Needs review');
+    expect(html).toContain('Is this payment for this order?');
     expect(html).toContain('Rp78.500,00');
     expect(html).toContain('12/12/2026');
     expect(html).toContain(
-      'Pembayaran GoPay ini mungkin terkait dengan pesanan Gojek ini. Bandingkan tanggal, jam, nominal, dan merchant yang tercantum.',
+      'This GoPay payment may relate to this Gojek order. Compare the date, time, amount, and merchant.',
     );
-    expect(html).toContain('GoPay · sumber nominal');
-    expect(html).toContain('Gojek · sumber rincian');
+    expect(html).toContain('GoPay · amount source');
+    expect(html).toContain('Gojek · details source');
     expect(html).toContain('contoh-dompet-des.pdf');
     expect(html).toContain('contoh-riwayat-gojek-des.pdf');
     expect(html).toContain('GoFood');
     expect(html).toContain('Toko Contoh');
     expect(html).toContain('ORD-CONTOH-001');
-    expect(html).toContain('Nominal pembayaran dari GoPay. Rincian pesanan dari Gojek.');
-    expect(html).toContain('Nominal sama');
-    expect(html).toContain('Metode sama');
-    expect(html).toContain('Selisih waktu 3 menit');
-    expect(html).toContain('>Konfirmasi pasangan</button>');
-    expect(html).toContain('>Pisahkan</button>');
+    expect(html).toContain('Payment amount from GoPay. Order details from Gojek.');
+    expect(html).toContain('Same amount');
+    expect(html).toContain('Same method');
+    expect(html).toContain('Time difference 3 minutes');
+    expect(html).toContain('>Confirm match</button>');
+    expect(html).toContain('>Separate</button>');
     expect(html).toContain(
-      'Bila dipisahkan, pesanan Gojek tetap perkiraan dan tidak menambah Pengeluaran.',
+      'If separated, the Gojek order stays an estimate and does not add to Spending.',
     );
     expect(html).toContain('Open page 4 of contoh-dompet-des.pdf');
     expect(html).toContain('Open page 2 of contoh-riwayat-gojek-des.pdf');
@@ -340,7 +350,7 @@ describe('Pencocokan GoPay-Gojek #10', () => {
         onSeparate={() => undefined}
       />,
     );
-    expect(html).toContain('Waktu tidak tersedia');
+    expect(html).toContain('Time not available');
   });
 
   it('menampilkan seksi Pencocokan GoPay dan Gojek di Tinjauan serta riwayat keputusan yang bisa diurungkan', () => {
@@ -353,10 +363,10 @@ describe('Pencocokan GoPay-Gojek #10', () => {
         matchingAnalysis={analyzeMatching(reports, emptyRules())}
       />,
     );
-    expect(pendingHtml).toContain('Perlu ditinjau (1)');
-    expect(pendingHtml).toContain('Pencocokan GoPay dan Gojek');
-    expect(pendingHtml).toContain('Apakah pembayaran ini untuk pesanan ini?');
-    expect(pendingHtml).not.toContain('Kemungkinan transaksi yang sama');
+    expect(pendingHtml).toContain('Needs review (1)');
+    expect(pendingHtml).toContain('GoPay and Gojek matches');
+    expect(pendingHtml).toContain('Is this payment for this order?');
+    expect(pendingHtml).not.toContain('Possible duplicate transactions');
 
     const confirmedRules = withMatchDecision(
       emptyRules(),
@@ -373,14 +383,12 @@ describe('Pencocokan GoPay-Gojek #10', () => {
         initialTab="resolved"
       />,
     );
-    expect(confirmedHtml).toContain('Sudah diputuskan (1)');
+    expect(confirmedHtml).toContain('Decided (1)');
     expect(confirmedHtml).toContain('GoPay-Gojek');
     expect(confirmedHtml).toContain('GoFood · Toko Contoh · Rp78.500,00');
-    expect(confirmedHtml).toContain(
-      'Pembayaran dan pesanan sudah dicocokkan. Pengeluaran dihitung sekali.',
-    );
-    expect(confirmedHtml).toContain('2 bukti sumber');
-    expect(confirmedHtml).toContain('>Urungkan</button>');
+    expect(confirmedHtml).toContain('Payment and order matched. Spending is counted once.');
+    expect(confirmedHtml).toContain('2 source evidence');
+    expect(confirmedHtml).toContain('>Undo</button>');
 
     const separatedRules = withMatchDecision(
       emptyRules(),
@@ -397,7 +405,7 @@ describe('Pencocokan GoPay-Gojek #10', () => {
         initialTab="resolved"
       />,
     );
-    expect(separatedHtml).toContain('Pembayaran dan pesanan sudah dipisahkan.');
+    expect(separatedHtml).toContain('Payment and order separated.');
   });
 
   it('EstimatesSection menyembunyikan pesanan yang cocok, menandai yang dipisahkan, dan menampilkan ringkasan semua cocok', () => {

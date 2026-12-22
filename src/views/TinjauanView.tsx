@@ -66,10 +66,14 @@ export interface TinjauanViewProps {
 
 const CANDIDATE_LIMIT = 10;
 
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
 function dedupeResultCopy(decision: 'merge' | 'separate'): string {
   return decision === 'merge'
-    ? 'Transaksi digabungkan. Semua bukti sumber tersedia.'
-    : 'Kedua transaksi tetap terpisah.';
+    ? 'Transactions merged. All source evidence is available.'
+    : 'Both transactions stay separate.';
 }
 
 function matchSubject(item: ResolvedMatchDecision): string {
@@ -81,14 +85,14 @@ function matchSubject(item: ResolvedMatchDecision): string {
 
 function matchResultCopy(decision: 'confirmed' | 'separated'): string {
   return decision === 'confirmed'
-    ? 'Pembayaran dan pesanan sudah dicocokkan. Pengeluaran dihitung sekali.'
-    : 'Pembayaran dan pesanan sudah dipisahkan.';
+    ? 'Payment and order matched. Spending is counted once.'
+    : 'Payment and order separated.';
 }
 
 function transferResultCopy(decision: ResolvedTransferItem['decision']): string {
-  if (decision === 'internal-once') return 'Transfer internal sekali';
-  if (decision === 'internal-remembered') return 'Transfer internal · rekening diingat';
-  return 'Bukan transfer internal';
+  if (decision === 'internal-once') return 'Internal transfer once';
+  if (decision === 'internal-remembered') return 'Internal transfer · account remembered';
+  return 'Not an internal transfer';
 }
 
 function ResolvedDedupeRow({
@@ -108,13 +112,13 @@ function ResolvedDedupeRow({
 }) {
   const undoDisabled = locked || busy || !item.canUndo;
   return (
-    <li className="resolved-item" data-decision-key={item.key}>
+    <li className="resolved-item sy-panel" data-decision-key={item.key}>
       <div className="resolved-head">
-        <span className="resolved-kind">Duplikat</span>
+        <span className="resolved-kind sy-eyebrow">Duplicate</span>
         <time className="resolved-time" dateTime={item.decidedAt}>
           {formatDecisionTime(item.decidedAt)}
         </time>
-        {onlySession && <span className="session-chip">Hanya sesi ini</span>}
+        {onlySession && <span className="session-chip">This session only</span>}
       </div>
       <p className="resolved-subject">
         {formatDisplayDate(item.date)} · {item.description} · {formatUnsignedMoney(item.amount)}
@@ -123,20 +127,22 @@ function ResolvedDedupeRow({
       <div className="resolved-meta">
         <span className="resolved-evidence">
           {item.canUndo
-            ? `${item.evidenceCount} bukti sumber`
-            : `${item.evidenceCount} bukti tersisa`}
+            ? `${plural(item.evidenceCount, 'source evidence', 'source evidence')}`
+            : `${item.evidenceCount} evidence remaining`}
         </span>
         <button
           type="button"
-          className="btn-ghost resolved-undo"
+          className="sy-btn sy-btn--small resolved-undo"
           onClick={onUndo}
           disabled={undoDisabled}
-          title={!item.canUndo ? 'Bukti pembanding sudah tidak tersedia.' : undefined}
+          title={!item.canUndo ? 'Comparison evidence is no longer available.' : undefined}
         >
-          Urungkan
+          Undo
         </button>
       </div>
-      {!item.canUndo && <p className="resolved-help">Bukti pembanding sudah tidak tersedia.</p>}
+      {!item.canUndo && (
+        <p className="resolved-help">Comparison evidence is no longer available.</p>
+      )}
       {error && (
         <div className="review-error" role="alert">
           {error}
@@ -164,31 +170,35 @@ function ResolvedMatchRow({
   const undoDisabled = locked || busy || !item.canUndo;
   const evidenceCount = item.candidate.gopay.evidence.length + item.candidate.gojek.evidence.length;
   return (
-    <li className="resolved-item" data-decision-key={item.key}>
+    <li className="resolved-item sy-panel" data-decision-key={item.key}>
       <div className="resolved-head">
-        <span className="resolved-kind">GoPay-Gojek</span>
+        <span className="resolved-kind sy-eyebrow">GoPay-Gojek</span>
         <time className="resolved-time" dateTime={item.decidedAt}>
           {formatDecisionTime(item.decidedAt)}
         </time>
-        {onlySession && <span className="session-chip">Hanya sesi ini</span>}
+        {onlySession && <span className="session-chip">This session only</span>}
       </div>
       <p className="resolved-subject">{matchSubject(item)}</p>
       <p className="resolved-result">{matchResultCopy(item.decision)}</p>
       <div className="resolved-meta">
         <span className="resolved-evidence">
-          {item.canUndo ? `${evidenceCount} bukti sumber` : `${evidenceCount} bukti tersisa`}
+          {item.canUndo
+            ? plural(evidenceCount, 'source evidence', 'source evidence')
+            : `${evidenceCount} evidence remaining`}
         </span>
         <button
           type="button"
-          className="btn-ghost resolved-undo"
+          className="sy-btn sy-btn--small resolved-undo"
           onClick={onUndo}
           disabled={undoDisabled}
-          title={!item.canUndo ? 'Bukti pembanding sudah tidak tersedia.' : undefined}
+          title={!item.canUndo ? 'Comparison evidence is no longer available.' : undefined}
         >
-          Urungkan
+          Undo
         </button>
       </div>
-      {!item.canUndo && <p className="resolved-help">Bukti pembanding sudah tidak tersedia.</p>}
+      {!item.canUndo && (
+        <p className="resolved-help">Comparison evidence is no longer available.</p>
+      )}
       {error && (
         <div className="review-error" role="alert">
           {error}
@@ -218,13 +228,15 @@ function ResolvedTransferRow({
   const internal = item.decision !== 'not-internal';
   const undoDisabled = locked || busy || !item.canUndo;
   return (
-    <li className="resolved-item" data-decision-key={item.key}>
+    <li className="resolved-item sy-panel" data-decision-key={item.key}>
       <div className="resolved-head">
-        <span className="resolved-kind">{internal ? 'Transfer internal' : 'Transfer'}</span>
+        <span className="resolved-kind sy-eyebrow">
+          {internal ? 'Internal transfer' : 'Transfer'}
+        </span>
         <time className="resolved-time" dateTime={item.decidedAt}>
           {formatDecisionTime(item.decidedAt)}
         </time>
-        {onlySession && <span className="session-chip">Hanya sesi ini</span>}
+        {onlySession && <span className="session-chip">This session only</span>}
       </div>
       <p className="resolved-subject">
         {formatDisplayDate(item.candidate.event.date)} · {item.candidate.event.description} ·{' '}
@@ -233,34 +245,34 @@ function ResolvedTransferRow({
       <p className="resolved-result">{transferResultCopy(item.decision)}</p>
       <div className="resolved-meta">
         <span className="resolved-evidence">
-          {item.candidate.event.evidence.length} bukti sumber
+          {plural(item.candidate.event.evidence.length, 'source evidence', 'source evidence')}
         </span>
         <button
           type="button"
-          className="btn-ghost resolved-undo"
+          className="sy-btn sy-btn--small resolved-undo"
           onClick={onEdit}
           disabled={locked || busy}
         >
-          Ubah penandaan
+          Change marking
         </button>
         <button
           type="button"
-          className="btn-ghost resolved-undo"
+          className="sy-btn sy-btn--small resolved-undo"
           onClick={onUndo}
           disabled={undoDisabled}
           title={
             !item.canUndo
-              ? 'Ikuti aturan rekening diingat. Lupakan rekening tujuan di Laporan & data untuk mengembalikannya ke Tinjauan.'
+              ? 'Follows a remembered account rule. Forget the destination account in Reports & data to return it to Reviews.'
               : undefined
           }
         >
-          Urungkan
+          Undo
         </button>
       </div>
       {!item.canUndo && (
         <p className="resolved-help">
-          Transfer ini mengikuti aturan rekening yang diingat. Lupakan rekening tujuan di Laporan
-          &amp; data untuk mengembalikannya ke Tinjauan.
+          This transfer follows a remembered account rule. Forget the destination account in Reports
+          &amp; data to return it to Reviews.
         </p>
       )}
       {error && (
@@ -272,7 +284,7 @@ function ResolvedTransferRow({
   );
 }
 
-/** Rute Tinjauan: antrean keputusan #9/#10/#11 dan riwayat yang bisa diurungkan. */
+/** Reviews route: decisions from #9/#10/#11 and reversible history. */
 export function TinjauanView({
   hasReports,
   eventsAnalysis,
@@ -311,7 +323,7 @@ export function TinjauanView({
     if (!heading) return;
     heading.scrollIntoView({ block: 'start' });
     heading.focus();
-    // Hanya pada pemasangan awal saat datang dari Peta aliran dana.
+    // Only on the initial mount when coming from Money flow.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -390,13 +402,17 @@ export function TinjauanView({
     try {
       const result = await onRememberTransfer?.(rememberTarget);
       if (result === false) {
-        setRememberError('Rekening tujuan belum tersimpan. Data lama tetap dipakai. Coba lagi.');
+        setRememberError(
+          'Destination account was not saved. Previous data is still in use. Try again.',
+        );
         return;
       }
       if (editingTransferKey === rememberTarget.id) setEditingTransferKey(null);
       setRememberTarget(null);
     } catch {
-      setRememberError('Rekening tujuan belum tersimpan. Data lama tetap dipakai. Coba lagi.');
+      setRememberError(
+        'Destination account was not saved. Previous data is still in use. Try again.',
+      );
     } finally {
       setRememberBusy(false);
     }
@@ -410,98 +426,103 @@ export function TinjauanView({
   };
 
   return (
-    <section className="tinjauan-view" aria-labelledby="tinjauan-heading">
-      <header className="view-head">
-        <p className="eyebrow">Perlu keputusan Anda</p>
-        <h1 id="tinjauan-heading" tabIndex={-1}>
-          Tinjauan
-        </h1>
-        <p className="view-lead">Periksa bukti sebelum menggabungkan atau memisahkan transaksi.</p>
-        <p className="view-sub">Keputusan tersimpan di browser ini.</p>
-      </header>
+    <section className="tinjauan-view sy-view" aria-labelledby="tinjauan-heading">
+      <p className="view-lead sy-page-lead">
+        Check the evidence before merging, matching, or marking transfers.
+      </p>
+      <p className="view-sub sy-page-sub">Decisions are saved in this browser.</p>
 
       {onlySession && (
-        <div className="notice notice-warning" role="status">
+        <div className="sy-notice" role="status">
           <div>
-            <strong>Penyimpanan browser tidak tersedia.</strong>
-            <p>Keputusan dan koreksi hanya bertahan sampai halaman ditutup.</p>
+            <strong>Browser storage is unavailable.</strong>
+            <p>Decisions and corrections last only until this page closes.</p>
           </div>
         </div>
       )}
 
       {!hasReports ? (
-        <div className="empty-state">
-          <p className="eyebrow">Belum ada data</p>
-          <h2>Belum ada laporan untuk ditinjau</h2>
+        <section
+          className="sy-panel sy-empty-state"
+          data-empty-state="no-reports"
+          aria-labelledby="reviews-empty-title"
+        >
+          <span className="sy-eyebrow">NO DATA YET</span>
+          <h2 id="reviews-empty-title">No reports to review yet</h2>
           <p>
-            Impor laporan keuangan lebih dulu untuk mulai memeriksa kandidat duplikat, pasangan
-            GoPay-Gojek, dan transfer.
+            Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.
           </p>
-          <a className="btn-primary empty-action" href="#/laporan">
-            Tambah laporan
+          <a className="sy-btn sy-btn--primary" href="#/laporan">
+            Add a report
           </a>
-        </div>
+        </section>
       ) : (
         <>
-          <div className="review-tabs" role="tablist" aria-label="Status tinjauan">
+          <div className="review-tabs sy-tabs" role="tablist" aria-label="Review status">
             <button
               ref={pendingTabRef}
               type="button"
               role="tab"
               id="review-tab-pending"
-              className={`review-tab${tab === 'pending' ? ' is-active' : ''}`}
+              className={`review-tab sy-tab${tab === 'pending' ? ' is-active' : ''}`}
               aria-selected={tab === 'pending'}
               aria-controls="review-panel-pending"
               tabIndex={tab === 'pending' ? 0 : -1}
               onClick={() => setTab('pending')}
               onKeyDown={onTabKeyDown}
             >
-              Perlu ditinjau ({pendingCount})
+              Needs review ({pendingCount})
             </button>
             <button
               ref={resolvedTabRef}
               type="button"
               role="tab"
               id="review-tab-resolved"
-              className={`review-tab${tab === 'resolved' ? ' is-active' : ''}`}
+              className={`review-tab sy-tab${tab === 'resolved' ? ' is-active' : ''}`}
               aria-selected={tab === 'resolved'}
               aria-controls="review-panel-resolved"
               tabIndex={tab === 'resolved' ? 0 : -1}
               onClick={() => setTab('resolved')}
               onKeyDown={onTabKeyDown}
             >
-              Sudah diputuskan ({resolvedCount})
+              Decided ({resolvedCount})
             </button>
           </div>
 
           {tab === 'pending' ? (
             <div
-              className="review-panel"
+              className="review-panel sy-tabpanel"
               id="review-panel-pending"
               role="tabpanel"
               aria-labelledby="review-tab-pending"
             >
               {pendingCount === 0 ? (
-                <div className="empty-state empty-state-compact">
-                  <span className="empty-check" aria-hidden="true">
+                <section
+                  className="sy-panel sy-empty-state"
+                  data-empty-state="nothing-to-review"
+                  aria-labelledby="reviews-nothing-title"
+                >
+                  <span className="empty-check sy-empty-check" aria-hidden="true">
                     ✓
                   </span>
-                  <h2>Tidak ada yang perlu ditinjau</h2>
+                  <h2 id="reviews-nothing-title">Nothing needs review</h2>
                   <p>
-                    Semua kandidat duplikat, pasangan GoPay-Gojek, dan transfer keluar sudah
-                    diputuskan.
+                    All duplicate candidates, GoPay-Gojek matches, and outgoing transfers are
+                    decided.
                   </p>
-                  <a className="btn-primary empty-action" href="#/laporan">
-                    Buka Laporan &amp; data
+                  <a className="sy-btn sy-btn--primary" href="#/laporan">
+                    Open Reports &amp; data
                   </a>
-                </div>
+                </section>
               ) : (
                 <>
                   {visibleCandidates.length > 0 && (
                     <section className="review-section" aria-labelledby="duplicate-section-title">
                       <div className="review-section-head">
-                        <h2 id="duplicate-section-title">Kemungkinan transaksi yang sama</h2>
-                        <span className="review-section-count">{duplicateCount} kandidat</span>
+                        <h2 id="duplicate-section-title">Possible duplicate transactions</h2>
+                        <span className="review-section-count">
+                          {plural(duplicateCount, 'candidate')}
+                        </span>
                       </div>
                       <div className="review-card-list">
                         {visibleCandidates.map((candidate) => (
@@ -523,10 +544,10 @@ export function TinjauanView({
                       {remainingCandidates > 0 && (
                         <button
                           type="button"
-                          className="btn-ghost show-more"
+                          className="btn-ghost show-more sy-btn show-more"
                           onClick={() => setVisibleDuplicates((count) => count + CANDIDATE_LIMIT)}
                         >
-                          Tampilkan {remainingCandidates} kandidat lainnya
+                          Show {remainingCandidates} more candidates
                         </button>
                       )}
                     </section>
@@ -534,8 +555,10 @@ export function TinjauanView({
                   {visibleMatchCandidates.length > 0 && (
                     <section className="review-section" aria-labelledby="match-section-title">
                       <div className="review-section-head">
-                        <h2 id="match-section-title">Pencocokan GoPay dan Gojek</h2>
-                        <span className="review-section-count">{matchCount} kandidat</span>
+                        <h2 id="match-section-title">GoPay and Gojek matches</h2>
+                        <span className="review-section-count">
+                          {plural(matchCount, 'candidate')}
+                        </span>
                       </div>
                       <div className="review-card-list">
                         {visibleMatchCandidates.map((candidate) => (
@@ -557,10 +580,10 @@ export function TinjauanView({
                       {remainingMatches > 0 && (
                         <button
                           type="button"
-                          className="btn-ghost show-more"
+                          className="btn-ghost show-more sy-btn show-more"
                           onClick={() => setVisibleMatches((count) => count + CANDIDATE_LIMIT)}
                         >
-                          Tampilkan {remainingMatches} kandidat lainnya
+                          Show {remainingMatches} more candidates
                         </button>
                       )}
                     </section>
@@ -569,9 +592,11 @@ export function TinjauanView({
                     <section className="review-section" aria-labelledby="transfer-section-title">
                       <div className="review-section-head">
                         <h2 id="transfer-section-title" tabIndex={-1}>
-                          Transfer yang perlu ditinjau
+                          Transfers to review
                         </h2>
-                        <span className="review-section-count">{transferCount} kandidat</span>
+                        <span className="review-section-count">
+                          {plural(transferCount, 'candidate')}
+                        </span>
                       </div>
                       <div className="review-card-list">
                         {visibleTransferCandidates.map((candidate) => (
@@ -604,10 +629,10 @@ export function TinjauanView({
                       {remainingTransfers > 0 && (
                         <button
                           type="button"
-                          className="btn-ghost show-more"
+                          className="btn-ghost show-more sy-btn show-more"
                           onClick={() => setVisibleTransfers((count) => count + CANDIDATE_LIMIT)}
                         >
-                          Tampilkan {remainingTransfers} kandidat lainnya
+                          Show {remainingTransfers} more candidates
                         </button>
                       )}
                     </section>
@@ -617,7 +642,7 @@ export function TinjauanView({
             </div>
           ) : (
             <div
-              className="review-panel"
+              className="review-panel sy-tabpanel"
               id="review-panel-resolved"
               role="tabpanel"
               aria-labelledby="review-tab-resolved"
@@ -625,7 +650,7 @@ export function TinjauanView({
               {editingCandidate && (
                 <section className="review-section" aria-labelledby="editing-transfer-title">
                   <div className="review-section-head">
-                    <h2 id="editing-transfer-title">Ubah penandaan</h2>
+                    <h2 id="editing-transfer-title">Change marking</h2>
                   </div>
                   <TransferReviewCard
                     candidate={editingCandidate}
@@ -659,15 +684,21 @@ export function TinjauanView({
                 </section>
               )}
               {resolvedCount === 0 ? (
-                <div className="empty-state empty-state-compact">
-                  <h2>Belum ada keputusan tersimpan</h2>
-                  <p>Keputusan yang Anda simpan akan muncul di sini dan bisa diurungkan.</p>
-                </div>
+                <section
+                  className="sy-panel sy-empty-state"
+                  data-empty-state="no-decisions"
+                  aria-labelledby="reviews-no-decisions-title"
+                >
+                  <h2 id="reviews-no-decisions-title">No saved decisions yet</h2>
+                  <p>Decisions you save will appear here and can be undone.</p>
+                </section>
               ) : (
                 <section className="review-section" aria-labelledby="resolved-section-title">
                   <div className="review-section-head">
-                    <h2 id="resolved-section-title">Sudah diputuskan</h2>
-                    <span className="review-section-count">{resolvedCount} keputusan</span>
+                    <h2 id="resolved-section-title">Decided</h2>
+                    <span className="review-section-count">
+                      {plural(resolvedCount, 'decision')}
+                    </span>
                   </div>
                   <ul className="resolved-list">
                     {resolvedRows.map((row) => {

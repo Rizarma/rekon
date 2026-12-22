@@ -12,7 +12,7 @@ import {
   type Statement,
 } from '../src/model';
 import { emptyRules, type Rules } from '../src/store';
-import { AppNav } from '../src/ui/AppNav';
+import { SinyalShell } from '../src/ui/SinyalShell';
 import { buildFilterOptions, normalizeFilters } from '../src/ui/filters';
 import { FlowDrawer } from '../src/views/FlowDrawer';
 import { FlowList } from '../src/views/FlowList';
@@ -133,18 +133,24 @@ function renderPeta(overrides: Partial<Parameters<typeof PetaView>[0]> = {}) {
 }
 
 describe('Money flow #14/#24: navigation, display, and drawer', () => {
-  it('menampilkan lima tab final dalam urutan yang benar dengan Peta aliran dana aktif', () => {
-    const html = renderToStaticMarkup(<AppNav view="peta" pendingReview={1} />);
+  it('menampilkan empat tujuan utama dan tombol Reviews di shell Sinyal dengan Money flow aktif', () => {
+    const html = renderToStaticMarkup(
+      <SinyalShell
+        view="peta"
+        eyebrow="MONEY FLOW / MAP"
+        title="Money flow"
+        headingId="peta-heading"
+        pendingReview={1}
+      >
+        <p>Content</p>
+      </SinyalShell>,
+    );
     expect(html).toContain('href="#/peta"');
     expect(html).toContain('aria-current="page"');
-    const labels = [
-      'Ringkasan bulanan',
-      'Peta aliran dana',
-      'Tinjauan',
-      'Transaksi',
-      'Laporan &amp; data',
-    ];
-    const positions = labels.map((label) => html.indexOf(label));
+    expect(html).toContain('aria-label="Reviews, 1 pending"');
+    expect(html).toContain('href="#/tinjauan"');
+    const labels = ['Home', 'Money flow', 'Transactions', 'Reports &amp; data'];
+    const positions = labels.map((label) => html.indexOf(`<span>${label}</span>`));
     expect(positions.every((pos) => pos >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
