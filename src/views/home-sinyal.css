@@ -702,6 +702,23 @@ body.home-mode {
   margin-top: 6px;
 }
 
+.sy-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.sy-empty-actions .sy-btn {
+  margin-top: 0;
+}
+
+.sy-btn--small {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
 /* Hero --------------------------------------------------------------- */
 
 .sy-hero-row {

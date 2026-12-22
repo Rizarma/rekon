@@ -407,7 +407,11 @@ export function HomeView({
                 </div>
               </div>
             ) : !hasReports ? (
-              <section className="sy-panel sy-empty-state" aria-labelledby="home-empty-title">
+              <section
+                className="sy-panel sy-empty-state"
+                data-empty-state="no-reports"
+                aria-labelledby="home-empty-title"
+              >
                 <span className="sy-eyebrow">No reports yet</span>
                 <h2 id="home-empty-title">Add a report to see your monthly overview</h2>
                 <p>
@@ -487,12 +491,41 @@ export function HomeView({
                 )}
 
                 {!summary.hasMonthCurrencyData ? (
-                  <section className="sy-panel sy-empty-state" aria-labelledby="home-no-data-title">
+                  <section
+                    className="sy-panel sy-empty-state"
+                    data-empty-state="no-transactions"
+                    aria-labelledby="home-no-data-title"
+                  >
                     <span className="sy-eyebrow">No transactions</span>
                     <h2 id="home-no-data-title">No transactions for this selection</h2>
                     <p>
                       There are no {currency} transactions in {periodLabel}.
                     </p>
+                    <div className="sy-empty-actions">
+                      {filterOptions.months.length > 1 && (
+                        <button
+                          type="button"
+                          className="sy-btn"
+                          onClick={() => document.getElementById('home-period')?.focus()}
+                        >
+                          Change month
+                        </button>
+                      )}
+                      {filterOptions.currencies.length > 1 && (
+                        <button
+                          type="button"
+                          className="sy-btn"
+                          onClick={() => document.getElementById('home-currency')?.focus()}
+                        >
+                          Change currency
+                        </button>
+                      )}
+                      {filterOptions.months.length <= 1 && filterOptions.currencies.length <= 1 && (
+                        <a className="sy-btn sy-btn--primary" href="#/laporan">
+                          Add a report
+                        </a>
+                      )}
+                    </div>
                   </section>
                 ) : (
                   <>
@@ -650,11 +683,19 @@ export function HomeView({
                           {projectActive ? ` · Project tag: ${projectLabel}` : ''}
                         </p>
                         {projectEmpty ? (
-                          <div className="sy-inline-empty">
+                          <div className="sy-inline-empty" data-empty-state="no-project-spending">
                             <p>
                               No Spending for project tag &quot;{projectLabel}&quot; in{' '}
                               {periodLabel}.
                             </p>
+                            <button
+                              type="button"
+                              className="sy-btn sy-btn--small"
+                              onClick={onClearProjectFilter}
+                              disabled={filterDisabled}
+                            >
+                              Clear project filter
+                            </button>
                           </div>
                         ) : summary.expense.categories.length === 0 ? (
                           <p className="sy-panel__muted">No categorized Spending this month.</p>

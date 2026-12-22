@@ -421,8 +421,10 @@ async function main() {
         {
           account: 'Dolar Baru',
           currency: 'USD',
-          openingMinor: 10_000,
-          rows: [{ date: '2026-12-10', description: 'KOPI LUAR NEGERI SINTETIS', minor: -1_250 }],
+          openingMinor: 1_000_000,
+          rows: [
+            { date: '2026-12-10', description: 'KOPI LUAR NEGERI SINTETIS', minor: -rp(1_250) },
+          ],
         },
       ],
     }),
@@ -2572,7 +2574,7 @@ async function main() {
       'home-kartu-nov-sintetis.pdf',
     ].map((name) => path.join(workDir, name));
 
-    async function verifyHomeFlow(contextOptions, screenshotPath) {
+    async function verifyHomeFlow(contextOptions, screenshotPath, extended) {
       const context = await browser.newContext(contextOptions);
       const homeCspViolations = await installCspTracking(context);
       const homePage = await context.newPage();
@@ -2586,6 +2588,24 @@ async function main() {
       await homePage.goto(url, { waitUntil: 'networkidle' });
       await waitForIdle(homePage);
       const homeNetworkBaseline = homeRequests.length;
+      if (extended) {
+        await homePage.evaluate(() => {
+          window.location.hash = '#/ringkasan';
+        });
+        await homePage.waitForSelector('[data-empty-state="no-reports"]');
+        const noReportsText = normalize(
+          await homePage.locator('[data-empty-state="no-reports"]').innerText(),
+        );
+        assert.match(noReportsText, /No reports yet/i);
+        assert.match(noReportsText, /Add a report/);
+        assert.equal(
+          await homePage.locator('[data-empty-state="no-reports"] a[href="#/laporan"]').count(),
+          1,
+        );
+        await homePage.locator('[data-empty-state="no-reports"] a[href="#/laporan"]').click();
+        await homePage.waitForSelector('#laporan-heading');
+        await waitForIdle(homePage);
+      }
       await homePage.locator('#pdf-input').setInputFiles(homeFiles);
       await waitForCards(homePage, 6);
       await waitForIdle(homePage);
@@ -2667,6 +2687,120 @@ async function main() {
         /Everyday shopping\s+Rp500,000\.00/,
       );
 
+      if (extended) {
+        await homePeriodSelect.selectOption('2026-12');
+        await homePage.waitForFunction(
+          () =>
+            document.querySelector('.home-period-label')?.textContent?.trim() === 'DECEMBER 2026',
+        );
+        await homePage.locator('#home-currency').selectOption('USD');
+        await homePage.waitForFunction(
+          () =>
+            document.querySelector('.home-spending-total')?.textContent?.trim() === 'USD 1,250.00',
+        );
+        assert.equal(
+          normalize(await homePage.locator('.home-net-value').innerText()),
+          '-USD 1,250.00',
+        );
+        assert.equal(normalize(await homePage.locator('.home-cash-in').innerText()), 'USD 0.00');
+        assert.equal(
+          normalize(await homePage.locator('.home-cash-out').innerText()),
+          'USD 1,250.00',
+        );
+        assert.match(
+          normalize(await homePage.locator('.home-shell .sy-catlist').innerText()),
+          /Food & dining\s+USD 1,250\.00/,
+        );
+
+        await homePeriodSelect.selectOption('2026-10');
+        await homePage.waitForSelector('[data-empty-state="no-transactions"]');
+        const noTransactionsText = normalize(
+          await homePage.locator('[data-empty-state="no-transactions"]').innerText(),
+        );
+        assert.match(noTransactionsText, /No transactions for this selection/);
+        assert.match(noTransactionsText, /There are no USD transactions in October 2026\./);
+        assert.match(noTransactionsText, /Change month/);
+        assert.match(noTransactionsText, /Change currency/);
+        await homePage
+          .locator('[data-empty-state="no-transactions"] button')
+          .filter({ hasText: 'Change currency' })
+          .click();
+        assert.equal(await homePage.evaluate(() => document.activeElement?.id), 'home-currency');
+
+        await homePage.locator('#home-currency').selectOption('IDR');
+        await homePeriodSelect.selectOption('2026-12');
+        await homePage.waitForFunction(
+          () =>
+            document.querySelector('.home-spending-total')?.textContent?.trim() === 'Rp47,500.00',
+        );
+
+        await homePage.locator('.sy-rail__item[href="#/transaksi"]').click();
+        await homePage.waitForSelector('#transaksi-heading');
+        const kopiRow = homePage.locator('tr.tx-row').filter({ hasText: 'KOPI DESEMBER SINTETIS' });
+        await kopiRow.waitFor({ state: 'visible' });
+        await kopiRow.locator('.project-trigger').click();
+        const homeTagDialog = homePage.locator('dialog.project-tag-dialog');
+        await homeTagDialog.waitFor({ state: 'visible' });
+        await homeTagDialog.locator('#new-project-tag').fill('Proyek Home');
+        await homeTagDialog.locator('.btn-primary').click();
+        await homeTagDialog.waitFor({ state: 'hidden', timeout: 15000 });
+        await homePage.locator('.app-nav a[href="#/ringkasan"]').click();
+        await homePage.waitForSelector('#home-heading');
+        await homePage.locator('#home-project').selectOption('Proyek Home');
+        await homePage.waitForFunction(
+          () =>
+            document.querySelector('.home-spending-total')?.textContent?.trim() === 'Rp45,000.00',
+        );
+        assert.match(
+          normalize(await homePage.locator('.sy-panel__sub').innerText()),
+          /Project tag: Proyek Home/,
+        );
+        assert.equal(
+          normalize(await homePage.locator('.home-cash-in').innerText()),
+          'Rp8,000,000.00',
+        );
+        assert.equal(
+          normalize(await homePage.locator('.home-cash-out').innerText()),
+          'Rp247,500.00',
+        );
+        assert.equal(await homePage.locator('.sy-catlist .sy-cat').count(), 1);
+        assert.match(
+          normalize(await homePage.locator('.home-shell .sy-catlist').innerText()),
+          /Food & dining\s+Rp45,000\.00/,
+        );
+        assert.match(
+          normalize(await homePage.locator('.sy-filter-note').innerText()),
+          /Cash flow covers all transactions/,
+        );
+
+        await homePeriodSelect.selectOption('2026-11');
+        await homePage.waitForSelector('[data-empty-state="no-project-spending"]');
+        const noProjectText = normalize(
+          await homePage.locator('[data-empty-state="no-project-spending"]').innerText(),
+        );
+        assert.match(noProjectText, /No Spending for project tag "Proyek Home" in November 2026\./);
+        assert.match(noProjectText, /Clear project filter/);
+        assert.equal(
+          normalize(await homePage.locator('.home-cash-in').innerText()),
+          'Rp5,000,000.00',
+        );
+        assert.equal(
+          normalize(await homePage.locator('.home-cash-out').innerText()),
+          'Rp530,000.00',
+        );
+        await homePage.locator('[data-empty-state="no-project-spending"] button').click();
+        await homePage.waitForFunction(
+          () =>
+            document.querySelector('.home-spending-total')?.textContent?.trim() === 'Rp30,000.00',
+        );
+        assert.equal(await homePage.locator('#home-project').inputValue(), 'semua');
+        await homePeriodSelect.selectOption('2026-12');
+        await homePage.waitForFunction(
+          () =>
+            document.querySelector('.home-spending-total')?.textContent?.trim() === 'Rp47,500.00',
+        );
+      }
+
       await homePage.screenshot({ path: screenshotPath, fullPage: true });
       assert.equal(
         homeRequests.length,
@@ -2697,7 +2831,11 @@ async function main() {
       await context.close();
     }
 
-    await verifyHomeFlow({ viewport: { width: 1440, height: 1000 } }, homeDesktopScreenshotPath);
+    await verifyHomeFlow(
+      { viewport: { width: 1440, height: 1000 } },
+      homeDesktopScreenshotPath,
+      true,
+    );
     await verifyHomeFlow(
       {
         viewport: { width: 390, height: 844 },
@@ -2706,6 +2844,7 @@ async function main() {
         hasTouch: true,
       },
       homeMobileScreenshotPath,
+      false,
     );
 
     assert.ok(

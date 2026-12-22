@@ -188,6 +188,40 @@ function renderHome(
   );
 }
 
+function usdReport(): AnalysisReport {
+  return report('usd-des', 'usd-desember.pdf', [
+    statement(
+      [
+        row('2026-12-10', -125_000, 'KOPI USD SINTETIS', 'payment', {
+          amount: money(-125_000, 'USD'),
+        }),
+      ],
+      {
+        currency: 'USD',
+        account: 'Dolar Baru',
+        period: { months: ['2026-12'], raw: 'DESEMBER 2026' },
+      },
+    ),
+  ]);
+}
+
+function reportsWithUsd(): AnalysisReport[] {
+  return [...twoMonthReports(), usdReport()];
+}
+
+function projectRules(reports: AnalysisReport[]): Rules {
+  const events = analyzeEvents(reports, emptyRules()).events;
+  const kopi = events.find(
+    (event) => event.description === 'KOPI KEDAI SINTETIS' && event.date === '2026-12-06',
+  );
+  expect(kopi).toBeDefined();
+  return {
+    ...emptyRules(),
+    projectTags: { [kopi!.id]: 'Proyek A' },
+    projectTagNames: ['Proyek A'],
+  };
+}
+
 describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () => {
   it('default ke bulan terbaru dan menampilkan Net cash flow, Cash in, Cash out, Spending, serta kategori', () => {
     const data = buildHomeData(twoMonthReports());
@@ -310,5 +344,141 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(css).not.toMatch(/(?:linear|radial|conic)-gradient\(/i);
     expect(css).toContain('@media (hover: hover)');
     expect(css).toContain('@media (max-width: 820px)');
+  });
+});
+
+describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', () => {
+  it('memilih mata uang mengubah cash flow, Spending, dan kategori bersama', () => {
+    const reports = reportsWithUsd();
+    const data = buildHomeData(reports, { currency: 'USD' });
+    expect(data.filters.currency).toBe('USD');
+    const html = renderHome(data);
+
+    expect(html).toContain('<option value="USD" selected="">USD</option>');
+    expect(html).toContain('<option value="IDR">IDR</option>');
+    expect(html).toContain('December 2026');
+    expect(html).toContain('USD 1,250.00');
+    expect(html).toContain('-USD 1,250.00');
+    expect(html).toContain('Food &amp; dining');
+    expect(html).toMatch(/Cash in<\/dt><dd[^>]*>USD 0\.00<\/dd>/);
+    expect(html).toMatch(/Cash out<\/dt><dd[^>]*>USD 1,250\.00<\/dd>/);
+    expect(html).not.toContain('Rp');
+  });
+
+  it('filter proyek menyaring Spending dan kategori tanpa mengubah cash flow bulan/mata uang', () => {
+    const reports = reportsWithUsd();
+    const rules = projectRules(reports);
+    const all = buildHomeData(reports, { project: 'semua' }, rules);
+    const filtered = buildHomeData(reports, { project: 'Proyek A' }, rules);
+
+    expect(filtered.summary.expense.totalMinor).toBe(BigInt(rp(45_000)));
+    expect(filtered.summary.cashFlow.combined).toEqual(all.summary.cashFlow.combined);
+    expect(all.summary.expense.totalMinor).toBe(BigInt(rp(72_500)));
+    const html = renderHome(filtered);
+
+    expect(html).toContain('Project tag: Proyek A');
+    expect(html).toMatch(/Total<\/span><strong[^>]*>Rp45,000\.00<\/strong>/);
+    expect(html).toContain('Rp45,000.00');
+    expect(html).not.toContain('Rp25,000.00');
+    expect(html).toContain('Rp8,050,000.00');
+    expect(html).toContain('Rp272,500.00');
+    expect(html).toContain('Cash flow covers all transactions');
+    expect(html).toContain('Clear project filter');
+  });
+
+  it('membedakan belum ada laporan dan menawarkan aksi menambah laporan', () => {
+    const data = buildHomeData(twoMonthReports());
+    const html = renderToStaticMarkup(
+      <HomeView
+        hasReports={false}
+        summary={data.summary}
+        filters={data.filters}
+        filterOptions={data.options}
+        storageStatus="ready"
+        onFiltersChange={() => undefined}
+        onClearProjectFilter={() => undefined}
+      />,
+    );
+    expect(html).toContain('data-empty-state="no-reports"');
+    expect(html).toContain('No reports yet');
+    expect(html).toContain('Add a report');
+    expect(html).toContain('href="#/laporan"');
+    expect(html).not.toContain('Home filters');
+    expect(html).not.toContain('No transactions for this selection');
+    expect(html).not.toContain('No Spending for project tag');
+  });
+
+  it('membedakan bulan/mata uang tanpa transaksi dan menawarkan ganti bulan atau mata uang', () => {
+    const reports = reportsWithUsd();
+    const rules = emptyRules();
+    const data = buildHomeData(reports, { currency: 'USD' });
+    const events = analyzeEvents(reports, rules).events;
+    const ownership = analyzeOwnership(events, rules);
+    const emptySummary = analyzeMonthly({
+      events,
+      rules,
+      ownership,
+      reports,
+      month: '2026-09',
+      currency: 'USD',
+      project: 'semua',
+    });
+    const html = renderToStaticMarkup(
+      <HomeView
+        hasReports
+        summary={emptySummary}
+        filters={{ month: '2026-09', currency: 'USD', project: 'semua' }}
+        filterOptions={{ ...data.options, months: [...data.options.months, '2026-09'].sort() }}
+        storageStatus="ready"
+        onFiltersChange={() => undefined}
+        onClearProjectFilter={() => undefined}
+      />,
+    );
+    expect(html).toContain('data-empty-state="no-transactions"');
+    expect(html).toContain('No transactions for this selection');
+    expect(html).toContain('There are no USD transactions in September 2026.');
+    expect(html).toContain('Change month');
+    expect(html).toContain('Change currency');
+    expect(html).not.toContain('No reports yet');
+    expect(html).not.toContain('No Spending for project tag');
+    expect(html).not.toContain('home-net-value');
+  });
+
+  it('membedakan proyek tanpa Spending dan menawarkan hapus filter proyek', () => {
+    const reports = reportsWithUsd();
+    const rules = projectRules(reports);
+    const base = buildHomeData(reports, {}, rules);
+    const events = analyzeEvents(reports, rules).events;
+    const ownership = analyzeOwnership(events, rules);
+    const emptySummary = analyzeMonthly({
+      events,
+      rules,
+      ownership,
+      reports,
+      month: '2026-12',
+      currency: 'IDR',
+      project: 'Proyek Kosong',
+    });
+    const html = renderToStaticMarkup(
+      <HomeView
+        hasReports
+        summary={emptySummary}
+        filters={{ ...base.filters, project: 'Proyek Kosong' }}
+        filterOptions={{ ...base.options, projectTags: ['Proyek A', 'Proyek Kosong'] }}
+        storageStatus="ready"
+        onFiltersChange={() => undefined}
+        onClearProjectFilter={() => undefined}
+      />,
+    );
+    expect(html).toContain('data-empty-state="no-project-spending"');
+    expect(html).toContain(
+      'No Spending for project tag &quot;Proyek Kosong&quot; in December 2026.',
+    );
+    expect(html).toContain('Clear project filter');
+    expect(html).toContain('Rp8,050,000.00');
+    expect(html).toContain('Rp272,500.00');
+    expect(html).not.toContain('Food &amp; dining');
+    expect(html).not.toContain('No reports yet');
+    expect(html).not.toContain('No transactions for this selection');
   });
 });
