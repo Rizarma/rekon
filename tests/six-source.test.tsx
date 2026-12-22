@@ -15,6 +15,7 @@ import { analyzeMatching, applyMatchesToEvents } from '../src/analysis/matching'
 import { analyzeMonthly } from '../src/analysis/monthly';
 import { analyzeOwnership, withTransferDecision } from '../src/analysis/ownership';
 import { readBatch } from '../src/import';
+import type { Statement } from '../src/model';
 import {
   createStore,
   createStoredReport,
@@ -892,8 +893,19 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
     expect(summary.cashFlow.accounts.some((account) => account.label === 'Dompet Selisih')).toBe(
       false,
     );
-    expect(summary.provisionalReasons.map((reason) => reason.kind)).toEqual(['balance-mismatch']);
-    expect(summary.provisionalReasons[0]?.reportFiles).toEqual([FILE_NAMES.gopayMismatch]);
+    expect(summary.provisionalReasons.map((reason) => reason.kind)).toEqual([
+      'coverage-gap',
+      'balance-mismatch',
+      'billing-cutoff',
+    ]);
+    expect(
+      summary.provisionalReasons.find((reason) => reason.kind === 'balance-mismatch')?.reportFiles,
+    ).toEqual([FILE_NAMES.gopayMismatch]);
+    const billingCutoff = summary.provisionalReasons.find(
+      (reason) => reason.kind === 'billing-cutoff',
+    );
+    expect(billingCutoff?.message).toContain('26 Des 2026');
+    expect(billingCutoff?.reportFiles).toEqual([FILE_NAMES.cardDec]);
     expect(summary.coverage.reportCount).toBe(10);
 
     // Ringkasan USD (dua rekening Jenius).
@@ -1040,6 +1052,64 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
       FILE_NAMES.cardNov,
     );
     expect(november.flow.metrics.expenseMinor).toBe(BigInt(rp(30_000)));
+  });
+
+  it('memperbarui billing-cutoff tagihan kartu tanpa period.endDate saat tagihan lanjutan datang', async () => {
+    const imported = await importFiles(buildDataset());
+    const data = await imported.store.load();
+    const reports = toAnalysisReports(data);
+    const rules = buildRules(reports);
+    const before = runPipeline(reports, rules);
+
+    const cardDecReport = reports.find((report) => report.result.fileName === FILE_NAMES.cardDec);
+    expect(cardDecReport?.result.statements[0]?.billing?.statementDate).toBe('2026-12-26');
+    expect(cardDecReport?.result.statements[0]?.period?.endDate).toBeUndefined();
+
+    const cutoff = before.summary.provisionalReasons.find(
+      (reason) => reason.kind === 'billing-cutoff',
+    );
+    expect(cutoff?.message).toContain('26 Des 2026');
+    expect(cutoff?.reportFiles).toEqual([FILE_NAMES.cardDec]);
+    expect(before.summary.provisionalReasons.some((reason) => reason.kind === 'coverage-gap')).toBe(
+      true,
+    );
+
+    const closureStatement: Statement = {
+      provider: 'Jenius',
+      variant: 'tagihan-bulanan',
+      currency: 'IDR',
+      account: 'Kartu Kredit',
+      cardLast4: '8842',
+      billing: { statementDate: '2027-01-26', billingCycleDay: 26 },
+      period: {
+        months: ['2026-12', '2027-01'],
+        raw: '27/12/2026 - 25/01/2027',
+        startDate: '2026-12-27',
+        endDate: '2027-01-25',
+      },
+      rows: [],
+      warnings: [],
+    };
+    const closureReport: AnalysisReport = {
+      key: 'kartu-januari-sintetis',
+      id: 'kartu-januari-sintetis',
+      result: {
+        fileName: 'jenius-cc-januari-sintetis.pdf',
+        status: 'ok',
+        statements: [closureStatement],
+        warnings: [],
+        pageCount: 2,
+        fingerprint: 'a'.repeat(64),
+        pageFingerprints: ['b'.repeat(64)],
+      },
+    };
+    const after = runPipeline([...reports, closureReport], rules);
+    expect(
+      after.summary.provisionalReasons.some((reason) => reason.kind === 'billing-cutoff'),
+    ).toBe(false);
+    expect(after.summary.provisionalReasons.some((reason) => reason.kind === 'coverage-gap')).toBe(
+      false,
+    );
   });
 
   it('menghasilkan hasil akhir identik untuk urutan impor berbeda (IDR dan USD)', async () => {
@@ -1198,6 +1268,157 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
     ).toEqual([[FILE_NAMES.bcaOverlap]]);
     expect(resultAfterDelete.flow.links.some((link) => link.kind === 'untracked')).toBe(false);
     expect(resultAfterDelete.matchingAnalysis.matchedPairs).toHaveLength(2);
+  });
+
+  it('menghapus GoPay utama menghitung ulang estimasi Gojek, Ringkasan, dan Peta dari sisi tersisa', async () => {
+    const imported = await importFiles(buildDataset());
+    const data = await imported.store.load();
+    const reports = toAnalysisReports(data);
+    const rules = buildRules(reports);
+    await imported.store.saveRules(rules);
+    const gopayReport = data.reports.find((report) => report.result.fileName === FILE_NAMES.gopay);
+    expect(gopayReport).toBeDefined();
+    await imported.store.remove(gopayReport!.id);
+    const after = await createStore(imported.factory).load();
+    expect(after.reports).toHaveLength(12);
+    expect(after.reports.some((report) => report.result.fileName === FILE_NAMES.gopay)).toBe(false);
+    const result = runPipeline(toAnalysisReports(after), after.rules);
+
+    // Sisi GoPay yang tersisa hanya laporan tumpang tindih; semua pesanan Gojek jadi perkiraan.
+    const sharedAfter = result.canonicalEvents.find((event) =>
+      event.externalIds.includes('GP-SHARED-0001'),
+    );
+    expect(sharedAfter?.evidence.map((evidence) => evidence.fileName)).toEqual([
+      FILE_NAMES.gopayOverlap,
+    ]);
+    expect(result.matchingAnalysis.matchedPairs).toHaveLength(0);
+    expect(
+      result.matchingAnalysis.estimates.map((estimate) => [
+        estimate.event.externalIds[0],
+        estimate.event.amount.minor,
+        estimate.separated,
+      ]),
+    ).toEqual([
+      ['ORD-SINTETIS-001', -rp(78_500), false],
+      ['ORD-SINTETIS-002', -rp(45_000), false],
+      ['ORD-SINTETIS-003', -rp(21_000), false],
+    ]);
+    expect(result.canonicalEvents.some((event) => event.matchedOrder !== undefined)).toBe(false);
+    expect(result.ownershipAnalysis.pairs).toHaveLength(2);
+    expect(
+      result.ownershipAnalysis.candidates.map((candidate) => candidate.event.description),
+    ).toEqual(['TRANSFER KE GOPAY']);
+
+    // Ringkasan dan Peta dihitung ulang tanpa belanja GoPay yang sumbernya terhapus.
+    expect(result.summary.expense.totalMinor).toBe(BigInt(rp(322_000)));
+    expect(result.summary.expense.transactionCount).toBe(10);
+    expect(
+      Object.fromEntries(
+        result.summary.expense.categories.map((category) => [
+          category.categoryId,
+          category.amountMinor,
+        ]),
+      ),
+    ).toEqual({
+      'belanja-harian': BigInt(rp(135_000)),
+      'makan-minum': BigInt(rp(85_000)),
+      lainnya: BigInt(rp(57_000)),
+      hiburan: BigInt(rp(35_000)),
+    });
+    expect(result.summary.income.totalMinor).toBe(BigInt(rp(6_250_000)));
+    expect(result.summary.cashFlow.combined).toEqual({
+      inflowMinor: BigInt(rp(6_279_500)),
+      outflowMinor: BigInt(rp(712_000)),
+      netMinor: BigInt(rp(5_567_500)),
+    });
+    expect(result.summary.provisionalReasons.map((reason) => reason.kind)).toEqual([
+      'coverage-gap',
+      'balance-mismatch',
+      'billing-cutoff',
+      'pending-transfers',
+    ]);
+    expect(result.flow.metrics).toEqual({
+      expenseMinor: BigInt(rp(322_000)),
+      internalTransferMinor: BigInt(rp(520_000)),
+      mixedFundingAccountCount: 4,
+    });
+    expect(
+      Object.fromEntries(
+        result.flow.nodes
+          .filter(
+            (node) =>
+              node.kind === 'category' || node.kind === 'untracked' || node.kind === 'interest-fee',
+          )
+          .map((node) => [node.label, node.amountMinor]),
+      ),
+    ).toEqual({
+      'Belanja harian': BigInt(rp(135_000)),
+      'Makan & minum': BigInt(rp(85_000)),
+      Lainnya: BigInt(rp(57_000)),
+      Hiburan: BigInt(rp(35_000)),
+      'Dana belum terlacak': BigInt(rp(200_000)),
+      'Bunga & biaya': BigInt(rp(10_000)),
+    });
+    expect(
+      result.flow.links.some(
+        (link) => link.kind === 'needs-review' && link.amountMinor === BigInt(rp(250_000)),
+      ),
+    ).toBe(true);
+    expect(
+      result.flow.links
+        .filter((link) => link.kind === 'expense')
+        .flatMap((link) => link.transactions)
+        .some((transaction) => transaction.description.includes('Warung Sintetis')),
+    ).toBe(false);
+  });
+
+  it('menghapus Gojek mempertahankan belanja GoPay sebagai transaksi biasa tanpa perkiraan', async () => {
+    const imported = await importFiles(buildDataset());
+    const data = await imported.store.load();
+    const reports = toAnalysisReports(data);
+    const rules = buildRules(reports);
+    await imported.store.saveRules(rules);
+    const gojekReport = data.reports.find((report) => report.result.fileName === FILE_NAMES.gojek);
+    expect(gojekReport).toBeDefined();
+    await imported.store.remove(gojekReport!.id);
+    const after = await createStore(imported.factory).load();
+    expect(after.reports).toHaveLength(12);
+    const result = runPipeline(toAnalysisReports(after), after.rules);
+
+    expect(result.matchingAnalysis.matchedPairs).toHaveLength(0);
+    expect(result.matchingAnalysis.estimates).toEqual([]);
+    expect(result.ownershipAnalysis.candidates).toEqual([]);
+    expect(result.ownershipAnalysis.pairs).toHaveLength(3);
+    const warung = result.canonicalEvents.find(
+      (event) =>
+        event.description === 'PEMBAYARAN QRIS WARUNG SINTETIS' &&
+        event.amount.minor === -rp(78_500),
+    );
+    expect(warung?.evidence.map((evidence) => evidence.fileName)).toEqual([FILE_NAMES.gopay]);
+    expect(warung?.matchedOrder).toBeUndefined();
+
+    expect(result.summary.expense.totalMinor).toBe(BigInt(rp(465_500)));
+    expect(result.summary.expense.transactionCount).toBe(13);
+    expect(result.summary.cashFlow.combined).toEqual({
+      inflowMinor: BigInt(rp(6_279_500)),
+      outflowMinor: BigInt(rp(605_500)),
+      netMinor: BigInt(rp(5_674_000)),
+    });
+    expect(result.summary.provisionalReasons.map((reason) => reason.kind)).toEqual([
+      'coverage-gap',
+      'balance-mismatch',
+      'billing-cutoff',
+    ]);
+    expect(result.flow.metrics).toEqual({
+      expenseMinor: BigInt(rp(465_500)),
+      internalTransferMinor: BigInt(rp(770_000)),
+      mixedFundingAccountCount: 5,
+    });
+    expect(
+      result.flow.nodes.find((node) => node.kind === 'category' && node.label === 'Makan & minum')
+        ?.amountMinor,
+    ).toBe(BigInt(rp(208_500)));
+    expect(result.flow.links.some((link) => link.kind === 'needs-review')).toBe(false);
   });
 
   it('satu sumber saja tetap berguna untuk ringkasan dan peta', async () => {

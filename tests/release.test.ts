@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,12 +69,21 @@ function parseCsp(value: string): Map<string, string[]> {
 
 function externalHosts(text: string): string[] {
   const hosts = new Set<string>();
-  for (const match of text.matchAll(/https?:\/\/([A-Za-z0-9.-]+)/g)) {
+  for (const match of text.matchAll(/(?:https?|wss?):\/\/([A-Za-z0-9.-]+)/g)) {
+    const host = match[1];
+    if (host) hosts.add(host.toLowerCase());
+  }
+  for (const match of text.matchAll(/(?<![:\w])\/\/([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)) {
     const host = match[1];
     if (host) hosts.add(host.toLowerCase());
   }
   return [...hosts].sort();
 }
+
+// Sumber aplikasi hanya boleh menunjuk ke loopback lokal untuk pratinjau/verifikasi.
+const SOURCE_ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost']);
+// index.html memuat namespace SVG inline pada favicon data URL.
+const HTML_ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', 'www.w3.org']);
 
 // Hanya host dokumentasi/namespace yang memang dibawa React dan PDF.js di dalam bundle.
 const BENIGN_BUNDLE_HOSTS = new Set([
@@ -175,24 +185,41 @@ describe('Header privasi build statis (#16)', () => {
 });
 
 describe('Privasi sumber dan distribusi build (#16)', () => {
+  it('mendeteksi host dari http, https, ws, wss, dan URL protocol-relative', () => {
+    expect(
+      externalHosts(
+        'https://a.example ws://b.example wss://c.example //d.example/path // komentar tanpa host',
+      ),
+    ).toEqual(['a.example', 'b.example', 'c.example', 'd.example']);
+  });
+
   it('tidak memuat URL telemetri, analitik, atau kurs daring di kode aplikasi', () => {
-    const sourceFiles = [
-      ...walkFiles(path.join(repoRoot, 'src')),
-      ...walkFiles(path.join(repoRoot, 'public')),
-      ...walkFiles(path.join(repoRoot, 'scripts')),
-      path.join(repoRoot, 'index.html'),
-      path.join(repoRoot, 'vite.config.ts'),
-      path.join(repoRoot, 'package.json'),
-    ].filter((file) => existsSync(file));
+    const sourceFiles: { file: string; allowedHosts: ReadonlySet<string> }[] = [
+      ...walkFiles(path.join(repoRoot, 'src')).map((file) => ({
+        file,
+        allowedHosts: SOURCE_ALLOWED_HOSTS,
+      })),
+      ...walkFiles(path.join(repoRoot, 'public')).map((file) => ({
+        file,
+        allowedHosts: SOURCE_ALLOWED_HOSTS,
+      })),
+      ...walkFiles(path.join(repoRoot, 'scripts')).map((file) => ({
+        file,
+        allowedHosts: SOURCE_ALLOWED_HOSTS,
+      })),
+      { file: path.join(repoRoot, 'index.html'), allowedHosts: HTML_ALLOWED_HOSTS },
+      { file: path.join(repoRoot, 'vite.config.ts'), allowedHosts: SOURCE_ALLOWED_HOSTS },
+      { file: path.join(repoRoot, 'package.json'), allowedHosts: SOURCE_ALLOWED_HOSTS },
+    ].filter(({ file }) => existsSync(file));
 
     const findings: string[] = [];
-    for (const file of sourceFiles) {
+    for (const { file, allowedHosts } of sourceFiles) {
       if (file.endsWith('_headers')) continue;
       const text = readFileSync(file, 'utf8');
       for (const label of findForbiddenEndpoints(text)) {
         findings.push(`${relativeToRoot(file)}: ${label}`);
       }
-      const unknownHosts = externalHosts(text).filter((host) => !BENIGN_BUNDLE_HOSTS.has(host));
+      const unknownHosts = externalHosts(text).filter((host) => !allowedHosts.has(host));
       for (const host of unknownHosts) {
         findings.push(`${relativeToRoot(file)}: host ${host}`);
       }
@@ -200,12 +227,23 @@ describe('Privasi sumber dan distribusi build (#16)', () => {
     expect(findings).toEqual([]);
   });
 
-  it('tidak ada berkas PDF di repositori maupun folder build', () => {
-    const files = walkFiles(repoRoot, new Set(['.git', 'node_modules']));
-    const pdfFiles = files
-      .filter((file) => file.toLowerCase().endsWith('.pdf'))
-      .map(relativeToRoot);
-    expect(pdfFiles).toEqual([]);
+  it('tidak ada berkas PDF di berkas terlacak Git maupun folder build', () => {
+    const trackedFiles = execFileSync('git', ['ls-files', '-z'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    })
+      .split('\0')
+      .filter(Boolean);
+    const trackedPdfCount = trackedFiles.filter((file) =>
+      file.toLowerCase().endsWith('.pdf'),
+    ).length;
+    const distPdfCount = existsSync(distDir)
+      ? walkFiles(distDir).filter((file) => file.toLowerCase().endsWith('.pdf')).length
+      : 0;
+    expect(
+      trackedPdfCount + distPdfCount,
+      'Jumlah berkas PDF di berkas terlacak Git dan dist/ harus 0.',
+    ).toBe(0);
   });
 
   it('header dan aset build cocok serta bebas URL terlarang saat dist tersedia', () => {
@@ -256,7 +294,7 @@ describe('Dokumentasi lokal (#16)', () => {
       'Jenius',
       'GoPay',
       'Gojek',
-      'Rekening Tahapan',
+      'Rekening Tahapan dan Rekening Koran',
       'Rekening Tabungan',
       'Rekening Koran',
       'Format lama',
@@ -298,6 +336,7 @@ describe('Dokumentasi lokal (#16)', () => {
     expect(readme).toContain('dist/_headers');
     expect(readme).toContain('tests/release.test.ts');
     expect(readme).toContain('scripts/verify-browser.mjs');
+    expect(readme).toMatch(/```sh\npnpm run build\npnpm run check\npnpm run verify:browser\n```/);
   });
 
   it('CONTRIBUTING memuat aturan kerahasiaan, penambahan adapter, uji sintetis, dan rujukan', () => {
@@ -337,6 +376,9 @@ describe('Dokumentasi lokal (#16)', () => {
     ]) {
       expect(contributing, `CONTRIBUTING harus memuat ${required}`).toContain(required);
     }
+    expect(contributing).toMatch(
+      /```sh\npnpm run build\npnpm run check\npnpm run verify:browser\n```/,
+    );
   });
 
   it('tidak memuat perintah deploy dan semua skrip pnpm yang dirujuk benar-benar ada', () => {

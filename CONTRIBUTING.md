@@ -22,15 +22,15 @@ Rekon memakai satu adapter untuk setiap **Varian laporan**, sesuai [ADR-0002](do
 - **Uji dampak perubahan.** Jika terkait **Deduplikasi**, periksa bahwa transaksi yang muncul di beberapa laporan dihitung sekali dan semua bukti sumber tetap tersedia. Jika terkait **Pencocokan** GoPay dan Gojek, periksa nominal dari GoPay dan rincian pesanan dari Gojek. Jika terkait **Transfer internal**, periksa bahwa perpindahan antarrekening sendiri tidak menambah **Pengeluaran** gabungan dan biaya administrasinya tetap tercatat sebagai **Pengeluaran**.
 - **Uji privasi dan distribusi.** [`tests/release.test.ts`](tests/release.test.ts) memeriksa agar kode dan hasil build tidak memuat URL telemetri, analitik, atau kurs daring, tidak ada berkas PDF di repositori maupun `dist/`, serta `public/_headers` tetap ketat. Saat mengubah perilaku jaringan atau penyimpanan, perbarui juga [`scripts/verify-browser.mjs`](scripts/verify-browser.mjs); uji browser membaca header dari `dist/_headers`, menerapkannya pada pratinjau lokal, dan memastikan alur impor, analisis, serta koreksi berjalan tanpa permintaan jaringan tambahan, pelanggaran CSP, atau byte PDF di penyimpanan browser.
 
-Pastikan ketiga perintah ini lulus sebelum mengajukan perubahan:
+Pastikan ketiga perintah ini lulus berurutan sebelum mengajukan perubahan:
 
 ```sh
-pnpm run check
 pnpm run build
+pnpm run check
 pnpm run verify:browser
 ```
 
-`pnpm run check` memeriksa kode, format, berkas dan dependensi yang tidak dipakai, tipe, serta pengujian otomatis. `pnpm run verify:browser` memakai build di `dist/` dan membuka pratinjau lokal di port `4173` dengan header keamanan dari `dist/_headers`. Jika Chrome, Edge, atau Chromium tidak terdeteksi, setel `CHROME_PATH` ke lokasi program browser. Gunakan hasil uji sintetis saat membahas perubahan.
+`pnpm run build` membuat build statis terbaru di `dist/`. Setelah itu `pnpm run check` memeriksa kode, format, berkas dan dependensi yang tidak dipakai, tipe, serta pengujian otomatis, termasuk `tests/release.test.ts` yang memeriksa build terbaru. `pnpm run verify:browser` memakai build di `dist/` dan membuka pratinjau lokal di port `4173` dengan header keamanan dari `dist/_headers`. Jika `dist/` belum ada, `tests/release.test.ts` tetap lulus dengan memeriksa berkas sumber saja, tetapi urutan di atas memastikan build selalu ikut diperiksa. Jika Chrome, Edge, atau Chromium tidak terdeteksi, setel `CHROME_PATH` ke lokasi program browser. Gunakan hasil uji sintetis saat membahas perubahan.
 
 ## Rujukan
 

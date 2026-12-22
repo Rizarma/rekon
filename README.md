@@ -4,7 +4,7 @@ Rekon adalah aplikasi yang berjalan lokal di browser untuk menelusuri **Peta ali
 
 | Sumber              | Laporan yang dikenali                               |
 | ------------------- | --------------------------------------------------- |
-| BCA                 | Rekening Tahapan                                    |
+| BCA                 | Rekening Tahapan dan Rekening Koran                 |
 | SeaBank             | Rekening Tabungan dan Rekening Koran                |
 | Rekening Jenius     | Format lama, Format baru, dan E-Statement           |
 | Kartu Kredit Jenius | Format baru dan Tagihan bulanan (Billing Statement) |
@@ -54,18 +54,15 @@ Penyimpanan terpisah menurut protokol, nama host, dan port. Alamat `http://local
 - **Hasil pengujian sintetis** menggambarkan perilaku Rekon pada data buatan. Repositori berisi kode pembuat contoh di memori. Uji browser memakai salinan PDF sintetis sementara di luar repositori.
 - **Validasi privat** kamu lakukan sendiri di komputer dengan berkasmu. Cocokkan periode, jumlah transaksi, dan saldo atau total yang tersedia dengan laporan sumber. Jangan unggah PDF asli atau menyertakan PDF, hasil ekstraksi, maupun data transaksi asli di repositori, tiket, atau log.
 
-Untuk menjalankan pemeriksaan kode dan uji otomatis:
-
-```sh
-pnpm run check
-```
-
-Untuk memeriksa build statis di browser dengan data sintetis:
+Untuk menjalankan pemeriksaan sebelum mengajukan perubahan, jalankan berurutan:
 
 ```sh
 pnpm run build
+pnpm run check
 pnpm run verify:browser
 ```
+
+`pnpm run build` membuat build statis terbaru di `dist/`. Setelah itu `pnpm run check` memeriksa kode, format, tipe, dan uji otomatis, termasuk `tests/release.test.ts` yang memeriksa build terbaru. `pnpm run verify:browser` memeriksa build statis di browser dengan data sintetis. Jika `dist/` belum ada, `tests/release.test.ts` tetap lulus dengan memeriksa berkas sumber saja, tetapi urutan di atas memastikan build selalu ikut diperiksa.
 
 Uji browser membuka pratinjau lokal sendiri di port `4173`, menerapkan header keamanan dari `dist/_headers`, dan memeriksa permintaan jaringan selama impor, analisis, serta koreksi. Uji ini juga memastikan PDF asli tidak disimpan di IndexedDB. Hentikan pratinjau yang sedang berjalan jika memakai port itu. Gunakan Chrome, Edge, atau Chromium. Jika browser tidak terdeteksi, setel `CHROME_PATH` ke lokasi program browser.
 

@@ -61,22 +61,28 @@ function loadPreviewHeaders() {
 }
 
 async function installCspTracking(context) {
+  const violations = [];
+  await context.exposeBinding('__rekonCspViolation', (source, violation) => {
+    violations.push({
+      ...violation,
+      pageUrl: source.page?.url() ?? null,
+    });
+  });
   await context.addInitScript(() => {
-    window.__rekonCspViolations = [];
     document.addEventListener('securitypolicyviolation', (event) => {
-      window.__rekonCspViolations.push({
+      const violation = {
         directive: event.effectiveDirective || event.violatedDirective,
         blockedURI: event.blockedURI,
         sourceFile: event.sourceFile,
         lineNumber: event.lineNumber,
         sample: event.sample,
-      });
+      };
+      if (typeof window.__rekonCspViolation === 'function') {
+        void window.__rekonCspViolation(violation);
+      }
     });
   });
-}
-
-function readCspViolations(page) {
-  return page.evaluate(() => window.__rekonCspViolations ?? []);
+  return violations;
 }
 
 function findBrowser() {
@@ -163,7 +169,7 @@ function readStoreDump(page) {
   );
 }
 
-function assertNoPdfBytesInDump(dump) {
+async function assertNoPdfBytesInDump(page, dump) {
   const serialized = JSON.stringify(dump);
   assert.ok(!serialized.includes('%PDF'), 'Byte PDF tidak boleh tersimpan di IndexedDB.');
   assert.ok(!serialized.includes('JVBERi0'), 'Byte PDF base64 tidak boleh tersimpan.');
@@ -172,6 +178,103 @@ function assertNoPdfBytesInDump(dump) {
   assert.ok(!serialized.includes('"buffer"'), 'Tidak boleh ada buffer biner tersimpan.');
   assert.ok(!serialized.includes('"Uint8Array"'), 'Tidak boleh ada larik byte tersimpan.');
   assert.ok(!serialized.includes('"Blob"'), 'Tidak boleh ada Blob tersimpan.');
+
+  // Periksa objek record hidup langsung di browser, bukan hanya hasil JSON.stringify.
+  const findings = await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('rekon');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const names = ['reports', 'rules', 'meta'];
+          const tx = db.transaction(names, 'readonly');
+          const out = {};
+          tx.oncomplete = () => {
+            db.close();
+            const found = [];
+            const seen = new WeakSet();
+            const note = (path, reason) => found.push(`${path}: ${reason}`);
+            const hasPdfHeader = (bytes) => {
+              for (let index = 0; index <= bytes.length - 4; index += 1) {
+                if (
+                  bytes[index] === 0x25 &&
+                  bytes[index + 1] === 0x50 &&
+                  bytes[index + 2] === 0x44 &&
+                  bytes[index + 3] === 0x46
+                ) {
+                  return true;
+                }
+              }
+              return false;
+            };
+            const scan = (value, path, depth = 0) => {
+              if (value === null || value === undefined) return;
+              if (typeof value === 'string') {
+                if (value.includes('%PDF')) note(path, 'teks %PDF');
+                if (value.includes('JVBERi0')) note(path, 'base64 PDF');
+                if (value.includes('data:application/pdf')) note(path, 'data URL PDF');
+                return;
+              }
+              if (typeof value !== 'object') return;
+              if (value instanceof ArrayBuffer) {
+                note(
+                  path,
+                  hasPdfHeader(new Uint8Array(value)) ? 'ArrayBuffer %PDF' : 'ArrayBuffer',
+                );
+                return;
+              }
+              if (ArrayBuffer.isView(value)) {
+                const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+                note(path, hasPdfHeader(bytes) ? 'view biner %PDF' : 'view biner');
+                return;
+              }
+              if (typeof Blob !== 'undefined' && value instanceof Blob) {
+                note(path, 'Blob');
+                return;
+              }
+              if (value instanceof Date || value instanceof RegExp) return;
+              if (depth > 50 || seen.has(value)) return;
+              seen.add(value);
+              if (Array.isArray(value)) {
+                value.forEach((item, index) => scan(item, `${path}[${index}]`, depth + 1));
+                return;
+              }
+              if (value instanceof Map) {
+                let index = 0;
+                for (const [key, item] of value) {
+                  scan(key, `${path}<key ${index}>`, depth + 1);
+                  scan(item, `${path}<value ${index}>`, depth + 1);
+                  index += 1;
+                }
+                return;
+              }
+              if (value instanceof Set) {
+                let index = 0;
+                for (const item of value) {
+                  scan(item, `${path}<item ${index}>`, depth + 1);
+                  index += 1;
+                }
+                return;
+              }
+              for (const [key, item] of Object.entries(value)) {
+                scan(item, `${path}.${key}`, depth + 1);
+              }
+            };
+            for (const name of names) scan(out[name], name);
+            resolve(found);
+          };
+          tx.onabort = () => reject(tx.error);
+          for (const name of names) {
+            const request = tx.objectStore(name).getAll();
+            request.onsuccess = () => {
+              out[name] = request.result;
+            };
+          }
+        };
+      }),
+  );
+  assert.deepEqual(findings, [], 'Byte PDF atau biner tidak boleh tersimpan di IndexedDB.');
 }
 
 async function activeText(page) {
@@ -286,7 +389,7 @@ async function main() {
 
     browser = await chromium.launch({ executablePath, headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-    await installCspTracking(context);
+    const cspViolations = await installCspTracking(context);
     const page = await context.newPage();
 
     const requests = [];
@@ -738,7 +841,7 @@ async function main() {
     assert.equal(new Set(savedIds).size, 7);
     assert.ok(dump.reports.every((report) => /^[0-9a-f]{64}$/.test(report.fingerprint)));
     assert.ok(dump.reports.every((report) => Array.isArray(report.pageFingerprints)));
-    assertNoPdfBytesInDump(dump);
+    await assertNoPdfBytesInDump(page, dump);
 
     const browserStorage = await page.evaluate(async () => ({
       localStorage: localStorage.length,
@@ -925,7 +1028,7 @@ async function main() {
     );
     assert.equal(requests.length, networkBaseline, 'Viewer halaman tidak boleh memuat jaringan.');
     dump = await readStoreDump(page);
-    assertNoPdfBytesInDump(dump);
+    await assertNoPdfBytesInDump(page, dump);
 
     // Nama berkas sama, isi berbeda: harus ditolak sebagai tidak cocok.
     await page2Button.click();
@@ -1360,7 +1463,7 @@ async function main() {
       'Saldo cocok',
     ]);
     const reloadedDump = await readStoreDump(page);
-    assertNoPdfBytesInDump(reloadedDump);
+    await assertNoPdfBytesInDump(page, reloadedDump);
     assert.equal(reloadedDump.reports.length, 3);
     const storedJenius = reloadedDump.reports.filter((report) =>
       report.fileName.startsWith('jenius-'),
@@ -1438,7 +1541,7 @@ async function main() {
       networkAfterJeniusReload,
       'Impor Jenius tidak boleh memicu permintaan jaringan.',
     );
-    assertNoPdfBytesInDump(await readStoreDump(page));
+    await assertNoPdfBytesInDump(page, await readStoreDump(page));
 
     /* ---------- 12. Jenius Kartu Kredit: metadata, 4 ubin, chip jenis, nominal asal + kurs, muat ulang ---------- */
     await page
@@ -1631,7 +1734,7 @@ async function main() {
     assert.match(ccReloadRow1[3] ?? '', /^-Rp203\.125,00\s*Asal USD 12,50 · kurs Rp16\.250,00$/);
     assert.equal(await ccCardReloaded.locator('.warnings').count(), 0);
     const ccDump = await readStoreDump(page);
-    assertNoPdfBytesInDump(ccDump);
+    await assertNoPdfBytesInDump(page, ccDump);
     assert.equal(ccDump.reports.length, 6);
     const storedCc = ccDump.reports.find((report) => report.fileName === 'jenius-cc-sintetis.pdf');
     assert.ok(storedCc);
@@ -1814,7 +1917,7 @@ async function main() {
     assert.match(gopayReloadRow2[1] ?? '', /GoPay Later\s*ID GP-20261207-0003/);
     assert.match(gopayReloadRow2[6] ?? '', /gopay-desember-sintetis\.pdf\s*Halaman 1\s*Halaman 2$/);
     const gopayDump = await readStoreDump(page);
-    assertNoPdfBytesInDump(gopayDump);
+    await assertNoPdfBytesInDump(page, gopayDump);
     assert.equal(gopayDump.reports.length, 7);
     const storedGoPay = gopayDump.reports.find(
       (report) => report.fileName === 'gopay-desember-sintetis.pdf',
@@ -1991,7 +2094,7 @@ async function main() {
     assert.equal(await cardByFile(page, 'gopay-desember-sintetis.pdf').count(), 1);
 
     const dumpWithGojek = await readStoreDump(page);
-    assertNoPdfBytesInDump(dumpWithGojek);
+    await assertNoPdfBytesInDump(page, dumpWithGojek);
     assert.equal(dumpWithGojek.reports.length, 8);
     const storedGojek = dumpWithGojek.reports.find(
       (report) => report.fileName === 'riwayat-pesanan-gojek-sintetis.pdf',
@@ -2145,11 +2248,7 @@ async function main() {
       networkBeforeAnalysisFlow,
       'Ringkasan bulanan tidak boleh memicu permintaan jaringan tambahan.',
     );
-    assert.deepEqual(
-      await readCspViolations(page),
-      [],
-      'Ringkasan bulanan tidak boleh melanggar CSP.',
-    );
+    assert.deepEqual(cspViolations, [], 'Ringkasan bulanan tidak boleh melanggar CSP.');
 
     // Keputusan tinjauan: gabungkan satu kandidat duplikat Jenius lama/baru.
     await page.locator('.app-nav a[href="#/tinjauan"]').click();
@@ -2232,14 +2331,10 @@ async function main() {
       networkBeforeAnalysisFlow,
       'Alur analisis dan koreksi tidak boleh memicu permintaan jaringan tambahan.',
     );
-    assert.deepEqual(
-      await readCspViolations(page),
-      [],
-      'Alur analisis dan koreksi tidak boleh melanggar CSP.',
-    );
+    assert.deepEqual(cspViolations, [], 'Alur analisis dan koreksi tidak boleh melanggar CSP.');
 
     const finalDump = await readStoreDump(page);
-    assertNoPdfBytesInDump(finalDump);
+    await assertNoPdfBytesInDump(page, finalDump);
     assert.equal(finalDump.reports.length, 7);
     assert.ok(
       finalDump.reports.every((report) => report.fileName.toLowerCase().includes('sintetis')),
@@ -2271,7 +2366,7 @@ async function main() {
       isMobile: true,
       hasTouch: true,
     });
-    await installCspTracking(mobileContext);
+    const mobileCspViolations = await installCspTracking(mobileContext);
     const mobilePage = await mobileContext.newPage();
     const mobileErrors = [];
     mobilePage.on('console', (message) => {
@@ -2323,11 +2418,7 @@ async function main() {
       assert.ok(!mobileGojekText.includes(address));
     }
     assert.deepEqual(mobileErrors, []);
-    assert.deepEqual(
-      await readCspViolations(mobilePage),
-      [],
-      'Tampilan 390px tidak boleh melanggar CSP.',
-    );
+    assert.deepEqual(mobileCspViolations, [], 'Tampilan 390px tidak boleh melanggar CSP.');
     await mobilePage.screenshot({ path: mobileGojekScreenshotPath, fullPage: true });
     await mobileContext.close();
 
@@ -2339,11 +2430,7 @@ async function main() {
     assert.deepEqual(failedRequests, [], 'Ada permintaan jaringan yang gagal atau diblokir.');
     assert.deepEqual(consoleErrors, [], 'Ada error di konsol browser.');
     assert.equal(pageErrors.length, 0, `Kesalahan halaman: ${pageErrors.join(' | ')}`);
-    assert.deepEqual(
-      await readCspViolations(page),
-      [],
-      'Tidak boleh ada pelanggaran Content-Security-Policy.',
-    );
+    assert.deepEqual(cspViolations, [], 'Tidak boleh ada pelanggaran Content-Security-Policy.');
 
     console.log('Verifikasi browser lulus.');
     console.log(`Browser: ${executablePath}`);

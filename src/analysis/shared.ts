@@ -93,6 +93,16 @@ export function statementCoveredDays(statement: Statement, month: string): Set<n
   const days = new Set<number>();
   const start = statement.period?.startDate;
   const end = statement.period?.endDate;
+  // Tagihan kartu tanpa period.endDate hanya membuktikan cakupan sampai tanggal
+  // cetak tagihan, bukan seluruh hari dalam bulan tersebut.
+  const statementDate = statement.billing?.statementDate;
+  const billingCutoff =
+    statementIsCard(statement) &&
+    !end &&
+    statementDate?.startsWith(month) === true &&
+    Number.isInteger(Number(statementDate.slice(8, 10)))
+      ? Math.min(total, Number(statementDate.slice(8, 10)))
+      : undefined;
   if (start && end) {
     const startMonth = start.slice(0, 7);
     const endMonth = end.slice(0, 7);
@@ -106,7 +116,8 @@ export function statementCoveredDays(statement: Statement, month: string): Set<n
     const startMonth = start.slice(0, 7);
     if (startMonth > month) return days;
     const first = startMonth === month ? Number(start.slice(8, 10)) : 1;
-    for (let day = Math.max(1, first); day <= total; day += 1) days.add(day);
+    const last = billingCutoff ?? total;
+    for (let day = Math.max(1, first); day <= last; day += 1) days.add(day);
     return days;
   }
   if (end) {
@@ -120,7 +131,8 @@ export function statementCoveredDays(statement: Statement, month: string): Set<n
     statement.period?.months?.includes(month) ||
     statement.rows.some((row) => row.date.startsWith(month))
   ) {
-    for (let day = 1; day <= total; day += 1) days.add(day);
+    const last = billingCutoff ?? total;
+    for (let day = 1; day <= last; day += 1) days.add(day);
   }
   return days;
 }
