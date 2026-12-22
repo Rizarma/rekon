@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,60 @@ import {
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const distIndex = path.join(repoRoot, 'dist', 'index.html');
+const distHeaders = path.join(repoRoot, 'dist', '_headers');
+
+function loadPreviewHeaders() {
+  assert.ok(
+    existsSync(distHeaders),
+    'dist/_headers belum ada. Jalankan "pnpm run build" lebih dulu.',
+  );
+  const headers = {};
+  let route = null;
+  for (const rawLine of readFileSync(distHeaders, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trimEnd();
+    if (!line.trim()) continue;
+    if (/^\s/.test(line)) {
+      assert.equal(
+        route,
+        '/*',
+        `Aturan header untuk rute ${route ?? '(tanpa rute)'} belum didukung verifikasi browser.`,
+      );
+      const colon = line.indexOf(':');
+      assert.ok(colon > 0, `Baris header tidak valid: ${line}`);
+      const name = line.slice(0, colon).trim().toLowerCase();
+      const value = line.slice(colon + 1).trim();
+      assert.ok(name && value, `Header tidak boleh kosong: ${line}`);
+      headers[name] = value;
+    } else {
+      route = line.trim();
+    }
+  }
+  assert.match(
+    headers['content-security-policy'] ?? '',
+    /default-src 'self'/,
+    'dist/_headers harus memuat Content-Security-Policy ketat.',
+  );
+  return headers;
+}
+
+async function installCspTracking(context) {
+  await context.addInitScript(() => {
+    window.__rekonCspViolations = [];
+    document.addEventListener('securitypolicyviolation', (event) => {
+      window.__rekonCspViolations.push({
+        directive: event.effectiveDirective || event.violatedDirective,
+        blockedURI: event.blockedURI,
+        sourceFile: event.sourceFile,
+        lineNumber: event.lineNumber,
+        sample: event.sample,
+      });
+    });
+  });
+}
+
+function readCspViolations(page) {
+  return page.evaluate(() => window.__rekonCspViolations ?? []);
+}
 
 function findBrowser() {
   const candidates = [
@@ -113,8 +167,11 @@ function assertNoPdfBytesInDump(dump) {
   const serialized = JSON.stringify(dump);
   assert.ok(!serialized.includes('%PDF'), 'Byte PDF tidak boleh tersimpan di IndexedDB.');
   assert.ok(!serialized.includes('JVBERi0'), 'Byte PDF base64 tidak boleh tersimpan.');
+  assert.ok(!serialized.includes('data:application/pdf'), 'Data PDF tidak boleh tersimpan.');
   assert.ok(!serialized.includes('"arrayBuffer"'), 'Tidak boleh ada buffer biner tersimpan.');
   assert.ok(!serialized.includes('"buffer"'), 'Tidak boleh ada buffer biner tersimpan.');
+  assert.ok(!serialized.includes('"Uint8Array"'), 'Tidak boleh ada larik byte tersimpan.');
+  assert.ok(!serialized.includes('"Blob"'), 'Tidak boleh ada Blob tersimpan.');
 }
 
 async function activeText(page) {
@@ -215,27 +272,33 @@ async function main() {
   const gopayScreenshotPath = path.join(workDir, 'rekon-gopay.png');
   const gojekScreenshotPath = path.join(workDir, 'rekon-gojek.png');
   const mobileGojekScreenshotPath = path.join(workDir, 'rekon-gojek-mobile.png');
+  const previewHeaders = loadPreviewHeaders();
   let server;
   let browser;
 
   try {
     server = await preview({
       root: repoRoot,
-      preview: { host: '127.0.0.1', port: 4173, strictPort: true },
+      preview: { host: '127.0.0.1', port: 4173, strictPort: true, headers: previewHeaders },
     });
     const url = server.resolvedUrls?.local?.[0] ?? 'http://127.0.0.1:4173/';
     const origin = new URL(url).origin;
 
     browser = await chromium.launch({ executablePath, headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await installCspTracking(context);
     const page = await context.newPage();
 
     const requests = [];
     const consoleErrors = [];
     const pageErrors = [];
     const failedResponses = [];
+    const failedRequests = [];
     page.on('request', (request) => {
       requests.push({ url: request.url(), method: request.method() });
+    });
+    page.on('requestfailed', (request) => {
+      failedRequests.push(`${request.url()} (${request.failure()?.errorText ?? 'gagal'})`);
     });
     page.on('response', (response) => {
       if (response.status() >= 400) {
@@ -248,7 +311,16 @@ async function main() {
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
     /* ---------- 1. Halaman baru: copy penyimpanan & panel kosong ---------- */
-    await page.goto(url, { waitUntil: 'networkidle' });
+    const initialResponse = await page.goto(url, { waitUntil: 'networkidle' });
+    assert.ok(initialResponse, 'Halaman awal harus bisa dibuka.');
+    const responseHeaders = initialResponse.headers();
+    for (const [name, value] of Object.entries(previewHeaders)) {
+      assert.equal(
+        responseHeaders[name],
+        value,
+        `Header ${name} dari dist/_headers harus diterapkan server pratinjau.`,
+      );
+    }
     await waitForIdle(page);
     assert.match(normalize(await page.locator('h1').innerText()), /Periksa mutasi rekening/);
     assert.match(normalize(await page.locator('.dropzone').innerText()), /Pilih berkas PDF/);
@@ -2032,6 +2104,7 @@ async function main() {
     assert.equal(await page.locator('.estimate-card').count(), 0);
     assert.equal(await page.locator('.estimates-section').count(), 0);
     assert.equal((await readStoreDump(page)).reports.length, 7);
+    const networkBeforeAnalysisFlow = requests.length;
 
     /* ---------- Peta aliran dana (#14): jalur, keyboard, drawer bukti ---------- */
     await page.locator('a[href="#/peta"]').click();
@@ -2053,13 +2126,152 @@ async function main() {
       timeout: 10000,
     });
 
-    /* ---------- 15. Konteks terpisah 390px: hanya perkiraan Gojek, tanpa overflow & tanpa header mutasi ---------- */
+    /* ---------- 16. Analisis & koreksi setelah aset siap: tanpa jaringan, tanpa pelanggaran CSP ---------- */
+    await page.locator('.app-nav a[href="#/ringkasan"]').click();
+    await page.waitForSelector('#ringkasan-heading');
+    await page.waitForSelector('.summary-card--expense .summary-amount');
+    assert.match(
+      normalize(await page.locator('.summary-card--expense .summary-amount').innerText()),
+      /^Rp/,
+    );
+    assert.match(
+      normalize(await page.locator('.summary-card--income .summary-amount').innerText()),
+      /^Rp/,
+    );
+    assert.ok(await page.locator('.summary-card--cashflow').isVisible());
+    assert.ok(await page.locator('.summary-card--untracked').isVisible());
+    assert.equal(
+      requests.length,
+      networkBeforeAnalysisFlow,
+      'Ringkasan bulanan tidak boleh memicu permintaan jaringan tambahan.',
+    );
+    assert.deepEqual(
+      await readCspViolations(page),
+      [],
+      'Ringkasan bulanan tidak boleh melanggar CSP.',
+    );
+
+    // Keputusan tinjauan: gabungkan satu kandidat duplikat Jenius lama/baru.
+    await page.locator('.app-nav a[href="#/tinjauan"]').click();
+    await page.waitForSelector('#tinjauan-heading');
+    const duplicateCard = page
+      .locator('.review-card')
+      .filter({ has: page.locator('button', { hasText: 'Gabungkan' }) })
+      .first();
+    await duplicateCard.waitFor({ state: 'visible' });
+    await duplicateCard.locator('.review-primary').click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#results-live')?.textContent?.trim() ===
+        'Transaksi digabungkan. Semua bukti sumber tersedia.',
+      null,
+      { timeout: 15000 },
+    );
+    await page.waitForFunction(
+      () => document.querySelector('#review-tab-resolved')?.textContent?.includes('(1)') === true,
+      null,
+      { timeout: 15000 },
+    );
+    await page.locator('#review-tab-resolved').click();
+    await page.waitForSelector('.resolved-item');
+    const resolvedReviewText = normalize(await page.locator('.resolved-item').first().innerText());
+    assert.match(resolvedReviewText, /Duplikat/);
+    assert.match(resolvedReviewText, /Transaksi digabungkan\. Semua bukti sumber tersedia\./);
+
+    // Koreksi Kategori dan Penanda proyek pada transaksi yang sama.
+    await page.locator('.app-nav a[href="#/transaksi"]').click();
+    await page.waitForSelector('#transaksi-heading');
+    const correctedRow = page
+      .locator('tr.tx-row')
+      .filter({ has: page.locator('.category-trigger') })
+      .first();
+    await correctedRow.waitFor({ state: 'visible' });
+    await correctedRow.locator('.category-trigger').click();
+    const categoryDialog = page.locator('dialog.category-dialog');
+    await categoryDialog.waitFor({ state: 'visible' });
+    await categoryDialog.locator('input[name="category-choice"][value="hiburan"]').check();
+    await categoryDialog.locator('.btn-primary').click();
+    await categoryDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    assert.match(normalize(await correctedRow.locator('.category-trigger').innerText()), /Hiburan/);
+    assert.match(
+      normalize(await correctedRow.locator('.category-source').innerText()),
+      /Sumber kategori: Koreksi transaksi/,
+    );
+    assert.equal(
+      normalize(await page.locator('#results-live').innerText()),
+      'Kategori untuk transaksi ini disimpan.',
+    );
+
+    await correctedRow.locator('.project-trigger').click();
+    const tagDialog = page.locator('dialog.project-tag-dialog');
+    await tagDialog.waitFor({ state: 'visible' });
+    await tagDialog.locator('#new-project-tag').fill('Proyek Sintetis Browser');
+    await tagDialog.locator('.btn-primary').click();
+    await tagDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    assert.match(
+      normalize(await correctedRow.locator('.project-trigger').innerText()),
+      /Proyek Sintetis Browser/,
+    );
+    assert.equal(
+      normalize(await page.locator('#results-live').innerText()),
+      'Penanda proyek "Proyek Sintetis Browser" disimpan untuk transaksi ini.',
+    );
+    assert.ok(
+      (await textList(page.locator('#filter-project option'))).includes('Proyek Sintetis Browser'),
+      'Penanda proyek baru harus tersedia di filter bersama.',
+    );
+    await page.locator('#filter-project').selectOption('Proyek Sintetis Browser');
+    await page.locator('.app-nav a[href="#/ringkasan"]').click();
+    await page.waitForSelector('.summary-card--expense .project-chip');
+    assert.match(
+      normalize(await page.locator('.summary-card--expense .project-chip').innerText()),
+      /Proyek Sintetis Browser/,
+    );
+    assert.equal(
+      requests.length,
+      networkBeforeAnalysisFlow,
+      'Alur analisis dan koreksi tidak boleh memicu permintaan jaringan tambahan.',
+    );
+    assert.deepEqual(
+      await readCspViolations(page),
+      [],
+      'Alur analisis dan koreksi tidak boleh melanggar CSP.',
+    );
+
+    const finalDump = await readStoreDump(page);
+    assertNoPdfBytesInDump(finalDump);
+    assert.equal(finalDump.reports.length, 7);
+    assert.ok(
+      finalDump.reports.every((report) => report.fileName.toLowerCase().includes('sintetis')),
+      'IndexedDB hanya boleh berisi laporan sintetis pada verifikasi ini.',
+    );
+    const finalRules = finalDump.rules[0]?.value;
+    assert.ok(finalRules, 'Aturan tersimpan harus tersedia setelah koreksi.');
+    assert.equal(Object.keys(finalRules.categoryCorrections ?? {}).length, 1);
+    assert.equal(Object.keys(finalRules.projectTags ?? {}).length, 1);
+    assert.deepEqual(finalRules.projectTagNames, ['Proyek Sintetis Browser']);
+    assert.equal(Object.keys(finalRules.dedupe ?? {}).length, 1);
+    const finalBrowserStorage = await page.evaluate(async () => ({
+      localStorage: localStorage.length,
+      sessionStorage: sessionStorage.length,
+      databases: (await indexedDB.databases()).map((entry) => entry.name),
+      caches: typeof caches === 'undefined' ? 0 : (await caches.keys()).length,
+    }));
+    assert.deepEqual(finalBrowserStorage, {
+      localStorage: 0,
+      sessionStorage: 0,
+      databases: ['rekon'],
+      caches: 0,
+    });
+
+    /* ---------- 17. Konteks terpisah 390px: hanya perkiraan Gojek, tanpa overflow & tanpa header mutasi ---------- */
     const mobileContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 1,
       isMobile: true,
       hasTouch: true,
     });
+    await installCspTracking(mobileContext);
     const mobilePage = await mobileContext.newPage();
     const mobileErrors = [];
     mobilePage.on('console', (message) => {
@@ -2111,6 +2323,11 @@ async function main() {
       assert.ok(!mobileGojekText.includes(address));
     }
     assert.deepEqual(mobileErrors, []);
+    assert.deepEqual(
+      await readCspViolations(mobilePage),
+      [],
+      'Tampilan 390px tidak boleh melanggar CSP.',
+    );
     await mobilePage.screenshot({ path: mobileGojekScreenshotPath, fullPage: true });
     await mobileContext.close();
 
@@ -2119,18 +2336,30 @@ async function main() {
       'Semua permintaan harus ke origin lokal.',
     );
     assert.deepEqual(failedResponses, [], 'Ada sumber daya lokal yang gagal dimuat.');
+    assert.deepEqual(failedRequests, [], 'Ada permintaan jaringan yang gagal atau diblokir.');
     assert.deepEqual(consoleErrors, [], 'Ada error di konsol browser.');
     assert.equal(pageErrors.length, 0, `Kesalahan halaman: ${pageErrors.join(' | ')}`);
+    assert.deepEqual(
+      await readCspViolations(page),
+      [],
+      'Tidak boleh ada pelanggaran Content-Security-Policy.',
+    );
 
     console.log('Verifikasi browser lulus.');
     console.log(`Browser: ${executablePath}`);
     console.log(`URL: ${url}`);
+    console.log(
+      `Header keamanan diterapkan dari dist/_headers: ${Object.keys(previewHeaders).length}`,
+    );
     console.log(`Permintaan jaringan sebelum unggah: ${beforeUploadRequests}`);
     console.log(
       `Permintaan jaringan sesudah unggah batch: ${afterReloadCount - beforeUploadRequests}`,
     );
     console.log(
-      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB, Jenius dua varian (4 blok per berkas, chip mata uang, validasi per blok, muat ulang, blok selisih), Jenius Kartu Kredit (metadata kartu, 4 ubin, chip jenis, nominal asal + kurs, periode lintas tahun, muat ulang), GoPay (GoPay Saldo + GoPay Tabungan, ID terpotong lintas baris & halaman, jam, metode, pill Top-up, validasi ringkasan, muat ulang), Gojek (perkiraan terpisah, AM/PM, layanan & metode, nomor pesanan pulih, tanpa alamat di DOM/IndexedDB, hapus kartu, muat ulang, mode hanya-perkiraan 390px).',
+      `Permintaan jaringan selama analisis & koreksi: ${requests.length - networkBeforeAnalysisFlow}`,
+    );
+    console.log(
+      'Uji: simpan 7 laporan, muat ulang, hapus satu, pilih ulang PDF (cocok/tidak cocok/terkunci), impor ulang identik, kuota penuh + retry otomatis & manual, hapus semua + muat ulang, tanpa byte PDF di IndexedDB, Jenius dua varian (4 blok per berkas, chip mata uang, validasi per blok, muat ulang, blok selisih), Jenius Kartu Kredit (metadata kartu, 4 ubin, chip jenis, nominal asal + kurs, periode lintas tahun, muat ulang), GoPay (GoPay Saldo + GoPay Tabungan, ID terpotong lintas baris & halaman, jam, metode, pill Top-up, validasi ringkasan, muat ulang), Gojek (perkiraan terpisah, AM/PM, layanan & metode, nomor pesanan pulih, tanpa alamat di DOM/IndexedDB, hapus kartu, muat ulang, mode hanya-perkiraan 390px), header CSP diterapkan, Ringkasan bulanan + Peta aliran dana + keputusan tinjauan + koreksi Kategori & Penanda proyek tanpa permintaan jaringan tambahan, tanpa pelanggaran CSP, dan penyimpanan bebas byte PDF.',
     );
     console.log(`Tangkapan layar: ${screenshotPath}`);
     console.log(`Tangkapan layar data tersimpan: ${detailScreenshotPath}`);
