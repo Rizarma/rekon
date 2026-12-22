@@ -27,7 +27,7 @@ import {
 } from '../src/store';
 import { buildFilterOptions, normalizeFilters, type FilterState } from '../src/ui/filters';
 import { PetaView } from '../src/views/PetaView';
-import { RingkasanView } from '../src/views/RingkasanView';
+import { HomeView } from '../src/views/HomeView';
 import { StoredRulesPanel } from '../src/views/StoredRulesPanel';
 import { TransaksiView } from '../src/views/TransaksiView';
 import {
@@ -1493,23 +1493,23 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
     expect(options.projectTags).toEqual(['Proyek Sintetis A']);
 
     const ringkasan = renderToStaticMarkup(
-      <RingkasanView
+      <HomeView
         hasReports
         summary={result.summary}
         filters={filters}
         filterOptions={options}
         storageStatus="ready"
+        internalTransferMinor={result.flow.metrics.internalTransferMinor}
         onFiltersChange={() => undefined}
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(ringkasan).toContain('Rp465.500,00');
-    expect(ringkasan).toContain('Rp6.250.000,00');
-    expect(ringkasan).toContain('Rp605.500,00');
-    expect(ringkasan).toContain('Hasil sementara');
-    expect(ringkasan).toContain(FILE_NAMES.gopayMismatch);
-    expect(ringkasan).toContain('Cakupan laporan');
-    expect(ringkasan).toContain('Dihitung dari 10 laporan');
+    expect(ringkasan).toContain('Monthly overview');
+    expect(ringkasan).toContain('Rp465,500.00');
+    expect(ringkasan).toContain('Rp6,250,000.00');
+    expect(ringkasan).toContain('Rp6,279,500.00');
+    expect(ringkasan).toContain('Rp605,500.00');
+    expect(ringkasan).toContain('Based on 10 reports');
 
     const peta = renderToStaticMarkup(
       <PetaView

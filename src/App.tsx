@@ -104,8 +104,8 @@ import {
 } from './ui/filters';
 import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
+import { HomeView, type HomeTransactionKind } from './views/HomeView';
 import { PetaView } from './views/PetaView';
-import { RingkasanView, type RingkasanTransactionKind } from './views/RingkasanView';
 import { StoredRulesPanel } from './views/StoredRulesPanel';
 import { TinjauanView } from './views/TinjauanView';
 import { TransaksiView, type KindFilter } from './views/TransaksiView';
@@ -1491,7 +1491,7 @@ export default function App() {
     firstViewRenderRef.current = false;
     document.title =
       view === 'ringkasan'
-        ? 'Ringkasan bulanan - Rekon'
+        ? 'Monthly overview - Rekon'
         : view === 'peta'
           ? 'Peta aliran dana - Rekon'
           : view === 'tinjauan'
@@ -1504,7 +1504,7 @@ export default function App() {
       document
         .getElementById(
           view === 'ringkasan'
-            ? 'ringkasan-heading'
+            ? 'home-heading'
             : view === 'peta'
               ? 'peta-heading'
               : view === 'tinjauan'
@@ -1515,6 +1515,14 @@ export default function App() {
         )
         ?.focus();
     }
+  }, [view]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.body.classList.toggle('home-mode', view === 'ringkasan');
+    return () => {
+      document.body.classList.remove('home-mode');
+    };
   }, [view]);
 
   useEffect(() => {
@@ -2254,7 +2262,7 @@ export default function App() {
       setSelectedFlowLinkId(null);
     }
   }, [flowMap.links, selectedFlowLinkId]);
-  const goToTransaksiWithKind = (kind: RingkasanTransactionKind): void => {
+  const goToTransaksiWithKind = (kind: HomeTransactionKind): void => {
     keepTxKindRef.current = true;
     setTxKindFilter(kind);
   };
@@ -2293,40 +2301,43 @@ export default function App() {
   ];
 
   return (
-    <div className={`page${hasData ? ' page--has-data' : ''}`}>
-      <header className="topbar">
-        <a className="brand" href="./" aria-label="Rekon, kembali ke awal">
-          <BrandMark />
-          <span className="brand-name">Rekon</span>
-        </a>
-        <div className="topbar-actions">
-          <span className="privacy-pill">
-            <LockIcon />
-            Diproses di browser ini
-          </span>
-          <button type="button" className="btn-ghost topbar-add" onClick={goToLaporan}>
-            <span aria-hidden="true">+</span> Tambah laporan
-          </button>
-        </div>
-      </header>
-      <AppNav view={view} pendingReview={pendingReviewCount} />
+    <div
+      className={`page${hasData ? ' page--has-data' : ''}${view === 'ringkasan' ? ' page--home' : ''}`}
+    >
+      {view !== 'ringkasan' && (
+        <>
+          <header className="topbar">
+            <a className="brand" href="./" aria-label="Rekon, kembali ke awal">
+              <BrandMark />
+              <span className="brand-name">Rekon</span>
+            </a>
+            <div className="topbar-actions">
+              <span className="privacy-pill">
+                <LockIcon />
+                Diproses di browser ini
+              </span>
+              <button type="button" className="btn-ghost topbar-add" onClick={goToLaporan}>
+                <span aria-hidden="true">+</span> Tambah laporan
+              </button>
+            </div>
+          </header>
+          <AppNav view={view} pendingReview={pendingReviewCount} />
+        </>
+      )}
 
       {view === 'ringkasan' ? (
-        <main>
-          <RingkasanView
-            hasReports={hasData}
-            summary={monthlySummary}
-            filters={effectiveFilters}
-            filterOptions={filterOptions}
-            locked={locked || busyDecision !== null}
-            storageStatus={storageStatus}
-            onFiltersChange={setFilters}
-            onClearProjectFilter={() =>
-              setFilters((previous) => ({ ...previous, project: 'semua' }))
-            }
-            onTransactionLink={goToTransaksiWithKind}
-          />
-        </main>
+        <HomeView
+          hasReports={hasData}
+          summary={monthlySummary}
+          filters={effectiveFilters}
+          filterOptions={filterOptions}
+          locked={locked || busyDecision !== null}
+          storageStatus={storageStatus}
+          internalTransferMinor={flowMap.metrics.internalTransferMinor}
+          onFiltersChange={setFilters}
+          onClearProjectFilter={() => setFilters((previous) => ({ ...previous, project: 'semua' }))}
+          onTransactionLink={goToTransaksiWithKind}
+        />
       ) : view === 'peta' ? (
         <main>
           <PetaView
@@ -2645,13 +2656,15 @@ export default function App() {
         </main>
       )}
 
-      <footer className="footer">
-        <span className="footer-brand">Rekon</span>
-        <span>
-          Semua pembacaan terjadi di browser ini. Tidak ada berkas yang dikirim ke server. Data
-          tersimpan di browser ini sampai Anda menghapusnya.
-        </span>
-      </footer>
+      {view !== 'ringkasan' && (
+        <footer className="footer">
+          <span className="footer-brand">Rekon</span>
+          <span>
+            Semua pembacaan terjadi di browser ini. Tidak ada berkas yang dikirim ke server. Data
+            tersimpan di browser ini sampai Anda menghapusnya.
+          </span>
+        </footer>
+      )}
 
       <div id="results-live" className="sr-only" role="status" aria-live="polite">
         {liveMessage}

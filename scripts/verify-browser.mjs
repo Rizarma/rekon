@@ -20,10 +20,20 @@ import {
   buildSeaBankStatementPdf,
   buildTahapanStatementPdf,
 } from '../tests/support/pdf-fixture.mjs';
+import {
+  buildBcaFixture,
+  buildJeniusCardFixture,
+  buildJeniusFixture,
+  buildSeaBankFixture,
+} from '../tests/support/six-source-fixtures.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const distIndex = path.join(repoRoot, 'dist', 'index.html');
+
+function rp(amount) {
+  return Math.round(amount * 100);
+}
 const distHeaders = path.join(repoRoot, 'dist', '_headers');
 
 function loadPreviewHeaders() {
@@ -368,6 +378,84 @@ async function main() {
     buildGojekOrderHistoryPdf(),
   );
 
+  // Berkas Home Sinyal v2 sintetis: dua bulan, transfer internal, kartu lintas bulan, dan USD.
+  writeFileSync(
+    path.join(workDir, 'home-bca-nov-sintetis.pdf'),
+    buildBcaFixture({
+      periodLabel: 'NOVEMBER 2026',
+      openingMinor: rp(2_000_000),
+      rows: [
+        { date: '2026-11-01', description: 'GAJI NOVEMBER SINTETIS', minor: rp(5_000_000) },
+        { date: '2026-11-10', description: 'PEMBAYARAN KARTU KREDIT', minor: -rp(500_000) },
+        { date: '2026-11-15', description: 'KOPI NOVEMBER SINTETIS', minor: -rp(30_000) },
+      ],
+    }),
+  );
+  writeFileSync(
+    path.join(workDir, 'home-bca-des-sintetis.pdf'),
+    buildBcaFixture({
+      periodLabel: 'DESEMBER 2026',
+      openingMinor: rp(6_470_000),
+      rows: [
+        { date: '2026-12-01', description: 'GAJI DESEMBER SINTETIS', minor: rp(8_000_000) },
+        { date: '2026-12-04', description: 'TRANSFER KE REK-SEABANK-01', minor: -rp(300_000) },
+        { date: '2026-12-04', description: 'ADMIN TRANSFER', minor: -rp(2_500) },
+        { date: '2026-12-06', description: 'KOPI DESEMBER SINTETIS', minor: -rp(45_000) },
+        { date: '2026-12-08', description: 'TARIK TUNAI ATM', minor: -rp(200_000) },
+      ],
+    }),
+  );
+  writeFileSync(
+    path.join(workDir, 'home-seabank-des-sintetis.pdf'),
+    buildSeaBankFixture({
+      openingMinor: rp(1_000_000),
+      rows: [{ date: '2026-12-04', description: 'TERIMA TRANSFER BCA', minor: rp(300_000) }],
+    }),
+  );
+  writeFileSync(
+    path.join(workDir, 'home-jenius-usd-des-sintetis.pdf'),
+    buildJeniusFixture({
+      format: 'baru',
+      periodLabel: '01/12/2026 - 31/12/2026',
+      blocks: [
+        {
+          account: 'Dolar Baru',
+          currency: 'USD',
+          openingMinor: 10_000,
+          rows: [{ date: '2026-12-10', description: 'KOPI LUAR NEGERI SINTETIS', minor: -1_250 }],
+        },
+      ],
+    }),
+  );
+  writeFileSync(
+    path.join(workDir, 'home-kartu-okt-sintetis.pdf'),
+    buildJeniusCardFixture({
+      titleMonth: 'OKTOBER 2026',
+      statementDate: '26 Oktober 2026',
+      dueDate: '11 November 2026',
+      openingMinor: 0,
+      closingMinor: rp(500_000),
+      rows: [
+        {
+          date: '2026-10-20',
+          description: 'BELANJA LINTAS BULAN KARTU',
+          minor: -rp(500_000),
+        },
+      ],
+    }),
+  );
+  writeFileSync(
+    path.join(workDir, 'home-kartu-nov-sintetis.pdf'),
+    buildJeniusCardFixture({
+      titleMonth: 'NOVEMBER 2026',
+      statementDate: '26 November 2026',
+      dueDate: '11 Desember 2026',
+      openingMinor: rp(500_000),
+      closingMinor: 0,
+      rows: [{ date: '2026-11-10', description: 'PEMBAYARAN KARTU KREDIT', minor: rp(500_000) }],
+    }),
+  );
+
   const screenshotPath = path.join(workDir, 'rekon-import.png');
   const detailScreenshotPath = path.join(workDir, 'rekon-data-tersimpan.png');
   const jeniusScreenshotPath = path.join(workDir, 'rekon-jenius.png');
@@ -375,6 +463,8 @@ async function main() {
   const gopayScreenshotPath = path.join(workDir, 'rekon-gopay.png');
   const gojekScreenshotPath = path.join(workDir, 'rekon-gojek.png');
   const mobileGojekScreenshotPath = path.join(workDir, 'rekon-gojek-mobile.png');
+  const homeDesktopScreenshotPath = path.join(workDir, 'rekon-home-sinyal.png');
+  const homeMobileScreenshotPath = path.join(workDir, 'rekon-home-sinyal-mobile.png');
   const previewHeaders = loadPreviewHeaders();
   let server;
   let browser;
@@ -2231,27 +2321,72 @@ async function main() {
 
     /* ---------- 16. Analisis & koreksi setelah aset siap: tanpa jaringan, tanpa pelanggaran CSP ---------- */
     await page.locator('.app-nav a[href="#/ringkasan"]').click();
-    await page.waitForSelector('#ringkasan-heading');
-    await page.waitForSelector('.summary-card--expense .summary-amount');
-    assert.match(
-      normalize(await page.locator('.summary-card--expense .summary-amount').innerText()),
-      /^Rp/,
+    await page.waitForSelector('#home-heading');
+    await page.waitForSelector('.home-net-value');
+    assert.match(normalize(await page.locator('.home-net-value').innerText()), /^[+-]?Rp/);
+    assert.match(normalize(await page.locator('.home-cash-in').innerText()), /^Rp/);
+    assert.match(normalize(await page.locator('.home-cash-out').innerText()), /^Rp/);
+    assert.ok(await page.locator('.sy-untracked').isVisible());
+    assert.ok(await page.locator('.home-spending-total').isVisible());
+    assert.ok(await page.locator('.sy-content .sy-catlist').isVisible());
+    const homePeriod = page.locator('#home-period');
+    const homePeriodValue = await homePeriod.inputValue();
+    const homePeriodOptions = await homePeriod.locator('option').evaluateAll((options) =>
+      options.map((option) => ({
+        value: option.value,
+        label: option.textContent?.trim() ?? '',
+      })),
     );
-    assert.match(
-      normalize(await page.locator('.summary-card--income .summary-amount').innerText()),
-      /^Rp/,
-    );
-    assert.ok(await page.locator('.summary-card--cashflow').isVisible());
-    assert.ok(await page.locator('.summary-card--untracked').isVisible());
+    assert.ok(homePeriodOptions.length >= 1, 'Home harus menampilkan pilihan periode.');
+    const otherPeriod = homePeriodOptions.find((option) => option.value !== homePeriodValue);
+    if (otherPeriod) {
+      await homePeriod.selectOption(otherPeriod.value);
+      await page.waitForFunction(
+        (label) =>
+          document.querySelector('.home-period-label')?.textContent?.trim() === label.toUpperCase(),
+        otherPeriod.label,
+        { timeout: 10000 },
+      );
+      await homePeriod.selectOption(homePeriodValue);
+      await page.waitForFunction(
+        (label) =>
+          document.querySelector('.home-period-label')?.textContent?.trim() === label.toUpperCase(),
+        homePeriodOptions.find((option) => option.value === homePeriodValue)?.label ?? '',
+        { timeout: 10000 },
+      );
+    }
+    const homeVisuals = await page.evaluate(() => {
+      const root = document.querySelector('.home-shell');
+      const issues = [];
+      if (!root) return ['missing home shell'];
+      if (getComputedStyle(document.body).backgroundImage !== 'none') issues.push('body gradient');
+      for (const element of [root, ...root.querySelectorAll('*')]) {
+        for (const pseudo of [null, '::before', '::after']) {
+          const style = getComputedStyle(element, pseudo);
+          if (
+            /gradient\(/i.test(style.backgroundImage) ||
+            /gradient\(/i.test(style.borderImageSource) ||
+            /gradient\(/i.test(style.maskImage ?? '')
+          ) {
+            issues.push(`${element.className || element.tagName} ${pseudo ?? ''} gradient`);
+          }
+        }
+      }
+      if (root.querySelector('linearGradient, radialGradient, conicGradient')) {
+        issues.push('SVG gradient');
+      }
+      return issues;
+    });
+    assert.deepEqual(homeVisuals, [], 'Home tidak boleh memakai gradient.');
     assert.equal(
       requests.length,
       networkBeforeAnalysisFlow,
-      'Ringkasan bulanan tidak boleh memicu permintaan jaringan tambahan.',
+      'Home tidak boleh memicu permintaan jaringan tambahan.',
     );
-    assert.deepEqual(cspViolations, [], 'Ringkasan bulanan tidak boleh melanggar CSP.');
+    assert.deepEqual(cspViolations, [], 'Home tidak boleh melanggar CSP.');
 
     // Keputusan tinjauan: gabungkan satu kandidat duplikat Jenius lama/baru.
-    await page.locator('.app-nav a[href="#/tinjauan"]').click();
+    await page.locator('.sy-inbox-btn').click();
     await page.waitForSelector('#tinjauan-heading');
     const duplicateCard = page
       .locator('.review-card')
@@ -2321,10 +2456,15 @@ async function main() {
     );
     await page.locator('#filter-project').selectOption('Proyek Sintetis Browser');
     await page.locator('.app-nav a[href="#/ringkasan"]').click();
-    await page.waitForSelector('.summary-card--expense .project-chip');
+    await page.waitForSelector('#home-heading');
+    await page.waitForSelector('.sy-panel__sub');
     assert.match(
-      normalize(await page.locator('.summary-card--expense .project-chip').innerText()),
-      /Proyek Sintetis Browser/,
+      normalize(await page.locator('.sy-panel__sub').innerText()),
+      /Project tag: Proyek Sintetis Browser/,
+    );
+    assert.match(
+      normalize(await page.locator('.sy-filter-note').innerText()),
+      /Cash flow covers all transactions/,
     );
     assert.equal(
       requests.length,
@@ -2422,6 +2562,152 @@ async function main() {
     await mobilePage.screenshot({ path: mobileGojekScreenshotPath, fullPage: true });
     await mobileContext.close();
 
+    /* ---------- 18. Home Sinyal v2 (#18): dua bulan, transfer internal, kartu lintas bulan, desktop & mobile ---------- */
+    const homeFiles = [
+      'home-bca-nov-sintetis.pdf',
+      'home-bca-des-sintetis.pdf',
+      'home-seabank-des-sintetis.pdf',
+      'home-jenius-usd-des-sintetis.pdf',
+      'home-kartu-okt-sintetis.pdf',
+      'home-kartu-nov-sintetis.pdf',
+    ].map((name) => path.join(workDir, name));
+
+    async function verifyHomeFlow(contextOptions, screenshotPath) {
+      const context = await browser.newContext(contextOptions);
+      const homeCspViolations = await installCspTracking(context);
+      const homePage = await context.newPage();
+      const homeRequests = [];
+      const homeErrors = [];
+      homePage.on('request', (request) => homeRequests.push(request.url()));
+      homePage.on('console', (message) => {
+        if (message.type() === 'error') homeErrors.push(message.text());
+      });
+      homePage.on('pageerror', (error) => homeErrors.push(error.message));
+      await homePage.goto(url, { waitUntil: 'networkidle' });
+      await waitForIdle(homePage);
+      const homeNetworkBaseline = homeRequests.length;
+      await homePage.locator('#pdf-input').setInputFiles(homeFiles);
+      await waitForCards(homePage, 6);
+      await waitForIdle(homePage);
+      assert.equal(
+        homeRequests.length,
+        homeNetworkBaseline,
+        'Impor berkas Home sintetis tidak boleh memicu permintaan jaringan.',
+      );
+      await homePage.locator('.app-nav a[href="#/ringkasan"]').click();
+      await homePage.waitForSelector('#home-heading');
+      await homePage.waitForSelector('.home-net-value');
+      assert.equal(
+        normalize(await homePage.locator('.home-period-label').innerText()),
+        'DECEMBER 2026',
+      );
+      assert.equal(
+        normalize(await homePage.locator('.home-net-value').innerText()),
+        '+Rp7,752,500.00',
+      );
+      assert.equal(
+        normalize(await homePage.locator('.home-cash-in').innerText()),
+        'Rp8,000,000.00',
+      );
+      assert.equal(normalize(await homePage.locator('.home-cash-out').innerText()), 'Rp247,500.00');
+      assert.equal(
+        normalize(await homePage.locator('.home-spending-total').innerText()),
+        'Rp47,500.00',
+      );
+      assert.match(
+        normalize(await homePage.locator('.home-shell .sy-catlist').innerText()),
+        /Food & dining\s+Rp45,000\.00/,
+      );
+      assert.equal(
+        normalize(await homePage.locator('[data-metric="untracked"]').innerText()),
+        'Rp200,000.00',
+      );
+      const outsideAmounts = await textList(homePage.locator('.sy-other__list li strong'));
+      assert.deepEqual(outsideAmounts, ['Rp300,000.00', 'Rp0.00']);
+
+      const homePeriodSelect = homePage.locator('#home-period');
+      await homePeriodSelect.selectOption('2026-11');
+      await homePage.waitForFunction(
+        () => document.querySelector('.home-period-label')?.textContent?.trim() === 'NOVEMBER 2026',
+      );
+      assert.equal(
+        normalize(await homePage.locator('.home-net-value').innerText()),
+        '+Rp4,470,000.00',
+      );
+      assert.equal(
+        normalize(await homePage.locator('.home-cash-in').innerText()),
+        'Rp5,000,000.00',
+      );
+      assert.equal(normalize(await homePage.locator('.home-cash-out').innerText()), 'Rp530,000.00');
+      assert.equal(
+        normalize(await homePage.locator('.home-spending-total').innerText()),
+        'Rp30,000.00',
+      );
+      assert.match(
+        normalize(await homePage.locator('.home-shell .sy-catlist').innerText()),
+        /Food & dining\s+Rp30,000\.00/,
+      );
+      assert.deepEqual(await textList(homePage.locator('.sy-other__list li strong')), [
+        'Rp0.00',
+        'Rp500,000.00',
+      ]);
+
+      await homePeriodSelect.selectOption('2026-10');
+      await homePage.waitForFunction(
+        () => document.querySelector('.home-period-label')?.textContent?.trim() === 'OCTOBER 2026',
+      );
+      assert.equal(normalize(await homePage.locator('.home-net-value').innerText()), 'Rp0.00');
+      assert.equal(normalize(await homePage.locator('.home-cash-out').innerText()), 'Rp0.00');
+      assert.equal(
+        normalize(await homePage.locator('.home-spending-total').innerText()),
+        'Rp500,000.00',
+      );
+      assert.match(
+        normalize(await homePage.locator('.home-shell .sy-catlist').innerText()),
+        /Everyday shopping\s+Rp500,000\.00/,
+      );
+
+      await homePage.screenshot({ path: screenshotPath, fullPage: true });
+      assert.equal(
+        homeRequests.length,
+        homeNetworkBaseline,
+        'Home tidak boleh memicu permintaan jaringan tambahan.',
+      );
+      assert.ok(
+        homeRequests.every((requestUrl) => new URL(requestUrl).origin === origin),
+        'Home hanya boleh memuat sumber dari origin lokal.',
+      );
+      assert.deepEqual(homeErrors, []);
+      assert.deepEqual(homeCspViolations, [], 'Home tidak boleh melanggar CSP.');
+      await assertNoPdfBytesInDump(homePage, await readStoreDump(homePage));
+      if (contextOptions.viewport.width <= 820) {
+        const mobileHome = await homePage.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          bottomNavVisible:
+            getComputedStyle(document.querySelector('.sy-bottomnav')).display !== 'none',
+          railVisible: getComputedStyle(document.querySelector('.sy-rail')).display !== 'none',
+          heroVisible: document.querySelector('.home-net-value')?.getBoundingClientRect().width > 0,
+        }));
+        assert.equal(mobileHome.scrollWidth, mobileHome.innerWidth);
+        assert.equal(mobileHome.bottomNavVisible, true);
+        assert.equal(mobileHome.railVisible, false);
+        assert.equal(mobileHome.heroVisible, true);
+      }
+      await context.close();
+    }
+
+    await verifyHomeFlow({ viewport: { width: 1440, height: 1000 } }, homeDesktopScreenshotPath);
+    await verifyHomeFlow(
+      {
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 1,
+        isMobile: true,
+        hasTouch: true,
+      },
+      homeMobileScreenshotPath,
+    );
+
     assert.ok(
       requests.every((request) => new URL(request.url).origin === origin),
       'Semua permintaan harus ke origin lokal.',
@@ -2455,6 +2741,8 @@ async function main() {
     console.log(`Tangkapan layar GoPay: ${gopayScreenshotPath}`);
     console.log(`Tangkapan layar Gojek: ${gojekScreenshotPath}`);
     console.log(`Tangkapan layar Gojek 390px: ${mobileGojekScreenshotPath}`);
+    console.log(`Tangkapan layar Home Sinyal: ${homeDesktopScreenshotPath}`);
+    console.log(`Tangkapan layar Home Sinyal 390px: ${homeMobileScreenshotPath}`);
   } catch (error) {
     const failurePath = path.join(workDir, 'rekon-import-gagal.png');
     if (browser) {

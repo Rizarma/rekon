@@ -1,0 +1,314 @@
+import { readFileSync } from 'node:fs';
+
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+
+import { analyzeEvents, type AnalysisReport } from '../src/analysis/events';
+import { analyzeOwnership } from '../src/analysis/ownership';
+import { analyzeMonthly, type MonthlySummaryVM } from '../src/analysis/monthly';
+import {
+  money,
+  type ImportResult,
+  type MutationEntryType,
+  type Row,
+  type Statement,
+} from '../src/model';
+import { emptyRules, type Rules } from '../src/store';
+import { buildFilterOptions, normalizeFilters, type FilterState } from '../src/ui/filters';
+import { HomeView } from '../src/views/HomeView';
+
+function rp(amount: number): number {
+  return Math.round(amount * 100);
+}
+
+function row(
+  date: string,
+  minor: number,
+  description: string,
+  entryType: MutationEntryType,
+  overrides: Partial<Row> = {},
+): Row {
+  return {
+    date,
+    description,
+    kind: minor >= 0 ? 'credit' : 'debit',
+    entryType,
+    amount: money(minor),
+    pages: [1],
+    ...overrides,
+  };
+}
+
+function statement(rows: Row[], overrides: Partial<Statement> = {}): Statement {
+  return {
+    provider: 'Bank Contoh',
+    variant: 'rekening-tahapan',
+    currency: 'IDR',
+    account: 'Rekening Contoh A',
+    period: { months: ['2026-12'], raw: 'DESEMBER 2026' },
+    rows,
+    warnings: [],
+    ...overrides,
+  };
+}
+
+function report(
+  key: string,
+  fileName: string,
+  statements: Statement[],
+  warnings: ImportResult['warnings'] = [],
+): AnalysisReport {
+  const result: ImportResult = {
+    fileName,
+    status: warnings.length > 0 ? 'warning' : 'ok',
+    statements,
+    warnings,
+    pageCount: 2,
+    fingerprint: key.padEnd(64, '4').slice(0, 64),
+    pageFingerprints: ['1'.repeat(64)],
+  };
+  return { key, id: result.fingerprint ?? key, result };
+}
+
+function twoMonthReports(): AnalysisReport[] {
+  return [
+    report('bank-nov', 'bank-november.pdf', [
+      statement(
+        [
+          row('2026-11-01', rp(5_000_000), 'GAJI NOVEMBER', 'transfer'),
+          row('2026-11-06', -rp(30_000), 'KOPI NOVEMBER', 'payment'),
+        ],
+        { account: 'Rekening Utama', period: { months: ['2026-11'], raw: 'NOVEMBER 2026' } },
+      ),
+    ]),
+    report('bank-nov-b', 'bank-november-b.pdf', [
+      statement([], {
+        account: 'Rekening Kedua',
+        period: { months: ['2026-11'], raw: 'NOVEMBER 2026' },
+      }),
+    ]),
+    report('bank-dec', 'bank-desember.pdf', [
+      statement(
+        [
+          row('2026-12-01', rp(8_000_000), 'GAJI DESEMBER', 'transfer'),
+          row('2026-12-02', rp(50_000), 'BUNGA TABUNGAN', 'interest'),
+          row('2026-12-04', -rp(2_500), 'BIAYA ADMINISTRASI', 'fee'),
+          row('2026-12-06', -rp(45_000), 'KOPI KEDAI SINTETIS', 'payment'),
+          row('2026-12-07', -rp(25_000), 'BELANJA TOKO SINTETIS', 'payment'),
+          row(
+            '2026-12-10',
+            -rp(500_000),
+            'TRANSFER KE REK-CONTOH-02 A/N REKENING KEDUA',
+            'transfer',
+          ),
+          row('2026-12-12', -rp(200_000), 'TARIK TUNAI ATM', 'other'),
+        ],
+        { account: 'Rekening Utama', period: { months: ['2026-12'], raw: 'DESEMBER 2026' } },
+      ),
+    ]),
+    report('bank-dec-b', 'bank-desember-b.pdf', [
+      statement(
+        [row('2026-12-10', rp(500_000), 'TRANSFER MASUK DARI REKENING UTAMA', 'transfer')],
+        { account: 'Rekening Kedua', period: { months: ['2026-12'], raw: 'DESEMBER 2026' } },
+      ),
+    ]),
+  ];
+}
+
+function cardReports(): AnalysisReport[] {
+  return [
+    report('kartu-okt', 'kartu-oktober.pdf', [
+      statement([row('2026-10-20', -rp(500_000), 'KOPI KEDAI CONTOH', 'purchase')], {
+        provider: 'Bank Kartu',
+        variant: 'tagihan-bulanan',
+        account: 'Kartu Contoh',
+        billing: { statementDate: '2026-10-26', billingCycleDay: 26 },
+        period: {
+          months: ['2026-10'],
+          raw: '26/09/2026 - 25/10/2026',
+          startDate: '2026-09-26',
+          endDate: '2026-10-25',
+        },
+      }),
+    ]),
+    report('bank-nov', 'bank-november.pdf', [
+      statement([row('2026-11-10', -rp(500_000), 'PEMBAYARAN KARTU KREDIT', 'repayment')], {
+        period: { months: ['2026-11'], raw: 'NOVEMBER 2026' },
+      }),
+    ]),
+  ];
+}
+
+interface HomeData {
+  summary: MonthlySummaryVM;
+  filters: FilterState;
+  options: ReturnType<typeof buildFilterOptions>;
+  reports: AnalysisReport[];
+  rules: Rules;
+}
+
+function buildHomeData(
+  reports: AnalysisReport[],
+  filterOverrides: Partial<FilterState> = {},
+  rules: Rules = emptyRules(),
+): HomeData {
+  const events = analyzeEvents(reports, rules).events;
+  const ownership = analyzeOwnership(events, rules);
+  const options = buildFilterOptions(events, rules, ownership);
+  const filters = normalizeFilters(
+    { month: null, currency: 'IDR', project: 'semua', ...filterOverrides },
+    options,
+  );
+  const summary = analyzeMonthly({
+    events,
+    rules,
+    ownership,
+    reports,
+    month: filters.month ?? '',
+    currency: filters.currency,
+    project: filters.project,
+  });
+  return { summary, filters, options, reports, rules };
+}
+
+function renderHome(
+  data: HomeData,
+  overrides: Partial<Parameters<typeof HomeView>[0]> = {},
+): string {
+  return renderToStaticMarkup(
+    <HomeView
+      hasReports
+      summary={data.summary}
+      filters={data.filters}
+      filterOptions={data.options}
+      onFiltersChange={() => undefined}
+      onClearProjectFilter={() => undefined}
+      {...overrides}
+    />,
+  );
+}
+
+describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () => {
+  it('default ke bulan terbaru dan menampilkan Net cash flow, Cash in, Cash out, Spending, serta kategori', () => {
+    const data = buildHomeData(twoMonthReports());
+    expect(data.filters.month).toBe('2026-12');
+    const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
+
+    expect(html).toContain('Monthly overview');
+    expect(html).toContain('Net cash flow');
+    expect(html).toContain('December 2026');
+    expect(html).toContain('+Rp7,777,500.00');
+    expect(html).toContain('Cash in');
+    expect(html).toContain('Rp8,050,000.00');
+    expect(html).toContain('Cash out');
+    expect(html).toContain('Rp272,500.00');
+    expect(html).toContain('Spending');
+    expect(html).toContain('Rp72,500.00');
+    expect(html).toContain('Food &amp; dining');
+    expect(html).toContain('Rp45,000.00');
+    expect(html).toContain('Everyday shopping');
+    expect(html).toContain('Rp25,000.00');
+    expect(html).toContain('Rp8,000,000.00');
+    expect(html).toContain('Report period');
+    expect(html).toContain('for="home-period"');
+    expect(html).toContain('id="home-period"');
+    expect(html).toContain('>December 2026</option>');
+    expect(html).toContain('>November 2026</option>');
+  });
+
+  it('mengganti bulan mengubah label periode dan seluruh angka utama bersama', () => {
+    const reports = twoMonthReports();
+    const december = renderHome(buildHomeData(reports, { month: '2026-12' }), {
+      internalTransferMinor: BigInt(rp(500_000)),
+    });
+    const november = renderHome(buildHomeData(reports, { month: '2026-11' }), {
+      internalTransferMinor: 0n,
+    });
+
+    expect(december).toContain('December 2026');
+    expect(december).toContain('+Rp7,777,500.00');
+    expect(november).toContain('November 2026');
+    expect(november).not.toContain('+Rp7,777,500.00');
+    expect(november).toContain('+Rp4,970,000.00');
+    expect(november).toContain('Rp5,000,000.00');
+    expect(november).toContain('Rp30,000.00');
+    expect(november).toContain('Rp30,000.00');
+    expect(november).toContain('Food &amp; dining');
+  });
+
+  it('menghitung pembelian kartu Oktober sebagai Spending dan pelunasan November sebagai Cash out', () => {
+    const reports = cardReports();
+    const october = renderHome(buildHomeData(reports, { month: '2026-10' }));
+    expect(october).toContain('October 2026');
+    expect(october).toContain('Rp500,000.00');
+    expect(october).toContain('Food &amp; dining');
+    expect(october).toMatch(/Cash out<\/dt><dd[^>]*>Rp0\.00<\/dd>/);
+
+    const november = renderHome(buildHomeData(reports, { month: '2026-11' }));
+    expect(november).toContain('November 2026');
+    expect(november).toContain('-Rp500,000.00');
+    expect(november).toMatch(/Cash out<\/dt><dd[^>]*>Rp500,000\.00<\/dd>/);
+    expect(november).toContain('Card principal repayment');
+    expect(november).toContain('Rp500,000.00');
+    expect(november).toMatch(/Spending<\/h2>[\s\S]*?Rp0\.00/);
+  });
+
+  it('mengeluarkan Transfer internal dari Cash in/Cash out dan menampilkannya di Outside spending', () => {
+    const data = buildHomeData(twoMonthReports());
+    const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
+
+    expect(html).toContain('Outside spending');
+    expect(html).toContain('Internal transfer');
+    expect(html).toContain('Rp500,000.00');
+    expect(html).toContain('Rp272,500.00');
+    expect(html).toContain('Rp8,050,000.00');
+    expect(html).toContain('Cash flow covers all transactions');
+    expect(html).toContain('Internal transfers are excluded');
+  });
+
+  it('memakai label Inggris, tautan ke laporan/transaksi/Review, dan CSS tanpa gradient', () => {
+    const data = buildHomeData(twoMonthReports());
+    const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
+
+    for (const label of [
+      'Home',
+      'Money flow',
+      'Transactions',
+      'Reports &amp; data',
+      'Reviews',
+      'Net cash flow',
+      'Cash in',
+      'Cash out',
+      'Savings rate',
+      'Untracked funds',
+      'Spending',
+      'Outside spending',
+      'Interest &amp; fees',
+      'Cash flow by account',
+      'View transactions',
+      'Open Review',
+    ]) {
+      expect(html, `Home harus memuat ${label}`).toContain(label);
+    }
+    for (const oldLabel of [
+      'Pengeluaran',
+      'Pemasukan',
+      'Ringkasan bulanan',
+      'Dana belum terlacak',
+    ]) {
+      expect(html).not.toContain(oldLabel);
+    }
+    expect(html).toContain('href="#/ringkasan"');
+    expect(html).toContain('href="#/peta"');
+    expect(html).toContain('href="#/transaksi"');
+    expect(html).toContain('href="#/laporan"');
+    expect(html).toContain('href="#/tinjauan"');
+    expect(html).toContain('aria-current="page"');
+    expect(html).toContain('aria-label="Primary navigation"');
+
+    const css = readFileSync(new URL('../src/views/home-sinyal.css', import.meta.url), 'utf8');
+    expect(css).not.toMatch(/(?:linear|radial|conic)-gradient\(/i);
+    expect(css).toContain('@media (hover: hover)');
+    expect(css).toContain('@media (max-width: 820px)');
+  });
+});

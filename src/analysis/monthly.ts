@@ -38,7 +38,7 @@ type MonthlyProvisionalKind =
 
 type MonthlyReasonAction = 'tambah-laporan' | 'lihat-laporan' | 'buka-tinjauan';
 
-export interface MonthlyProvisionalReason {
+interface MonthlyProvisionalReason {
   kind: MonthlyProvisionalKind;
   message: string;
   action?: MonthlyReasonAction;

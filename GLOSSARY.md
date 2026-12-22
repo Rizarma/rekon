@@ -20,6 +20,10 @@ _Avoid_: Pelacakan setiap rupiah
 Uang yang masuk atau keluar pada tanggal perpindahan kas. Pelunasan pokok kartu mengurangi kas dan utang tanpa menambah **Pengeluaran**.
 _Avoid_: Total belanja
 
+**Arus kas bersih**:
+Selisih kas masuk dan kas keluar dalam satu periode. Dalam ringkasan gabungan, **Transfer internal** dikecualikan dari kedua sisi.
+_Avoid_: Saldo rekening, Pemasukan dikurangi Pengeluaran
+
 **Tanggal belanja**:
 Tanggal transaksi yang menentukan periode **Pengeluaran**, termasuk nilai penuh langganan tahunan.
 _Avoid_: Tanggal cetak tagihan

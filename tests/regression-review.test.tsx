@@ -28,7 +28,7 @@ import {
 import { emptyRules, type Rules } from '../src/store';
 import { AppNav } from '../src/ui/AppNav';
 import { buildFilterOptions } from '../src/ui/filters';
-import { RingkasanView } from '../src/views/RingkasanView';
+import { HomeView } from '../src/views/HomeView';
 import { StoredRulesPanel } from '../src/views/StoredRulesPanel';
 import { TransaksiView } from '../src/views/TransaksiView';
 
@@ -779,10 +779,10 @@ describe('Regresi review: standar dan polish', () => {
     return { summary, filters, options };
   }
 
-  it('RingkasanView memakai copy filter Penanda proyek, status memuat, dan tidak menampilkan "pada ."', () => {
+  it('HomeView memakai label filter Inggris, status memuat, dan empty state tanpa kalimat rusak', () => {
     const data = ringkasanData();
     const html = renderToStaticMarkup(
-      <RingkasanView
+      <HomeView
         hasReports
         summary={data.summary}
         filters={data.filters}
@@ -792,11 +792,13 @@ describe('Regresi review: standar dan polish', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(html.match(/Tidak terpengaruh filter Penanda proyek/g)?.length).toBe(4);
-    expect(html).not.toContain('Tidak terpengaruh filter proyek');
+    expect(html).toContain('Project tag: Proyek A');
+    expect(html).toContain('Cash flow covers all transactions');
+    expect(html).toContain('Clear project filter');
+    expect(html).toContain('Rp8,000,000.00');
 
     const loading = renderToStaticMarkup(
-      <RingkasanView
+      <HomeView
         hasReports={false}
         summary={data.summary}
         filters={data.filters}
@@ -806,12 +808,11 @@ describe('Regresi review: standar dan polish', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(loading).toContain('Memuat laporan tersimpan...');
-    expect(loading).not.toContain('Belum ada laporan untuk diringkas');
-    expect(loading).toMatch(/id="filter-month"[^>]*disabled/);
+    expect(loading).toContain('Loading saved reports...');
+    expect(loading).not.toContain('No reports yet');
 
     const emptyMonth = renderToStaticMarkup(
-      <RingkasanView
+      <HomeView
         hasReports
         summary={{ ...data.summary, month: '', hasMonthCurrencyData: false }}
         filters={{ month: null, currency: 'IDR', project: 'semua' }}
@@ -821,8 +822,9 @@ describe('Regresi review: standar dan polish', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(emptyMonth).not.toContain('pada .');
-    expect(emptyMonth).toContain('Tidak ada transaksi IDR untuk diringkas.');
+    expect(emptyMonth).not.toContain('in .');
+    expect(emptyMonth).toContain('No transactions for this selection');
+    expect(emptyMonth).toContain('There are no IDR transactions in No period.');
   });
 
   it('dropdown Penanda proyek hanya memuat tag yang sedang dipakai transaksi', () => {
