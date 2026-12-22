@@ -698,6 +698,21 @@ body.home-mode {
   color: var(--sy-accent-ink);
 }
 
+/* Anchor buttons and links need higher specificity than `.home-shell a`. */
+.home-shell a.sy-btn {
+  color: var(--sy-text);
+}
+
+.home-shell a.sy-btn--primary {
+  border-color: var(--sy-accent);
+  background-color: var(--sy-accent);
+  color: var(--sy-accent-ink);
+}
+
+.home-shell a.sy-link {
+  color: var(--sy-accent);
+}
+
 @media (hover: hover) {
   .sy-btn--primary:hover:not(:disabled) {
     border-color: #d6ff55;
@@ -764,6 +779,12 @@ body.home-mode {
 
 .sy-empty-state .sy-btn {
   margin-top: 6px;
+}
+
+.sy-empty-state .sy-btn--primary {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 13px;
 }
 
 .sy-empty-actions {

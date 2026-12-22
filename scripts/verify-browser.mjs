@@ -2638,10 +2638,25 @@ async function main() {
         );
         assert.match(noReportsText, /No reports yet/i);
         assert.match(noReportsText, /Add a report/);
-        assert.equal(
-          await homePage.locator('[data-empty-state="no-reports"] a[href="#/laporan"]').count(),
-          1,
+        const noReportsAction = homePage.locator(
+          '[data-empty-state="no-reports"] a.sy-btn--primary[href="#/laporan"]',
         );
+        assert.equal(await noReportsAction.count(), 1);
+        const noReportsActionStyle = await noReportsAction.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return {
+            color: style.color,
+            backgroundColor: style.backgroundColor,
+            minHeight: style.minHeight,
+            fontSize: style.fontSize,
+          };
+        });
+        assert.deepEqual(noReportsActionStyle, {
+          color: 'rgb(11, 15, 5)',
+          backgroundColor: 'rgb(200, 245, 63)',
+          minHeight: '40px',
+          fontSize: '13px',
+        });
         await homePage.locator('[data-empty-state="no-reports"] a[href="#/laporan"]').click();
         await homePage.waitForSelector('#laporan-heading');
         await waitForIdle(homePage);

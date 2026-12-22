@@ -344,6 +344,8 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(css).not.toMatch(/(?:linear|radial|conic)-gradient\(/i);
     expect(css).toContain('@media (hover: hover)');
     expect(css).toContain('@media (max-width: 820px)');
+    expect(css).toMatch(/\.home-shell a\.sy-btn--primary\s*\{[^}]*color:\s*var\(--sy-accent-ink\)/);
+    expect(css).toMatch(/\.sy-empty-state \.sy-btn--primary\s*\{[^}]*min-height:\s*40px/);
   });
 });
 
