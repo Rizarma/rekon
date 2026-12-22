@@ -544,7 +544,7 @@ export function TinjauanView({
                       {remainingCandidates > 0 && (
                         <button
                           type="button"
-                          className="btn-ghost show-more sy-btn show-more"
+                          className="sy-btn sy-btn--ghost show-more"
                           onClick={() => setVisibleDuplicates((count) => count + CANDIDATE_LIMIT)}
                         >
                           Show {remainingCandidates} more candidates
@@ -580,7 +580,7 @@ export function TinjauanView({
                       {remainingMatches > 0 && (
                         <button
                           type="button"
-                          className="btn-ghost show-more sy-btn show-more"
+                          className="sy-btn sy-btn--ghost show-more"
                           onClick={() => setVisibleMatches((count) => count + CANDIDATE_LIMIT)}
                         >
                           Show {remainingMatches} more candidates
@@ -629,7 +629,7 @@ export function TinjauanView({
                       {remainingTransfers > 0 && (
                         <button
                           type="button"
-                          className="btn-ghost show-more sy-btn show-more"
+                          className="sy-btn sy-btn--ghost show-more"
                           onClick={() => setVisibleTransfers((count) => count + CANDIDATE_LIMIT)}
                         >
                           Show {remainingTransfers} more candidates

@@ -1530,7 +1530,7 @@ export default function App() {
     }
     pendingReviewFocusRef.current = false;
     const selector =
-      '.tinjauan-view .review-card .review-primary:not([disabled]), .tinjauan-view .empty-state .btn-primary';
+      '.tinjauan-view .review-card .review-primary:not([disabled]), .tinjauan-view .sy-empty-state .sy-btn--primary';
     document.querySelector<HTMLElement>(selector)?.focus();
   }, [
     view,

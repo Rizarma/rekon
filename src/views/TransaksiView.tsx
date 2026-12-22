@@ -413,7 +413,7 @@ export function TransaksiView({
           {remaining > 0 ? (
             <button
               type="button"
-              className="btn-ghost show-more sy-btn show-more"
+              className="sy-btn sy-btn--ghost show-more"
               onClick={() => {
                 const next = visibleCount + 50;
                 setVisibleCount(next);

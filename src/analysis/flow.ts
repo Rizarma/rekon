@@ -233,7 +233,7 @@ function makeTransaction(
     id: event.id,
     date: event.date,
     ...(event.row.time ? { time: event.row.time } : {}),
-    description: event.description || 'Transaksi',
+    description: event.description || 'Transaction',
     amountMinor: absMinor(event),
     currency: event.amount.currency,
     direction,
@@ -454,7 +454,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
     if (event.kind !== 'debit' || pairedDebitIds.has(event.id)) continue;
     const candidate = ownership.transfers.find((item) => item.id === event.id);
     const destinationKey = candidate?.destinationKey ?? `unresolved:${event.id}`;
-    const destinationLabel = candidate?.destinationLabel ?? 'Rekening tujuan';
+    const destinationLabel = candidate?.destinationLabel ?? 'Destination account';
     const syntheticKey = `dest::${destinationKey}`;
     const fromAccount = ensureAccount(event);
     if (!accounts.has(syntheticKey)) {
@@ -553,7 +553,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
 
   const lookupLabel = (nodeId: string): string =>
     nodeId.startsWith('account:')
-      ? (accounts.get(nodeId.slice('account:'.length))?.label ?? 'Rekening')
+      ? (accounts.get(nodeId.slice('account:'.length))?.label ?? 'Account')
       : nodeId;
 
   for (const [accountKey, list] of incomeBuckets) {

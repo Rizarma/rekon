@@ -33,7 +33,7 @@ export function FilterBar({
         <div className="month-stepper">
           <button
             type="button"
-            className="btn-ghost month-step sy-btn sy-btn--small sy-btn--ghost"
+            className="month-step sy-btn sy-btn--small sy-btn--ghost"
             aria-label="Previous month"
             disabled={disabled || !previousMonth}
             onClick={() => previousMonth && onChange({ ...filters, month: previousMonth })}
@@ -58,7 +58,7 @@ export function FilterBar({
           </span>
           <button
             type="button"
-            className="btn-ghost month-step sy-btn sy-btn--small sy-btn--ghost"
+            className="month-step sy-btn sy-btn--small sy-btn--ghost"
             aria-label="Next month"
             disabled={disabled || !nextMonth}
             onClick={() => nextMonth && onChange({ ...filters, month: nextMonth })}
@@ -111,7 +111,7 @@ export function FilterBar({
         {filters.project !== 'semua' && (
           <button
             type="button"
-            className="btn-ghost filter-clear sy-btn sy-btn--small sy-btn--ghost"
+            className="filter-clear sy-btn sy-btn--small sy-btn--ghost"
             onClick={onClearProject}
             disabled={disabled}
           >
