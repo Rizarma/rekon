@@ -551,6 +551,7 @@ body.sinyal-mode {
 
 /* Home filters sit directly on the page surface, outside any card. */
 .sy-home-filters {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -602,68 +603,152 @@ body.sinyal-mode {
   font-size: 11.5px;
 }
 
-.sy-provisional {
-  padding: 15px 17px;
-  border: 1px solid rgba(255, 180, 84, 0.36);
-  border-left: 2px solid var(--sy-amber);
-  border-radius: 14px;
-  background-color: var(--sy-panel);
+.rk--sinyal .sy-provisional {
+  position: relative;
+  margin-left: auto;
   color: var(--sy-text);
 }
 
-.sy-provisional__head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+.rk--sinyal .sy-provisional__details {
+  position: relative;
 }
 
-.sy-provisional__head > svg {
+.rk--sinyal .sy-provisional__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px 0 11px;
+  border: 1px solid rgba(255, 180, 84, 0.36);
+  border-radius: 8px;
+  background-color: rgba(255, 180, 84, 0.07);
+  color: var(--sy-amber);
+  font-family: var(--sy-font);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.rk--sinyal .sy-provisional__summary::-webkit-details-marker {
+  display: none;
+}
+
+.rk--sinyal .sy-provisional__summary > svg {
+  flex-shrink: 0;
+}
+
+@media (hover: hover) {
+  .rk--sinyal .sy-provisional__summary:hover {
+    border-color: var(--sy-amber);
+    background-color: rgba(255, 180, 84, 0.12);
+  }
+}
+
+.rk--sinyal .sy-provisional__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background-color: rgba(255, 180, 84, 0.16);
+  color: var(--sy-amber);
+  font-family: var(--sy-mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.rk--sinyal .sy-provisional__chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-left: 1px;
+  transition: transform 0.16s ease;
+}
+
+.rk--sinyal .sy-provisional__details[open] .sy-provisional__chevron {
+  transform: rotate(180deg);
+}
+
+.rk--sinyal .sy-provisional__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  width: min(450px, calc(100vw - 48px));
+  padding: 14px 16px 15px;
+  border: 1px solid rgba(255, 180, 84, 0.36);
+  border-left: 2px solid var(--sy-amber);
+  border-radius: 12px;
+  background-color: var(--sy-panel);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+
+.rk--sinyal .sy-provisional__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.rk--sinyal .sy-provisional__head > svg {
   flex-shrink: 0;
   margin-top: 2px;
   color: var(--sy-amber);
 }
 
-.sy-provisional__head h2 {
-  margin: 3px 0 0;
+.rk--sinyal .sy-provisional__head h2 {
+  margin: 0;
   color: var(--sy-text);
-  font-size: 16px;
+  font-size: 13.5px;
   font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
-.sy-provisional__list {
+.rk--sinyal .sy-provisional__list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin: 10px 0 0 26px;
-  padding: 0 0 0 16px;
+  gap: 6px;
+  margin: 8px 0 0 23px;
+  padding: 0 0 0 14px;
   color: var(--sy-muted);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 11px;
+  line-height: 1.45;
 }
 
-.sy-provisional__list li::marker {
+.rk--sinyal .sy-provisional__list li::marker {
   color: var(--sy-amber);
 }
 
-.sy-provisional__list p {
+.rk--sinyal .sy-provisional__list p {
   margin: 0;
 }
 
-.sy-provisional__files {
-  margin-top: 3px !important;
+.rk--sinyal .sy-provisional__files {
+  margin-top: 2px !important;
   color: var(--sy-faint);
   font-family: var(--sy-mono);
-  font-size: 9.5px;
+  font-size: 8.5px;
   letter-spacing: 0.01em;
 }
 
-.sy-provisional__actions {
+.rk--sinyal .sy-provisional__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0 0 26px;
+  gap: 6px;
+  margin: 11px 0 0 23px;
+}
+
+.rk--sinyal .sy-provisional__actions .sy-btn {
+  height: 30px;
+  min-height: 30px;
 }
 
 /* Buttons & states --------------------------------------------------- */
@@ -4507,6 +4592,46 @@ body.sinyal-mode {
   .rk--sinyal .sy-home-filters .sy-clear-filter {
     height: 44px;
     min-height: 44px;
+  }
+
+  .rk--sinyal .sy-provisional {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+
+  .rk--sinyal .sy-provisional__summary {
+    display: flex;
+    justify-content: flex-start;
+    width: 100%;
+    height: 44px;
+    padding: 0 12px;
+  }
+
+  .rk--sinyal .sy-provisional__chevron {
+    margin-left: auto;
+  }
+
+  .rk--sinyal .sy-provisional__panel {
+    position: static;
+    width: 100%;
+    margin-top: 8px;
+    padding: 13px 13px 14px;
+    box-shadow: none;
+  }
+
+  .rk--sinyal .sy-provisional__list {
+    margin-left: 20px;
+    padding-left: 13px;
+  }
+
+  .rk--sinyal .sy-provisional__actions {
+    margin-left: 20px;
+  }
+
+  .rk--sinyal .sy-provisional__actions .sy-btn {
+    flex: 1 1 auto;
+    height: 40px;
+    min-height: 40px;
   }
 
   .rk--sinyal .sy-filter-field {

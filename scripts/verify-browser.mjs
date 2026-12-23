@@ -835,6 +835,102 @@ async function main() {
       border: '0px',
       padding: '0px',
     });
+
+    /* ---------- Home desktop: compact provisional totals chip ---------- */
+    const provisionalSummary = page.locator('.sy-provisional__summary');
+    assert.equal(await provisionalSummary.count(), 1);
+    assert.equal(
+      await page.locator('.sy-provisional__details').evaluate((node) => node.open),
+      false,
+    );
+    assert.equal(await page.locator('.sy-provisional__panel').isVisible(), false);
+    const provisionalMetrics = await page.evaluate(() => {
+      const summary = document.querySelector('.sy-provisional__summary');
+      const select = document.querySelector('#home-currency');
+      const filters = document.querySelector('.sy-home-filters');
+      if (!summary || !select || !filters) return null;
+      const summaryBox = summary.getBoundingClientRect();
+      const selectBox = select.getBoundingClientRect();
+      const filtersBox = filters.getBoundingClientRect();
+      return {
+        height: summaryBox.height,
+        bottomDelta: Math.abs(summaryBox.bottom - selectBox.bottom),
+        rightDelta: Math.abs(summaryBox.right - filtersBox.right),
+      };
+    });
+    assert.ok(provisionalMetrics, 'Home should render a provisional totals chip.');
+    assert.ok(
+      provisionalMetrics.height >= 33.5 && provisionalMetrics.height <= 34.5,
+      `Provisional chip height should be 34px, got ${provisionalMetrics.height.toFixed(1)}px.`,
+    );
+    assert.ok(
+      provisionalMetrics.bottomDelta < 2,
+      'Provisional chip should share the filter row with the Currency dropdown.',
+    );
+    assert.ok(
+      provisionalMetrics.rightDelta < 1,
+      'Provisional chip should be right-aligned in the filter row.',
+    );
+    assert.match(normalize(await provisionalSummary.innerText()), /Provisional totals/);
+    const provisionalCount = Number(
+      normalize(await page.locator('.sy-provisional__count').innerText()),
+    );
+    assert.ok(provisionalCount > 0, 'Provisional chip should show the number of reasons.');
+
+    await provisionalSummary.click();
+    await page.locator('.sy-provisional__panel').waitFor({ state: 'visible' });
+    assert.equal(
+      await page.locator('.sy-provisional__details').evaluate((node) => node.open),
+      true,
+    );
+    assert.equal(await page.locator('.sy-provisional__list li').count(), provisionalCount);
+    const provisionalPanelText = normalize(
+      await page.locator('.sy-provisional__panel').innerText(),
+    );
+    assert.match(provisionalPanelText, /Some figures may still change/);
+    assert.match(provisionalPanelText, /Affected files:/);
+    assert.match(provisionalPanelText, /View source reports|Add a report|Open Review/);
+    const provisionalPanelPosition = await page
+      .locator('.sy-provisional__panel')
+      .evaluate((node) => {
+        const panelBox = node.getBoundingClientRect();
+        const heroBox = document.querySelector('.sy-hero-row')?.getBoundingClientRect();
+        return {
+          position: getComputedStyle(node).position,
+          overlaysContent: heroBox ? panelBox.bottom > heroBox.top : false,
+        };
+      });
+    assert.equal(provisionalPanelPosition.position, 'absolute');
+    assert.equal(
+      provisionalPanelPosition.overlaysContent,
+      true,
+      'Open provisional panel should not push the Home content down.',
+    );
+    await assertNoGradients(page, 'Desktop Home provisional panel');
+    await assertContrast(page, 'Desktop Home provisional panel');
+    await page.screenshot({
+      path: path.join(workDir, 'rekon-home-desktop-provisional-open.png'),
+      fullPage: true,
+    });
+
+    await page.keyboard.press('Escape');
+    await page.locator('.sy-provisional__panel').waitFor({ state: 'hidden' });
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.className ?? ''),
+      'sy-provisional__summary',
+    );
+
+    await provisionalSummary.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.sy-provisional__panel').waitFor({ state: 'visible' });
+    await page.locator('#home-heading').click();
+    await page.locator('.sy-provisional__panel').waitFor({ state: 'hidden' });
+    await provisionalSummary.focus();
+    await page.keyboard.press('Space');
+    await page.locator('.sy-provisional__panel').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    await page.locator('.sy-provisional__panel').waitFor({ state: 'hidden' });
+
     await assertNoHorizontalOverflow(page, 'Desktop Home');
     await assertNoGradients(page, 'Desktop Home');
     await assertContrast(page, 'Desktop Home');
@@ -1820,13 +1916,58 @@ async function main() {
     assert.equal(await mobilePage.locator('.sy-home-filters').count(), 1);
     assert.equal(await mobilePage.locator('.sy-home-filters .sy-filter-field').count(), 2);
     assert.equal(await mobilePage.locator('.sy-filter-note').count(), 0);
+    const mobileProvisional = mobilePage.locator('.sy-provisional__summary');
+    assert.equal(await mobileProvisional.count(), 1);
+    const mobileProvisionalBox = await mobileProvisional.evaluate((node) => {
+      const summaryBox = node.getBoundingClientRect();
+      const filtersBox = node.closest('.sy-home-filters')?.getBoundingClientRect();
+      return {
+        height: summaryBox.height,
+        width: summaryBox.width,
+        filtersWidth: filtersBox?.width ?? 0,
+      };
+    });
+    assert.ok(
+      mobileProvisionalBox.height >= 43.5 && mobileProvisionalBox.height <= 44.5,
+      `Mobile provisional chip should be 44px tall, got ${mobileProvisionalBox.height.toFixed(1)}px.`,
+    );
+    assert.ok(
+      Math.abs(mobileProvisionalBox.width - mobileProvisionalBox.filtersWidth) < 1,
+      'Mobile provisional chip should span the filter row.',
+    );
     await assertNoHorizontalOverflow(mobilePage, 'Mobile Home');
     await assertNoGradients(mobilePage, 'Mobile Home');
     await assertContrast(mobilePage, 'Mobile Home');
     await assertTouchTargets(mobilePage, 'Mobile Home', [
       '.sy-bottomnav__item',
       '.sy-home-filters .sy-select',
+      '.sy-provisional__summary',
     ]);
+
+    await mobileProvisional.click();
+    await mobilePage.locator('.sy-provisional__panel').waitFor({ state: 'visible' });
+    assert.equal(
+      await mobilePage.locator('.sy-provisional__details').evaluate((node) => node.open),
+      true,
+    );
+    const mobileProvisionalPanelStyle = await mobilePage
+      .locator('.sy-provisional__panel')
+      .evaluate((node) => {
+        const style = getComputedStyle(node);
+        return { position: style.position, boxShadow: style.boxShadow };
+      });
+    assert.equal(mobileProvisionalPanelStyle.position, 'static');
+    assert.equal(mobileProvisionalPanelStyle.boxShadow, 'none');
+    await mobilePage.screenshot({
+      path: path.join(workDir, 'rekon-home-mobile-provisional-open.png'),
+      fullPage: true,
+    });
+    await assertNoHorizontalOverflow(mobilePage, 'Mobile Home provisional panel');
+    await assertNoGradients(mobilePage, 'Mobile Home provisional panel');
+    await assertContrast(mobilePage, 'Mobile Home provisional panel');
+    await mobilePage.keyboard.press('Escape');
+    await mobilePage.locator('.sy-provisional__panel').waitFor({ state: 'hidden' });
+
     await mobilePage.screenshot({
       path: path.join(workDir, 'rekon-home-mobile.png'),
       fullPage: true,

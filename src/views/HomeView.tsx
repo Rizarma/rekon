@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { MonthlySummaryVM } from '../analysis/monthly';
 import type { StorageStatus } from '../Data';
 import type { FilterOptions, FilterState } from '../ui/filters';
@@ -146,6 +147,114 @@ function provisionalCopy(reason: ProvisionalReason, summary: MonthlySummaryVM): 
 
 function categoryMeta(categoryId: string, fallbackName: string): { label: string; color: string } {
   return CATEGORY_META[categoryId] ?? { label: fallbackName, color: 'var(--sy-cat-other)' };
+}
+
+interface ProvisionalActions {
+  addReport: boolean;
+  viewSource: boolean;
+  review: boolean;
+}
+
+function ProvisionalDetails({
+  summary,
+  actions,
+}: {
+  summary: MonthlySummaryVM;
+  actions: ProvisionalActions;
+}) {
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const details = detailsRef.current;
+    if (!details) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (details.open && !details.contains(event.target as Node)) {
+        details.open = false;
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && details.open) {
+        details.open = false;
+        details.querySelector<HTMLElement>('summary')?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  return (
+    <section
+      className="sy-provisional"
+      data-provisional="true"
+      aria-labelledby="home-provisional-title"
+    >
+      <details className="sy-provisional__details" ref={detailsRef}>
+        <summary className="sy-provisional__summary">
+          <CircleAlertIcon size={14} />
+          <span>Provisional totals</span>
+          <span className="sy-provisional__count">{summary.provisionalReasons.length}</span>
+          <span className="sr-only">reasons</span>
+          <svg
+            className="sy-provisional__chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <div
+          className="sy-provisional__panel"
+          role="region"
+          aria-label="Provisional totals details"
+        >
+          <div className="sy-provisional__head">
+            <CircleAlertIcon size={15} />
+            <h2 id="home-provisional-title">Some figures may still change</h2>
+          </div>
+          <ul className="sy-provisional__list">
+            {summary.provisionalReasons.map((reason, index) => (
+              <li key={`${reason.kind}-${index}`}>
+                <p>{provisionalCopy(reason, summary)}</p>
+                {reason.reportFiles && reason.reportFiles.length > 0 && (
+                  <p className="sy-provisional__files">
+                    Affected files: {reportFilesSummary(reason.reportFiles)}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+          {(actions.addReport || actions.viewSource || actions.review) && (
+            <div className="sy-provisional__actions">
+              {actions.addReport && (
+                <a className="sy-btn sy-btn--small" href="#/laporan">
+                  Add a report
+                </a>
+              )}
+              {actions.viewSource && (
+                <a className="sy-btn sy-btn--small" href="#/laporan">
+                  View source reports
+                </a>
+              )}
+              {actions.review && (
+                <a className="sy-btn sy-btn--small" href="#/tinjauan">
+                  Open Review
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      </details>
+    </section>
+  );
 }
 
 function ArrowDownRightIcon({ size = 14 }: { size?: number }) {
@@ -354,6 +463,9 @@ export function HomeView({
                 Clear project filter
               </button>
             )}
+            {summary.provisionalReasons.length > 0 && (
+              <ProvisionalDetails summary={summary} actions={reasonActions} />
+            )}
           </div>
 
           {unavailable && (
@@ -361,53 +473,6 @@ export function HomeView({
               <strong>Browser storage is unavailable.</strong>
               <p>Changes last only until this tab closes.</p>
             </div>
-          )}
-
-          {summary.provisionalReasons.length > 0 && (
-            <section
-              className="sy-provisional"
-              data-provisional="true"
-              aria-labelledby="home-provisional-title"
-            >
-              <div className="sy-provisional__head">
-                <CircleAlertIcon size={16} />
-                <div>
-                  <span className="sy-eyebrow sy-eyebrow--amber">Provisional totals</span>
-                  <h2 id="home-provisional-title">Some figures may still change</h2>
-                </div>
-              </div>
-              <ul className="sy-provisional__list">
-                {summary.provisionalReasons.map((reason, index) => (
-                  <li key={`${reason.kind}-${index}`}>
-                    <p>{provisionalCopy(reason, summary)}</p>
-                    {reason.reportFiles && reason.reportFiles.length > 0 && (
-                      <p className="sy-provisional__files">
-                        Affected files: {reportFilesSummary(reason.reportFiles)}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {(reasonActions.addReport || reasonActions.viewSource || reasonActions.review) && (
-                <div className="sy-provisional__actions">
-                  {reasonActions.addReport && (
-                    <a className="sy-btn" href="#/laporan">
-                      Add a report
-                    </a>
-                  )}
-                  {reasonActions.viewSource && (
-                    <a className="sy-btn" href="#/laporan">
-                      View source reports
-                    </a>
-                  )}
-                  {reasonActions.review && (
-                    <a className="sy-btn" href="#/tinjauan">
-                      Open Review
-                    </a>
-                  )}
-                </div>
-              )}
-            </section>
           )}
 
           {!summary.hasMonthCurrencyData ? (

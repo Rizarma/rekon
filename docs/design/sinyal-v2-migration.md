@@ -291,3 +291,33 @@ Rute: `#/tinjauan`. Termasuk tiga kartu review dan `RememberAccountDialog`.
 - Mode terang atau pengaturan tema.
 - Grafik Home, perbandingan antarbulan, dan antrean Review di Home (tetap pekerjaan lanjutan #17).
 - Penggantian stack atau penambahan dependency UI baru.
+
+## Pembaruan: Provisional totals ringkas di Home
+
+Permintaan lanjutan: di desktop, Provisional totals tidak lagi berupa panel lebar penuh di bawah filter. Peringatan menjadi satu chip amber di baris yang sama dengan dropdown Currency dan Project tag, sehingga kartu Net cash flow naik dan ruang vertikal lebih hemat. Semua alasan, berkas terdampak, dan tautan aksi tetap tersedia saat chip dibuka.
+
+### Anatomi dan perilaku
+
+- Struktur: `<section className="sy-provisional" data-provisional="true">` tetap dipertahankan, di dalamnya `<details className="sy-provisional__details">` dengan `<summary>` sebagai chip dan panel detail di bawahnya. Letakkan section ini sebagai anak terakhir `.sy-home-filters`.
+- Summary berisi ikon peringatan 14px, label `Provisional totals`, pill jumlah alasan, teks tersembunyi `reasons` untuk pembaca layar, dan chevron yang berputar 180 derajat saat terbuka. Semua teks alasan dan tautan aksi tetap dirender di DOM agar tes statis yang ada tetap lulus.
+- Desktop (>= 821px): `.sy-home-filters { position: relative; }`. `.sy-provisional { position: relative; margin-left: auto; }`. Chip setinggi `34px`, sama dengan select. Panel detail `position: absolute; right: 0; top: calc(100% + 8px); width: min(450px, calc(100vw - 48px)); z-index: 20;`, jadi tidak mendorong layout dan hanya menimpa konten di bawahnya saat dibuka.
+- Ponsel (<= 820px): `.sy-provisional { flex: 1 1 100%; margin-left: 0; }`. Summary menjadi baris penuh setinggi `44px` dengan chevron di kanan. Panel detail kembali `position: static`, lebar penuh, `margin-top: 8px`, tanpa bayangan.
+- Interaksi: `<details>/<summary>` native untuk Enter/Space dan pembaca layar. Esc menutup panel dan mengembalikan fokus ke summary. Klik di luar panel menutup panel. Saat tidak ada alasan sementara, section tidak dirender sama sekali.
+
+### Visual
+
+- Chip: border `1px solid rgba(255,180,84,.36)`, latar `rgba(255,180,84,.07)`, teks `--sy-amber`, radius `8px`, font `11.5px/600`, padding `0 10px 0 11px`, gap `7px`. Hover: border `--sy-amber`, latar `rgba(255,180,84,.12)`. Fokus memakai outline lime global `2px`.
+- Pill jumlah: `min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: rgba(255,180,84,.16); font-family: var(--sy-mono); font-size: 9px; font-weight: 600;`.
+- Panel: latar `--sy-panel`, border `1px solid rgba(255,180,84,.36)`, border kiri `2px solid var(--sy-amber)`, radius `12px`, padding `14px 16px 15px`, bayangan `0 14px 36px rgba(0,0,0,.5)` di desktop.
+- Judul panel `Some figures may still change` `13.5px/600`; daftar alasan `11px`, warna `--sy-muted`, marker amber; berkas terdampak memakai mono `8.5px`, warna `--sy-faint`; tombol aksi memakai `.sy-btn--small` setinggi `30px` di desktop dan `40px` di ponsel.
+
+### Kriteria lulus
+
+- Dengan alasan sementara di desktop, Home menampilkan satu chip `34px` di baris yang sama dengan Currency dan Project tag, di kanan. Tidak ada panel provisional lebar penuh di keadaan tertutup; Net cash flow langsung terlihat di bawah baris filter.
+- Klik, Enter, atau Space membuka panel berisi semua alasan, `Affected files:`, dan tautan aksi yang sesuai konteks (`Add a report`, `View source reports`, `Open Review`). Esc dan klik di luar menutup panel, fokus kembali ke summary.
+- Dengan filter proyek aktif, `Clear project filter` tetap tampil di dekat dropdown dan chip tetap di baris yang sama; jika ruang tidak cukup, chip boleh turun baris tetapi tetap rata kanan.
+- Di ponsel 360px, chip menjadi baris penuh `44px` di bawah filter dan panel terbuka di bawahnya tanpa overflow horizontal.
+- Tanpa alasan sementara, chip tidak muncul. `data-provisional="true"`, semua teks alasan, dan tes `tests/home-sinyal.test.tsx` tetap lulus.
+- Tidak ada gradient, kontras AA, dan fokus terlihat.
+
+Mockup acuan: `C:\Users\rizar\OpenBot\Shared\rekon-home-provisional-compact-preview.html`.

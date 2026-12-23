@@ -508,8 +508,53 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
     expect(html).not.toContain('data-provisional');
     expect(html).not.toContain('Provisional totals');
+    expect(html).not.toContain('sy-provisional__details');
     expect(html).not.toContain('Some figures may still change');
     expect(html).toContain('+Rp7,777,500.00');
+  });
+
+  it('merender alasan sementara sebagai chip ringkas di baris filter yang bisa dibuka', () => {
+    const base = buildHomeData(twoMonthReports());
+    const summary: MonthlySummaryVM = {
+      ...base.summary,
+      provisionalReasons: [
+        { kind: 'coverage-gap', message: 'x', action: 'tambah-laporan' },
+        {
+          kind: 'billing-cutoff',
+          message: 'x',
+          action: 'lihat-laporan',
+          reportFiles: ['kartu-contoh.pdf'],
+        },
+        { kind: 'pending-transfers', message: '2 transfer', action: 'buka-tinjauan' },
+      ],
+    };
+    const html = renderHome({ ...base, summary });
+
+    expect(html).toMatch(
+      /<div class="sy-home-filters"[^>]*>[\s\S]*<section class="sy-provisional" data-provisional="true"[\s\S]*<\/section><\/div>/,
+    );
+    expect(html).toContain('<details class="sy-provisional__details">');
+    expect(html).toContain('<summary class="sy-provisional__summary">');
+    expect(html).toContain('class="sy-provisional__count">3</span>');
+    expect(html).toContain('<span class="sr-only">reasons</span>');
+    expect(html).toContain('class="sy-provisional__chevron"');
+    expect(html).toContain('class="sy-provisional__panel"');
+    expect(html).toContain('role="region"');
+    expect(html).toContain('aria-label="Provisional totals details"');
+    expect(html).toContain('Some figures may still change');
+    expect(html).toContain('Affected files: kartu-contoh.pdf');
+    expect(html).toContain('Add a report');
+    expect(html).toContain('View source reports');
+    expect(html).toContain('Open Review');
+
+    const css = readFileSync(new URL('../src/ui/sinyal.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\.rk--sinyal \.sy-provisional \{[\s\S]*?margin-left: auto;/);
+    expect(css).toMatch(
+      /\.rk--sinyal \.sy-provisional__panel \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(100% \+ 8px\);/,
+    );
+    expect(css).toMatch(
+      /\.rk--sinyal \.sy-provisional__details\[open\] \.sy-provisional__chevron \{[\s\S]*?rotate\(180deg\)/,
+    );
   });
 
   it('menampilkan alasan analisis bulanan dalam bahasa Inggris dengan aksi sesuai konteks', () => {
