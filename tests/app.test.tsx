@@ -92,7 +92,7 @@ describe('BatchResults', () => {
 
     expect(html).toContain('9 files · 12 pages');
     expect(html).toContain(
-      'BCA · Rekening Tahapan · Period January 2026 · 5 transactions · 2 pages',
+      'BCA · Rekening Tahapan •••• 0000 · Period January 2026 · 5 transactions · 2 pages',
     );
     expect(html).toContain(
       'BCA · Rekening Tahapan · Period November 2026 · 6 transactions · 2 pages',
@@ -350,17 +350,20 @@ describe('BatchResults', () => {
     expect(usdHtml).not.toContain('class="warnings"');
   });
 
-  it('mempertahankan tampilan satu blok untuk BCA dengan chip mata uang dan caption lama', async () => {
+  it('mempertahankan tampilan satu blok untuk BCA dengan nomor rekening tersamar dan chip mata uang', async () => {
     const [bca] = await readBatch([pdfFile(buildBcaStatementPdf(), 'laporan-valid.pdf')]);
     const bcaHtml = renderToStaticMarkup(
       <BatchResults entries={bca ? displayEntries([bca]) : []} />,
     );
-    expect(bcaHtml).toContain('class="statement-name">Rekening Tahapan<');
+    expect(bcaHtml).toContain('class="statement-name">Rekening Tahapan •••• 0000<');
     expect(bcaHtml).toContain('class="currency-chip">IDR<');
     expect(bcaHtml).toContain(
-      'role="region" aria-label="Account transaction table from laporan-valid.pdf" tabindex="0"',
+      'role="region" aria-label="Rekening Tahapan •••• 0000 IDR transaction table" tabindex="0"',
     );
-    expect(bcaHtml).toContain('Account transactions from laporan-valid.pdf');
+    expect(bcaHtml).toContain(
+      'Rekening Tahapan •••• 0000 transactions (IDR) from laporan-valid.pdf',
+    );
+    expect(bcaHtml).not.toContain('0000000000');
     expect(bcaHtml).not.toContain('class="file-note"');
     expect(bcaHtml).not.toContain('subaccounts');
     expect(bcaHtml).not.toContain('currencies are shown in separate blocks');

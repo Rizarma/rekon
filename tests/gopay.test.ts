@@ -452,7 +452,7 @@ describe('Adapter GoPay', () => {
       ]),
     ).toEqual([
       ['GoPay', 'GoPay Saldo', 'dompet-digital'],
-      ['BCA', undefined, 'rekening-tahapan'],
+      ['BCA', 'Rekening Tahapan •••• 0000', 'rekening-tahapan'],
       ['SeaBank', undefined, 'rekening-tabungan'],
       ['Jenius', 'Rekening Utama', 'format-baru'],
       ['Jenius', 'Kartu Kredit', 'format-baru'],

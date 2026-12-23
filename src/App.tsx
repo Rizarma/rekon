@@ -354,7 +354,8 @@ function metaLine(result: ImportResult): string {
     const variants = [
       ...new Set(statements.map((statement) => variantLabel(statement.variant))),
     ].join(', ');
-    parts.push(`${providers} · ${variants}`);
+    const identity = single?.provider === 'BCA' && single.account ? single.account : variants;
+    parts.push(`${providers} · ${identity}`);
     const periods = [...new Set(statements.map((statement) => periodPhrase(statement.period)))];
     parts.push(periods.join(', '));
     parts.push(`${countTransactions(result)} transactions`);
@@ -378,6 +379,9 @@ function dialogSubjectMeta(result: ImportResult): string {
   ].join(', ');
   if (single?.billing !== undefined) {
     return `${providers} · Credit card · ${variants} · ${total}`;
+  }
+  if (single?.provider === 'BCA' && single.account) {
+    return `${providers} · ${single.account} · ${total}`;
   }
   return `${providers} · ${variants} · ${total}`;
 }

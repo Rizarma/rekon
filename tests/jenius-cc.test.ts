@@ -357,7 +357,7 @@ describe('Adapter Jenius Kartu Kredit', () => {
       ['Jenius', 'Kartu Kredit', 'format-baru'],
       ['Jenius', 'Rekening Utama', 'format-baru'],
       ['Jenius', 'Rekening Utama', 'format-lama'],
-      ['BCA', undefined, 'rekening-tahapan'],
+      ['BCA', 'Rekening Tahapan •••• 0000', 'rekening-tahapan'],
       ['SeaBank', undefined, 'rekening-tabungan'],
     ]);
     expect(results[0]?.statements[0]?.rows).toHaveLength(5);

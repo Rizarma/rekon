@@ -273,6 +273,7 @@ describe('Tahapan: regresi laporan 9 halaman tanpa penanda bank di header', () =
     expect(statement).toBeDefined();
     expect(statement?.provider).toBe('BCA');
     expect(statement?.variant).toBe('rekening-tahapan');
+    expect(statement?.account).toBe('Rekening Tahapan •••• 0000');
     expect(statement?.currency).toBe('IDR');
   });
 

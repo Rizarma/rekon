@@ -355,15 +355,18 @@ describe('readBatch', () => {
     const first = results[0]?.statements[0];
     const second = results[1]?.statements[0];
     expect(first?.provider).toBe('BCA');
+    expect(first?.account).toBe('Rekening Tahapan •••• 0000');
     expect(first?.period).toEqual({
       months: ['2026-01'],
       raw: '01/01/2026 - 31/01/2026',
     });
     expect(first?.rows[0]?.date).toBe('2026-01-02');
     expect(second?.provider).toBe('BCA');
+    expect(second?.account).toBeUndefined();
     expect(second?.variant).toBe('rekening-tahapan');
     expect(second?.period).toEqual({ months: ['2026-11'], raw: 'NOVEMBER 2026' });
     expect(second?.rows[0]?.date).toBe('2026-11-02');
+    expect(JSON.stringify(results)).not.toContain('0000000000');
   });
 
   it('menandai selisih saldo sebagai peringatan tanpa membuang transaksi yang terbaca', async () => {

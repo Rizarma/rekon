@@ -24,6 +24,27 @@ const DATE_SHORT_PREFIX = /^(\d{1,2})\/(\d{1,2})(?=\s|$)/;
 const OPENING_LABEL = /^SALDO\s+AWAL\b/i;
 const CLOSING_LABEL = /^SALDO\s+AKHIR\b/i;
 const OTHER_SUMMARY_LABEL = /^(TOTAL\s+MUTASI|TOTAL\s+DEBIT|TOTAL\s+KREDIT|JUMLAH\s+MUTASI)\b/i;
+const ACCOUNT_NUMBER_PATTERN =
+  /\b(?:NO\.?|NOMOR)\s+REKENING\b\s*(?:BCA\s*)?[:=-]?\s*([0-9*•Xx][0-9*•Xx.\-\s]*)/gi;
+
+/** Hanya empat digit terakhir nomor rekening yang diambil dari preamble laporan. */
+function accountLast4FromLine(text: string): string | null {
+  let candidate: string | null = null;
+  for (const match of text.matchAll(ACCOUNT_NUMBER_PATTERN)) {
+    const digits = (match[1] ?? '').replace(/\D/g, '');
+    if (digits.length < 4) continue;
+    const last4 = digits.slice(-4);
+    if (candidate !== null && candidate !== last4) return null;
+    candidate = last4;
+  }
+  return candidate;
+}
+
+function bcaAccountName(variant: string): string {
+  if (variant === 'rekening-koran') return 'Rekening Koran';
+  if (variant === 'rekening-tahapan') return 'Rekening Tahapan';
+  return 'Rekening';
+}
 
 const HEADER_TOKENS = new Set([
   'TANGGAL',
@@ -932,6 +953,7 @@ export function parseBca(pages: Page[]): Statement[] {
   const repeatedLineTexts = findRepeatedLineTexts(pages);
   const warnings: Warning[] = [];
   const rows: Row[] = [];
+  const accountLast4Candidates = new Set<string>();
   const anchors: ColumnAnchors = {};
   const totals: StatementTotals = {};
   let opening: Money | undefined;
@@ -1183,7 +1205,11 @@ export function parseBca(pages: Page[]): Statement[] {
 
       // Baris preamble sebelum header kolom (identitas laporan, nomor rekening,
       // periode, alamat, dan catatan header berulang) bukan transaksi.
-      if (!pastPageHeader) continue;
+      if (!pastPageHeader) {
+        const last4 = accountLast4FromLine(trimmed);
+        if (last4) accountLast4Candidates.add(last4);
+        continue;
+      }
 
       if (IGNORED_LINE_PATTERNS.some((pattern) => pattern.test(trimmed))) continue;
 
@@ -1365,11 +1391,15 @@ export function parseBca(pages: Page[]): Statement[] {
     totals.transactionCount !== undefined ||
     totals.creditCount !== undefined ||
     totals.debitCount !== undefined;
+  const accountLast4 =
+    accountLast4Candidates.size === 1 ? [...accountLast4Candidates][0] : undefined;
+  const account = accountLast4 ? `${bcaAccountName(variant)} •••• ${accountLast4}` : undefined;
 
   return [
     {
       provider: 'BCA',
       variant,
+      ...(account ? { account } : {}),
       currency,
       ...(periodInfo ? { period: periodInfo } : {}),
       ...(opening ? { openingBalance: opening } : {}),

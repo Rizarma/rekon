@@ -286,7 +286,11 @@ export interface Statement {
   currency: CurrencyCode;
   /** 'estimate' menandai riwayat pesanan tanpa bukti pembayaran; tidak dihitung ke total terverifikasi. */
   kind?: StatementKind;
-  /** Nama subrekening/blok seperti tertulis di berkas (mis. "Rekening Utama", "Saver", "e-Card"). */
+  /**
+   * Nama subrekening/blok seperti tertulis di berkas (mis. "Rekening Utama", "Saver", "e-Card"),
+   * atau label rekening tersamar dengan empat digit terakhir untuk BCA
+   * (mis. "Rekening Tahapan •••• 1234").
+   */
   account?: string;
   /** Empat digit terakhir kartu kredit, bila tercantum di berkas. Nomor lengkap tidak pernah disimpan. */
   cardLast4?: string;
