@@ -79,7 +79,7 @@ export function PetaView({
         >
           <h2 id="money-flow-empty-title">No money flow to show yet.</h2>
           <p>Import a report first so Rekon can map how funds move.</p>
-          <a className="sy-btn sy-btn--primary" href="#/laporan">
+          <a className="sy-btn sy-btn--primary" href="laporan">
             Add a report
           </a>
         </section>
@@ -102,7 +102,7 @@ export function PetaView({
               <h2 id="money-flow-estimates-title">
                 Gojek orders without payment evidence cannot be drawn on Money flow yet.
               </h2>
-              <a className="sy-btn sy-btn--ghost" href="#/laporan">
+              <a className="sy-btn sy-btn--ghost" href="laporan">
                 See estimates in Reports &amp; data
               </a>
             </section>

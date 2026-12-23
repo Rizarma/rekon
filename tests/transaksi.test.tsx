@@ -157,7 +157,7 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         <p>Content</p>
       </SinyalShell>,
     );
-    expect(html).toContain('href="#/transaksi"');
+    expect(html).toContain('href="transaksi"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('<span>Transactions</span>');
     expect(html).toContain('<span>Home</span>');

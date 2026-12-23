@@ -125,7 +125,24 @@ type DecisionBusy = {
     | 'undo';
 };
 
-function readViewFromHash(): AppView | null {
+const ROUTE_HREFS: Record<AppView, string> = {
+  ringkasan: './',
+  peta: 'peta',
+  transaksi: 'transaksi',
+  laporan: 'laporan',
+  tinjauan: 'tinjauan',
+};
+
+const PATH_VIEWS: Record<string, AppView> = {
+  ringkasan: 'ringkasan',
+  peta: 'peta',
+  transaksi: 'transaksi',
+  laporan: 'laporan',
+  tinjauan: 'tinjauan',
+};
+
+/** Rute hash lama tetap dibaca supaya bookmark yang sudah ada tidak rusak. */
+function readViewFromLegacyHash(): AppView | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash;
   if (hash === '#/tinjauan' || hash.startsWith('#/tinjauan?')) return 'tinjauan';
@@ -134,6 +151,22 @@ function readViewFromHash(): AppView | null {
   if (hash === '#/peta' || hash.startsWith('#/peta?')) return 'peta';
   if (hash === '#/laporan' || hash.startsWith('#/laporan?')) return 'laporan';
   return null;
+}
+
+function readViewFromPath(): AppView {
+  const pathname = window.location.pathname.replace(/\/+$/, '');
+  const segment = pathname.slice(pathname.lastIndexOf('/') + 1);
+  return PATH_VIEWS[segment] ?? 'ringkasan';
+}
+
+function readInitialView(): AppView | null {
+  if (typeof window === 'undefined') return null;
+  const legacy = readViewFromLegacyHash();
+  if (legacy) {
+    window.history.replaceState(null, '', ROUTE_HREFS[legacy]);
+    return legacy;
+  }
+  return readViewFromPath();
 }
 
 type SaveState = 'saving' | 'saved' | 'unsaved' | 'not-persisted';
@@ -1349,13 +1382,12 @@ export default function App() {
   const [lastSavedAt, setLastSavedAt] = useState<string | undefined>(undefined);
   const [rules, setRules] = useState<Rules>(emptyRules);
   const rulesRef = useRef<Rules>(emptyRules());
-  const [view, setView] = useState<AppView>(() => readViewFromHash() ?? 'laporan');
+  const [view, setView] = useState<AppView>(() => readInitialView() ?? 'laporan');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [txKindFilter, setTxKindFilter] = useState<KindFilter>('semua');
   const [selectedFlowLinkId, setSelectedFlowLinkId] = useState<string | null>(null);
   const [reviewFocusRequest, setReviewFocusRequest] = useState<'transfer' | null>(null);
   const keepTxKindRef = useRef(false);
-  const defaultViewAppliedRef = useRef(false);
   const [busyDecision, setBusyDecision] = useState<DecisionBusy | null>(null);
   const busyDecisionRef = useLatestRef(busyDecision);
   const [decisionErrors, setDecisionErrors] = useState<Record<string, string | undefined>>({});
@@ -1451,31 +1483,54 @@ export default function App() {
     document.getElementById(targetId)?.focus();
   }, [entries, locked]);
 
-  // Rute hash Wave 2; tab yang belum siap tidak ditampilkan.
+  // Navigasi path bersih: tautan internal ditangani tanpa reload, Back/Forward lewat popstate.
   useEffect(() => {
-    const handleHash = (): void => {
-      const next = readViewFromHash();
-      if (next) {
-        setView(next);
-        if (next === 'transaksi' && !keepTxKindRef.current) setTxKindFilter('semua');
-        if (next !== 'tinjauan') setReviewFocusRequest(null);
-      }
+    const applyLocationView = (): void => {
+      const next = readViewFromPath();
+      setView(next);
+      if (next === 'transaksi' && !keepTxKindRef.current) setTxKindFilter('semua');
+      if (next !== 'tinjauan') setReviewFocusRequest(null);
       keepTxKindRef.current = false;
       pendingNavFocusRef.current = true;
       pendingReviewFocusRef.current = false;
     };
-    window.addEventListener('hashchange', handleHash);
-    return () => window.removeEventListener('hashchange', handleHash);
+    const handleClick = (event: MouseEvent): void => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest<HTMLAnchorElement>('a[href]');
+      if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
+      const rawHref = anchor.getAttribute('href');
+      if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('mailto:')) return;
+      const nextUrl = new URL(anchor.href, window.location.href);
+      if (nextUrl.origin !== window.location.origin) return;
+      if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') return;
+      event.preventDefault();
+      if (
+        nextUrl.pathname !== window.location.pathname ||
+        nextUrl.search !== window.location.search ||
+        nextUrl.hash !== window.location.hash
+      ) {
+        window.history.pushState(null, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+        applyLocationView();
+      }
+    };
+    window.addEventListener('popstate', applyLocationView);
+    document.addEventListener('click', handleClick);
+    return () => {
+      window.removeEventListener('popstate', applyLocationView);
+      document.removeEventListener('click', handleClick);
+    };
   }, []);
-
-  // Bila hash kosong setelah data selesai dimuat: Ringkasan bulanan untuk data ada, selain itu Laporan & data.
-  useEffect(() => {
-    if (storageStatus === 'loading' || defaultViewAppliedRef.current) return;
-    defaultViewAppliedRef.current = true;
-    if (readViewFromHash() === null) {
-      setView(entriesRef.current.length > 0 ? 'ringkasan' : 'laporan');
-    }
-  }, [storageStatus]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -2186,6 +2241,9 @@ export default function App() {
       setTxKindFilter('semua');
       setSelectedFlowLinkId(null);
       setReviewFocusRequest(null);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', ROUTE_HREFS.laporan);
+      }
       setView('laporan');
       setDeleteAllOpen(false);
       setQuota(null);
@@ -2251,7 +2309,10 @@ export default function App() {
   const goToReviewTransfers = (): void => {
     setSelectedFlowLinkId(null);
     setReviewFocusRequest('transfer');
-    if (typeof window !== 'undefined') window.location.hash = '#/tinjauan';
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', ROUTE_HREFS.tinjauan);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
   const reviewBusyAction =
     busyDecision &&
@@ -2481,11 +2542,11 @@ export default function App() {
                 · {pendingReviewCount} need review
               </p>
               <div className="next-step-actions">
-                <a className="sy-btn sy-btn--small" href="#/ringkasan">
+                <a className="sy-btn sy-btn--small" href="./">
                   View overview
                 </a>
                 {pendingReviewCount > 0 ? (
-                  <a className="sy-btn sy-btn--small" href="#/tinjauan">
+                  <a className="sy-btn sy-btn--small" href="tinjauan">
                     Reviews ({pendingReviewCount})
                   </a>
                 ) : (

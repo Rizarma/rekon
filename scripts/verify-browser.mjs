@@ -588,9 +588,10 @@ async function main() {
     });
     const url = server.resolvedUrls?.local?.[0] ?? 'http://127.0.0.1:4173/';
     const origin = new URL(url).origin;
+    const reportsUrl = new URL('laporan', url).href;
     browser = await chromium.launch({ executablePath, headless: true });
 
-    /* ---------- Desktop: first-time Reports & data ---------- */
+    /* ---------- Desktop: first visit opens Home, then Reports & data empty ---------- */
     const desktop = await newTrackedPage(browser, { width: 1440, height: 1000 });
     const page = desktop.page;
     const initialResponse = await page.goto(url, { waitUntil: 'networkidle' });
@@ -603,19 +604,41 @@ async function main() {
         `Header ${name} from dist/_headers was not served.`,
       );
     }
-    await waitForIdle(page);
 
     assert.equal(await page.getAttribute('html', 'lang'), 'en');
-    assert.equal(normalize(await page.locator('#laporan-heading').innerText()), 'Reports & data');
+    await waitForHome(page);
+    assert.equal(normalize(await page.locator('#home-heading').innerText()), 'Monthly overview');
+    assert.equal(await page.evaluate(() => window.location.pathname), '/');
+    assert.equal(await page.evaluate(() => window.location.hash), '');
+    await page.waitForSelector('[data-empty-state="no-reports"]');
     assert.equal(await page.locator('.sy-top__copy .sy-eyebrow').count(), 0);
     const railLabels = await textList(page.locator('.sy-rail__item span'));
     assert.deepEqual(railLabels, ['Home', 'Money flow', 'Transactions', 'Reports & data']);
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
-      '#/laporan',
+      './',
     );
     assert.equal(normalize(await page.locator('.sy-inbox-btn').innerText()), 'Reviews');
     assert.equal(await page.locator('.sy-bottomnav').isVisible(), false);
+
+    await page.locator('[data-empty-state="no-reports"] a.sy-btn--primary').click();
+    await page.waitForSelector('#laporan-heading');
+    await waitForIdle(page);
+    assert.equal(await page.evaluate(() => window.location.pathname), '/laporan');
+    assert.equal(await page.evaluate(() => window.location.hash), '');
+    assert.equal(normalize(await page.locator('#laporan-heading').innerText()), 'Reports & data');
+    assert.equal(
+      await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+      'laporan',
+    );
+    await page.evaluate(() => window.history.back());
+    await waitForHome(page);
+    assert.equal(await page.evaluate(() => window.location.pathname), '/');
+    assert.equal(await page.locator('[data-empty-state="no-reports"]').count(), 1);
+    await page.evaluate(() => window.history.forward());
+    await page.waitForSelector('#laporan-heading');
+    await waitForIdle(page);
+    assert.equal(await page.evaluate(() => window.location.pathname), '/laporan');
     const emptyText = normalize(await page.locator('.sy-content').innerText());
     for (const snippet of [
       'LOCAL STATEMENT READER',
@@ -801,11 +824,11 @@ async function main() {
     );
 
     /* ---------- Home desktop + returning-user route ---------- */
-    await page.locator('.sy-rail__item[href="#/ringkasan"]').click();
+    await page.locator('.sy-rail__item[href="./"]').click();
     await waitForHome(page);
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
-      '#/ringkasan',
+      './',
     );
     assert.match(normalize(await page.locator('.home-net-value').innerText()), /^[+-]?Rp/);
     assert.equal(await page.locator('.sy-home-filters').count(), 1);
@@ -935,9 +958,10 @@ async function main() {
 
     await page.goto(url, { waitUntil: 'networkidle' });
     await waitForHome(page);
+    assert.equal(await page.evaluate(() => window.location.pathname), '/');
     assert.equal(await page.evaluate(() => window.location.hash), '');
     assert.equal(await page.locator('#home-heading').count(), 1);
-    await page.locator('.sy-rail__item[href="#/laporan"]').click();
+    await page.locator('.sy-rail__item[href="laporan"]').click();
     await page.waitForSelector('#laporan-heading');
     await waitForIdle(page);
     await waitForCards(page, 3);
@@ -953,7 +977,7 @@ async function main() {
     await picker.waitFor({ state: 'hidden' });
 
     /* ---------- Transactions desktop: filters, evidence, Category & Project tag ---------- */
-    await page.locator('.sy-rail__item[href="#/transaksi"]').click();
+    await page.locator('.sy-rail__item[href="transaksi"]').click();
     await page.waitForSelector('#transaksi-heading');
     await page.waitForSelector('.sy-tx-table tr.tx-row');
     assert.equal(normalize(await page.locator('#transaksi-heading').innerText()), 'Transactions');
@@ -963,7 +987,7 @@ async function main() {
     );
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
-      '#/transaksi',
+      'transaksi',
     );
     assert.deepEqual(await textList(page.locator('.sy-filterbar .sy-filter-label')), [
       'Month',
@@ -1136,7 +1160,7 @@ async function main() {
       fullPage: true,
     });
 
-    await page.locator('.sy-rail__item[href="#/ringkasan"]').click();
+    await page.locator('.sy-rail__item[href="./"]').click();
     await waitForHome(page);
     await page.waitForFunction(() =>
       [...document.querySelectorAll('#home-project option')].some(
@@ -1149,7 +1173,7 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('home-project')?.value === 'semua');
     assert.equal(await page.locator('.sy-home-filters .sy-clear-filter').count(), 0);
     await page
-      .locator('a.sy-link[href="#/transaksi"]', { hasText: 'View spending transactions' })
+      .locator('a.sy-link[href="transaksi"]', { hasText: 'View spending transactions' })
       .first()
       .click();
     await page.waitForSelector('#transaksi-heading');
@@ -1168,7 +1192,7 @@ async function main() {
     });
     const linkedTags = await textList(page.locator('.sy-tx-table tr.tx-row .entry-tag'));
     assert.ok(linkedTags.includes('Spending'));
-    await page.locator('.sy-rail__item[href="#/laporan"]').click();
+    await page.locator('.sy-rail__item[href="laporan"]').click();
     await page.waitForSelector('#laporan-heading');
     await waitForIdle(page);
     await waitForCards(page, 3);
@@ -1182,7 +1206,7 @@ async function main() {
       ]);
     await waitForCards(page, 5);
     await waitForIdle(page);
-    await page.locator('.sy-rail__item[href="#/peta"]').click();
+    await page.locator('.sy-rail__item[href="peta"]').click();
     await page.waitForSelector('#peta-heading');
     await page.waitForSelector('.flow-card');
     await page.waitForSelector('.flow-link');
@@ -1193,7 +1217,7 @@ async function main() {
     );
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
-      '#/peta',
+      'peta',
     );
     assert.deepEqual(await textList(page.locator('.sy-filterbar .sy-filter-label')), [
       'Month',
@@ -1318,7 +1342,7 @@ async function main() {
       path: path.join(workDir, 'rekon-money-flow-desktop.png'),
       fullPage: true,
     });
-    await page.locator('.sy-rail__item[href="#/laporan"]').click();
+    await page.locator('.sy-rail__item[href="laporan"]').click();
     await page.waitForSelector('#laporan-heading');
     await waitForIdle(page);
     await waitForCards(page, 5);
@@ -1382,7 +1406,7 @@ async function main() {
     /* ---------- Reviews desktop: three candidates, decisions, undo, remembered account ---------- */
     const reviews = await newTrackedPage(browser, { width: 1440, height: 1000 });
     const reviewsPage = reviews.page;
-    await reviewsPage.goto(url, { waitUntil: 'networkidle' });
+    await reviewsPage.goto(reportsUrl, { waitUntil: 'networkidle' });
     await waitForIdle(reviewsPage);
     await reviewsPage
       .locator('#pdf-input')
@@ -1566,7 +1590,7 @@ async function main() {
     );
     await transferSection.waitFor({ state: 'hidden' });
 
-    await reviewsPage.locator('.sy-rail__item[href="#/laporan"]').click();
+    await reviewsPage.locator('.sy-rail__item[href="laporan"]').click();
     await reviewsPage.waitForSelector('#laporan-heading');
     await waitForIdle(reviewsPage);
     await reviewsPage
@@ -1647,7 +1671,7 @@ async function main() {
     await assertNoGradients(reviewsPage, 'Desktop Reviews reload');
     await assertContrast(reviewsPage, 'Desktop Reviews reload');
 
-    await reviewsPage.locator('.sy-rail__item[href="#/peta"]').click();
+    await reviewsPage.locator('.sy-rail__item[href="peta"]').click();
     await reviewsPage.waitForSelector('#peta-heading');
     await reviewsPage.waitForSelector('.flow-link--needs-review');
     const reviewFlowLink = reviewsPage.locator('.flow-link--needs-review').first();
@@ -1669,7 +1693,7 @@ async function main() {
     /* ---------- Mobile 360px: empty, import, sheets, touch targets ---------- */
     const mobile = await newTrackedPage(browser, { width: 360, height: 800 });
     const mobilePage = mobile.page;
-    await mobilePage.goto(url, { waitUntil: 'networkidle' });
+    await mobilePage.goto(reportsUrl, { waitUntil: 'networkidle' });
     await waitForIdle(mobilePage);
     assert.equal(await mobilePage.locator('.sy-rail').isVisible(), false);
     assert.equal(await mobilePage.locator('.sy-bottomnav').isVisible(), true);
@@ -1765,7 +1789,7 @@ async function main() {
     await mobilePage.locator('#pdf-input').setInputFiles(path.join(workDir, 'gopay-sintetis.pdf'));
     await waitForCards(mobilePage, 2);
     await waitForIdle(mobilePage);
-    await mobilePage.locator('.sy-bottomnav__item[href="#/transaksi"]').click();
+    await mobilePage.locator('.sy-bottomnav__item[href="transaksi"]').click();
     await mobilePage.waitForSelector('#transaksi-heading');
     await mobilePage.waitForSelector('.sy-tx-table tr.tx-row');
     assert.equal(
@@ -1839,7 +1863,7 @@ async function main() {
     await mobileTag.waitFor({ state: 'hidden' });
 
     /* ---------- Mobile Money flow: list first, scrollable diagram, full-screen drawer ---------- */
-    await mobilePage.locator('.sy-bottomnav__item[href="#/peta"]').click();
+    await mobilePage.locator('.sy-bottomnav__item[href="peta"]').click();
     await mobilePage.waitForSelector('#peta-heading');
     await mobilePage.waitForSelector('.flow-list-row');
     assert.equal(normalize(await mobilePage.locator('#peta-heading').innerText()), 'Money flow');
@@ -1895,7 +1919,7 @@ async function main() {
       'Closing the drawer should restore focus to a path or the page heading.',
     );
 
-    await mobilePage.locator('.sy-bottomnav__item[href="#/ringkasan"]').click();
+    await mobilePage.locator('.sy-bottomnav__item[href="./"]').click();
     await waitForHome(mobilePage);
     assert.equal(await mobilePage.locator('.sy-rail').isVisible(), false);
     assert.equal(await mobilePage.locator('.sy-home-filters').count(), 1);
@@ -1963,7 +1987,7 @@ async function main() {
     /* ---------- Mobile Reviews: stacked cards, tabs, full-screen remember dialog ---------- */
     const mobileReviews = await newTrackedPage(browser, { width: 360, height: 800 });
     const mobileReviewsPage = mobileReviews.page;
-    await mobileReviewsPage.goto(url, { waitUntil: 'networkidle' });
+    await mobileReviewsPage.goto(reportsUrl, { waitUntil: 'networkidle' });
     await waitForIdle(mobileReviewsPage);
     await mobileReviewsPage
       .locator('#pdf-input')

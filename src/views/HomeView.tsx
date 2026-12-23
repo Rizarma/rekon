@@ -235,17 +235,17 @@ function ProvisionalDetails({
           {(actions.addReport || actions.viewSource || actions.review) && (
             <div className="sy-provisional__actions">
               {actions.addReport && (
-                <a className="sy-btn sy-btn--small" href="#/laporan">
+                <a className="sy-btn sy-btn--small" href="laporan">
                   Add a report
                 </a>
               )}
               {actions.viewSource && (
-                <a className="sy-btn sy-btn--small" href="#/laporan">
+                <a className="sy-btn sy-btn--small" href="laporan">
                   View source reports
                 </a>
               )}
               {actions.review && (
-                <a className="sy-btn sy-btn--small" href="#/tinjauan">
+                <a className="sy-btn sy-btn--small" href="tinjauan">
                   Open Review
                 </a>
               )}
@@ -335,7 +335,7 @@ export function HomeView({
   };
 
   const transactionLink = (kind: HomeTransactionKind, label = 'View transactions') => (
-    <a className="sy-link" href="#/transaksi" onClick={() => onTransactionLink?.(kind)}>
+    <a className="sy-link" href="transaksi" onClick={() => onTransactionLink?.(kind)}>
       {label}
     </a>
   );
@@ -403,7 +403,7 @@ export function HomeView({
             Import a bank, wallet, or order history PDF. Rekon reads it locally in this browser and
             stores only the extracted results.
           </p>
-          <a className="sy-btn sy-btn--primary" href="#/laporan">
+          <a className="sy-btn sy-btn--primary" href="laporan">
             Add a report
           </a>
         </section>
@@ -502,7 +502,7 @@ export function HomeView({
                   </button>
                 )}
                 {filterOptions.months.length <= 1 && filterOptions.currencies.length <= 1 && (
-                  <a className="sy-btn sy-btn--primary" href="#/laporan">
+                  <a className="sy-btn sy-btn--primary" href="laporan">
                     Add a report
                   </a>
                 )}
@@ -801,7 +801,7 @@ export function HomeView({
                 <div className="sy-coverage__copy">
                   <ShieldIcon />
                   <h2>
-                    <a className="sy-link" href="#/laporan">
+                    <a className="sy-link" href="laporan">
                       Based on {plural(summary.coverage.reportCount, 'report')}
                     </a>
                   </h2>

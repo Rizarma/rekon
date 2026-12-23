@@ -29,6 +29,8 @@ pnpm run preview
 
 Build tersedia di folder `dist/`. Buka alamat pratinjau yang muncul di terminal.
 
+Rute memakai path bersih tanpa `#`, misalnya `/`, `/laporan`, `/transaksi`, `/peta`, dan `/tinjauan`. Saat membuka atau me-reload tautan langsung di hosting statis, `public/_redirects` (disalin ke `dist/_redirects`) mengembalikan `index.html` untuk hosting yang membaca aturan fallback tersebut.
+
 ## Baca laporan
 
 1. Buka **Laporan & data**, lalu klik **Pilih berkas PDF**. Periksa periode dan peringatan pada setiap laporan.

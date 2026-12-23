@@ -4,7 +4,7 @@ Dokumen ini adalah lanjutan dari spesifikasi Home Sinyal v2 (#17) dan mencakup e
 
 ## Keputusan terkunci
 
-1. **Cakupan lengkap**: `#/laporan`, `#/transaksi`, `#/peta`, `#/tinjauan`, semua dialog/drawer/PDF viewer, dan seluruh state ikut Sinyal v2.
+1. **Cakupan lengkap**: `/laporan`, `/transaksi`, `/peta`, `/tinjauan`, semua dialog/drawer/PDF viewer, dan seluruh state ikut Sinyal v2.
 2. **Urutan**: shell Sinyal bersama + **Reports & data** dulu, lalu **Transactions**, **Money flow**, **Reviews**. Home ikut memakai shell bersama tanpa mengubah tampilannya.
 3. **Bahasa**: semua UI yang dimigrasi berbahasa Inggris, termasuk dialog, validasi impor, error, toast, dan PDF viewer. `GLOSSARY.md` tetap berbahasa Indonesia dan tiap istilah punya `_Label_` Inggris.
 4. **Navigasi**: 4 tujuan utama di rail dan bottom nav: **Home**, **Money flow**, **Transactions**, **Reports & data**. **Reviews** adalah tombol inbox di topbar dengan badge, bukan item kelima bottom nav.
@@ -71,7 +71,7 @@ Ekstrak kerangka dari `HomeView` menjadi komponen bersama (misalnya `src/ui/Siny
 
 ## Checkpoint 1: Shell bersama + Reports & data
 
-Rute: `#/laporan`. Termasuk Home refactor ke shell bersama (tampilan tidak berubah), PDF viewer, dialog hapus, dialog kuota, toast.
+Rute: `/laporan`. Termasuk Home refactor ke shell bersama (tampilan tidak berubah), PDF viewer, dialog hapus, dialog kuota, toast.
 
 ### Urutan bagian
 
@@ -114,7 +114,7 @@ Rute: `#/laporan`. Termasuk Home refactor ke shell bersama (tampilan tidak berub
 
 ### Kriteria lulus
 
-- Semua teks UI di `#/laporan` berbahasa Inggris, termasuk dialog, toast, dan error.
+- Semua teks UI di `/laporan` berbahasa Inggris, termasuk dialog, toast, dan error.
 - Alur impor dengan PDF sintetis, drag/drop, tombol keyboard, dan busy state berfungsi seperti sebelumnya.
 - Hapus satu laporan dan hapus semua data tetap meminta konfirmasi dan fokus awal di `Cancel`.
 - Home tetap identik secara visual setelah memakai shell bersama; navigasi aktif di 4 rute benar.
@@ -122,7 +122,7 @@ Rute: `#/laporan`. Termasuk Home refactor ke shell bersama (tampilan tidak berub
 
 ## Checkpoint 2: Transactions
 
-Rute: `#/transaksi`. Termasuk CategoryDialog dan ProjectTagDialog.
+Rute: `/transaksi`. Termasuk CategoryDialog dan ProjectTagDialog.
 
 ### Layout
 
@@ -141,7 +141,7 @@ Rute: `#/transaksi`. Termasuk CategoryDialog dan ProjectTagDialog.
 
 ### Empty states
 
-- Belum ada data: `No transactions yet.` / `Import a report first.` / CTA `Add a report` ke `#/laporan`.
+- Belum ada data: `No transactions yet.` / `Import a report first.` / CTA `Add a report` ke `/laporan`.
 - Filter tidak menghasilkan: `No transactions for this filter.` / `Change the month, currency, or project tag.` + tombol `Clear project filter` bila filter proyek aktif.
 
 ### Dialog
@@ -158,7 +158,7 @@ Rute: `#/transaksi`. Termasuk CategoryDialog dan ProjectTagDialog.
 
 ## Checkpoint 3: Money flow
 
-Rute: `#/peta`. Termasuk `FlowMapSvg`, `FlowList`, `FlowDrawer`.
+Rute: `/peta`. Termasuk `FlowMapSvg`, `FlowList`, `FlowDrawer`.
 
 ### Layout
 
@@ -190,7 +190,7 @@ Rute: `#/peta`. Termasuk `FlowMapSvg`, `FlowList`, `FlowDrawer`.
 
 ## Checkpoint 4: Reviews
 
-Rute: `#/tinjauan`. Termasuk tiga kartu review dan `RememberAccountDialog`.
+Rute: `/tinjauan`. Termasuk tiga kartu review dan `RememberAccountDialog`.
 
 ### Layout
 
