@@ -549,6 +549,14 @@ body.sinyal-mode {
   background-color: #0d1116;
 }
 
+/* Home filters sit directly on the page surface, outside any card. */
+.sy-home-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
 .sy-filter-field {
   display: flex;
   flex-direction: column;
@@ -571,16 +579,9 @@ body.sinyal-mode {
   font-size: 12px;
 }
 
-.sy-clear-filter {
-  height: 34px;
-}
-
-.sy-filter-note {
-  flex: 1 0 100%;
-  margin: 0;
-  color: var(--sy-muted);
-  font-size: 11px;
-  line-height: 1.45;
+.sy-home-filters .sy-clear-filter {
+  height: 38px;
+  min-height: 38px;
 }
 
 .sy-notice {
@@ -4497,6 +4498,15 @@ body.sinyal-mode {
   .rk--sinyal .sy-filterbar {
     gap: 9px;
     padding: 11px 12px;
+  }
+
+  .rk--sinyal .sy-home-filters {
+    gap: 9px;
+  }
+
+  .rk--sinyal .sy-home-filters .sy-clear-filter {
+    height: 44px;
+    min-height: 44px;
   }
 
   .rk--sinyal .sy-filter-field {

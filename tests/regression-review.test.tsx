@@ -793,7 +793,9 @@ describe('Regresi review: standar dan polish', () => {
       />,
     );
     expect(html).toContain('Project tag: Proyek A');
-    expect(html).toContain('Cash flow covers all transactions');
+    expect(html).toContain('class="sy-home-filters"');
+    expect(html).not.toContain('Cash flow covers all transactions');
+    expect(html).not.toContain('sy-filter-note');
     expect(html).toContain('Clear project filter');
     expect(html).toContain('Rp8,000,000.00');
 

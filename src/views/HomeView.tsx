@@ -303,7 +303,7 @@ export function HomeView({
         </section>
       ) : (
         <>
-          <div className="sy-filterbar" role="group" aria-label="Home filters">
+          <div className="sy-home-filters" role="group" aria-label="Home filters">
             <label className="sy-filter-field" htmlFor="home-currency">
               <span className="sy-filter-label">Currency</span>
               <span className="sy-select-wrap">
@@ -354,10 +354,6 @@ export function HomeView({
                 Clear project filter
               </button>
             )}
-            <p className="sy-filter-note">
-              Cash flow covers all transactions for {periodLabel} in {currency}. Project tag filters
-              Spending only.
-            </p>
           </div>
 
           {unavailable && (

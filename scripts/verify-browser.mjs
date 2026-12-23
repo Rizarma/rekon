@@ -811,6 +811,30 @@ async function main() {
       '#/ringkasan',
     );
     assert.match(normalize(await page.locator('.home-net-value').innerText()), /^[+-]?Rp/);
+    assert.equal(await page.locator('.sy-home-filters').count(), 1);
+    assert.equal(await page.locator('.sy-home-filters.sy-filterbar').count(), 0);
+    assert.deepEqual(await textList(page.locator('.sy-home-filters .sy-filter-label')), [
+      'Currency',
+      'Project tag',
+    ]);
+    assert.equal(await page.locator('.sy-filter-note').count(), 0);
+    assert.doesNotMatch(
+      normalize(await page.locator('.sy-content').innerText()),
+      /Cash flow covers all transactions|Project tag filters Spending only/,
+    );
+    const homeFilterSurface = await page.locator('.sy-home-filters').evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        background: style.backgroundColor,
+        border: style.borderTopWidth,
+        padding: style.paddingTop,
+      };
+    });
+    assert.deepEqual(homeFilterSurface, {
+      background: 'rgba(0, 0, 0, 0)',
+      border: '0px',
+      padding: '0px',
+    });
     await assertNoHorizontalOverflow(page, 'Desktop Home');
     await assertNoGradients(page, 'Desktop Home');
     await assertContrast(page, 'Desktop Home');
@@ -1025,6 +1049,16 @@ async function main() {
 
     await page.locator('.sy-rail__item[href="#/ringkasan"]').click();
     await waitForHome(page);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('#home-project option')].some(
+        (option) => option.value === 'Proyek Uji',
+      ),
+    );
+    await page.selectOption('#home-project', 'Proyek Uji');
+    await page.locator('.sy-home-filters .sy-clear-filter').waitFor();
+    await page.locator('.sy-home-filters .sy-clear-filter').click();
+    await page.waitForFunction(() => document.getElementById('home-project')?.value === 'semua');
+    assert.equal(await page.locator('.sy-home-filters .sy-clear-filter').count(), 0);
     await page
       .locator('a.sy-link[href="#/transaksi"]', { hasText: 'View spending transactions' })
       .first()
@@ -1783,10 +1817,16 @@ async function main() {
     await mobilePage.locator('.sy-bottomnav__item[href="#/ringkasan"]').click();
     await waitForHome(mobilePage);
     assert.equal(await mobilePage.locator('.sy-rail').isVisible(), false);
+    assert.equal(await mobilePage.locator('.sy-home-filters').count(), 1);
+    assert.equal(await mobilePage.locator('.sy-home-filters .sy-filter-field').count(), 2);
+    assert.equal(await mobilePage.locator('.sy-filter-note').count(), 0);
     await assertNoHorizontalOverflow(mobilePage, 'Mobile Home');
     await assertNoGradients(mobilePage, 'Mobile Home');
     await assertContrast(mobilePage, 'Mobile Home');
-    await assertTouchTargets(mobilePage, 'Mobile Home', ['.sy-bottomnav__item']);
+    await assertTouchTargets(mobilePage, 'Mobile Home', [
+      '.sy-bottomnav__item',
+      '.sy-home-filters .sy-select',
+    ]);
     await mobilePage.screenshot({
       path: path.join(workDir, 'rekon-home-mobile.png'),
       fullPage: true,

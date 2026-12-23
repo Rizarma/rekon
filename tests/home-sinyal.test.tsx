@@ -296,7 +296,7 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).toContain('Rp500,000.00');
     expect(html).toContain('Rp272,500.00');
     expect(html).toContain('Rp8,050,000.00');
-    expect(html).toContain('Cash flow covers all transactions');
+    expect(html).not.toContain('Cash flow covers all transactions');
     expect(html).toContain('Internal transfers are excluded');
   });
 
@@ -384,7 +384,23 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(html).not.toContain('Rp25,000.00');
     expect(html).toContain('Rp8,050,000.00');
     expect(html).toContain('Rp272,500.00');
-    expect(html).toContain('Cash flow covers all transactions');
+    expect(html).toContain('Clear project filter');
+  });
+
+  it('menempatkan dropdown Currency dan Project tag di luar card tanpa catatan filter', () => {
+    const reports = reportsWithUsd();
+    const rules = projectRules(reports);
+    const html = renderHome(buildHomeData(reports, { project: 'Proyek A' }, rules));
+
+    expect(html).toContain('class="sy-home-filters"');
+    expect(html).not.toContain('class="sy-filterbar"');
+    expect(html).not.toContain('sy-filter-note');
+    expect(html).not.toContain('Cash flow covers all transactions');
+    expect(html).not.toContain('Project tag filters Spending only');
+    expect(html).toMatch(/id="home-currency"/);
+    expect(html).toMatch(/id="home-project"/);
+    expect(html).toContain('>Currency<');
+    expect(html).toContain('>Project tag<');
     expect(html).toContain('Clear project filter');
   });
 
