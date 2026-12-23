@@ -367,7 +367,6 @@ export function HomeView({
   return (
     <SinyalShell
       view="ringkasan"
-      eyebrow="HOME / OVERVIEW"
       title="Monthly overview"
       headingId="home-heading"
       pendingReview={pendingReview}
@@ -400,7 +399,6 @@ export function HomeView({
           data-empty-state="no-reports"
           aria-labelledby="home-empty-title"
         >
-          <span className="sy-eyebrow">No reports yet</span>
           <h2 id="home-empty-title">Add a report to see your monthly overview</h2>
           <p>
             Import a bank, wallet, or order history PDF. Rekon reads it locally in this browser and
@@ -481,7 +479,6 @@ export function HomeView({
               data-empty-state="no-transactions"
               aria-labelledby="home-no-data-title"
             >
-              <span className="sy-eyebrow">No transactions</span>
               <h2 id="home-no-data-title">No transactions for this selection</h2>
               <p>
                 There are no {currency} transactions in {periodLabel}.
@@ -528,21 +525,6 @@ export function HomeView({
                         {formatSignedHomeMoney(summary.cashFlow.combined.netMinor, currency)}
                       </span>
                     </div>
-                    <div className="sy-flow__meta">
-                      <span className="sy-flow__plain">
-                        {formatHomeMoney(summary.cashFlow.combined.inflowMinor, currency)} in,{' '}
-                        {formatHomeMoney(summary.cashFlow.combined.outflowMinor, currency)} out.
-                      </span>
-                    </div>
-                    <p className="sy-flow__note">
-                      Internal transfers are excluded from Cash in and Cash out. Card principal
-                      repayments count as Cash out when paid.
-                    </p>
-                    <p className="sy-flow__plain home-income-note">
-                      Cash in includes {formatHomeMoney(summary.income.totalMinor, currency)} of
-                      income and {formatHomeMoney(summary.interestFee.incomingMinor, currency)} of
-                      interest received.
-                    </p>
                     <dl className="sy-mini">
                       <div>
                         <dt>
@@ -561,10 +543,6 @@ export function HomeView({
                         <dd className="home-cash-out" data-metric="cash-out">
                           {formatHomeMoney(summary.cashFlow.combined.outflowMinor, currency)}
                         </dd>
-                      </div>
-                      <div>
-                        <dt>Savings rate</dt>
-                        <dd className="home-savings-rate">{rate === null ? '—' : `${rate}%`}</dd>
                       </div>
                     </dl>
                     <div className="sy-panel__link-row">{transactionLink('semua')}</div>
@@ -592,11 +570,11 @@ export function HomeView({
                         ? 'No loose funds. Every withdrawal has a known destination or category.'
                         : 'Cash withdrawals and wallet top-ups without spending details. Not counted as Spending.'}
                     </p>
-                    <div className="sy-untracked__meta">
-                      <span>{plural(summary.untracked.transactionCount, 'transaction')}</span>
-                      <span>·</span>
-                      <span>Not counted as Spending</span>
-                    </div>
+                    {summary.untracked.totalMinor !== 0n && (
+                      <div className="sy-untracked__meta">
+                        <span>{plural(summary.untracked.transactionCount, 'transaction')}</span>
+                      </div>
+                    )}
                     <div className="sy-panel__link-row">
                       {transactionLink('dana-belum-terlacak', 'View untracked')}
                     </div>
@@ -642,7 +620,6 @@ export function HomeView({
                 <article className="sy-panel sy-cats" aria-labelledby="home-spending-title">
                   <div className="sy-panel__head">
                     <div>
-                      <span className="sy-eyebrow">Where your money went</span>
                       <h2 id="home-spending-title">Spending</h2>
                     </div>
                     <div className="sy-cats__total">
@@ -726,8 +703,7 @@ export function HomeView({
                 <article className="sy-panel sy-other">
                   <div className="sy-panel__head">
                     <div>
-                      <span className="sy-eyebrow">Outside spending</span>
-                      <h2>Not spending, still tracked</h2>
+                      <h2>Outside spending</h2>
                     </div>
                     <span className="sy-other__glyph" aria-hidden="true">
                       <CardIcon size={18} />
@@ -768,7 +744,6 @@ export function HomeView({
                 <article className="sy-panel sy-interest" aria-labelledby="home-interest-title">
                   <div className="sy-panel__head">
                     <div>
-                      <span className="sy-eyebrow">Interest &amp; fees</span>
                       <h2 id="home-interest-title">Interest &amp; fees</h2>
                     </div>
                   </div>
@@ -799,7 +774,6 @@ export function HomeView({
                 <article className="sy-panel sy-accounts" aria-labelledby="home-accounts-title">
                   <div className="sy-panel__head">
                     <div>
-                      <span className="sy-eyebrow">Cash flow by account</span>
                       <h2 id="home-accounts-title">Cash flow by account</h2>
                     </div>
                   </div>
@@ -857,28 +831,11 @@ export function HomeView({
               <footer className="sy-coverage">
                 <div className="sy-coverage__copy">
                   <ShieldIcon />
-                  <div>
-                    <h2>Based on {plural(summary.coverage.reportCount, 'report')}</h2>
-                    <p>
-                      {pendingReview > 0
-                        ? `${pendingReview} ${pendingReview === 1 ? 'item needs' : 'items need'} your review`
-                        : 'Nothing needs your review'}
-                    </p>
-                  </div>
-                </div>
-                <div className="sy-coverage__actions">
-                  <a className="sy-link" href="#/laporan">
-                    View reports
-                  </a>
-                  {pendingReview > 0 ? (
-                    <a className="sy-btn" href="#/tinjauan">
-                      Open Review
+                  <h2>
+                    <a className="sy-link" href="#/laporan">
+                      Based on {plural(summary.coverage.reportCount, 'report')}
                     </a>
-                  ) : (
-                    <button type="button" className="sy-btn" disabled title="Nothing needs review.">
-                      Open Review
-                    </button>
-                  )}
+                  </h2>
                 </div>
               </footer>
             </>

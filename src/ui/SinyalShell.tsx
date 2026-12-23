@@ -116,7 +116,6 @@ function Brand() {
 
 export interface SinyalShellProps {
   view: AppView;
-  eyebrow: string;
   title: string;
   headingId: string;
   pendingReview: number;
@@ -127,7 +126,6 @@ export interface SinyalShellProps {
 /** Kerangka Sinyal v2 bersama: rail desktop, bottom nav ponsel, topbar, dan footer. */
 export function SinyalShell({
   view,
-  eyebrow,
   title,
   headingId,
   pendingReview,
@@ -178,7 +176,6 @@ export function SinyalShell({
                 <Brand />
               </span>
               <div className="sy-top__copy">
-                <span className="sy-eyebrow sy-eyebrow--dim">{eyebrow}</span>
                 <h1 id={headingId} tabIndex={-1} className="sy-top__title">
                   {title}
                 </h1>
@@ -193,12 +190,11 @@ export function SinyalShell({
               >
                 <InboxIcon />
                 <span>Reviews</span>
-                <span
-                  className={`sy-count${pendingReview === 0 ? ' is-zero' : ''}`}
-                  aria-hidden="true"
-                >
-                  {badgeText}
-                </span>
+                {pendingReview > 0 && (
+                  <span className="sy-count" aria-hidden="true">
+                    {badgeText}
+                  </span>
+                )}
               </a>
             </div>
             {view !== 'ringkasan' && <div className="sy-top__mobile-title">{title}</div>}
@@ -207,8 +203,7 @@ export function SinyalShell({
           <main className="sy-content">{children}</main>
 
           <footer className="sy-foot">
-            <span>REKON / LOCAL DATA ONLY</span>
-            <span>NO UPLOAD · NO TELEMETRY</span>
+            <span>Local data only · no upload · no telemetry</span>
           </footer>
         </div>
       </div>

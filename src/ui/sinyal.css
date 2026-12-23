@@ -301,7 +301,7 @@ body.sinyal-mode {
 }
 
 .sy-top__title {
-  margin: 4px 0 0;
+  margin: 0;
   font-size: 22px;
   font-weight: 600;
   line-height: 1.1;
@@ -412,11 +412,6 @@ body.sinyal-mode {
   line-height: 1;
 }
 
-.sy-count.is-zero {
-  background-color: rgba(255, 255, 255, 0.11);
-  color: var(--sy-muted);
-}
-
 /* Content & shared panels ------------------------------------------- */
 
 .sy-content {
@@ -450,10 +445,6 @@ body.sinyal-mode {
 
 .sy-eyebrow--amber {
   color: var(--sy-amber);
-}
-
-.sy-eyebrow--dim {
-  color: var(--sy-faint);
 }
 
 .sy-tag {
@@ -980,35 +971,9 @@ body.sinyal-mode {
   white-space: nowrap;
 }
 
-.sy-flow__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-top: 12px;
-}
-
-.sy-flow__plain {
-  margin: 0;
-  color: var(--sy-muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.sy-flow__note {
-  margin: 10px 0 0;
-  color: var(--sy-muted);
-  font-size: 11.5px;
-  line-height: 1.45;
-}
-
-.home-income-note {
-  margin-top: 5px;
-}
-
 .sy-mini {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 18px 0 0;
   padding-top: 14px;
   border-top: 1px solid var(--sy-line);
@@ -1551,19 +1516,6 @@ body.sinyal-mode {
   letter-spacing: -0.01em;
 }
 
-.sy-coverage__copy p {
-  margin: 2px 0 0;
-  color: var(--sy-muted);
-  font-size: 11px;
-}
-
-.sy-coverage__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-}
-
 .sy-foot {
   display: flex;
   justify-content: space-between;
@@ -1696,20 +1648,6 @@ body.sinyal-mode {
     font-size: clamp(32px, 10.5vw, 43px);
   }
 
-  .sy-flow__meta {
-    gap: 6px 8px;
-    margin-top: 10px;
-  }
-
-  .sy-flow__plain {
-    flex-basis: 100%;
-    font-size: 11px;
-  }
-
-  .sy-flow__note {
-    font-size: 10.5px;
-  }
-
   .sy-mini {
     margin-top: 15px;
     padding-top: 12px;
@@ -1761,10 +1699,6 @@ body.sinyal-mode {
     margin-top: 9px;
     padding-top: 8px;
     font-size: 8.5px;
-  }
-
-  .sy-untracked__meta span:not(:first-child) {
-    display: none;
   }
 
   .sy-health {

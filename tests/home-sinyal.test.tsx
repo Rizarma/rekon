@@ -226,6 +226,7 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
   it('default ke bulan terbaru dan menampilkan Net cash flow, Cash in, Cash out, Spending, serta kategori', () => {
     const data = buildHomeData(twoMonthReports());
     expect(data.filters.month).toBe('2026-12');
+    expect(data.summary.income.totalMinor).toBe(BigInt(rp(8_000_000)));
     const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
 
     expect(html).toContain('Monthly overview');
@@ -242,7 +243,6 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).toContain('Rp45,000.00');
     expect(html).toContain('Everyday shopping');
     expect(html).toContain('Rp25,000.00');
-    expect(html).toContain('Rp8,000,000.00');
     expect(html).toContain('Report period');
     expect(html).toContain('for="home-period"');
     expect(html).toContain('id="home-period"');
@@ -294,10 +294,11 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).toContain('Outside spending');
     expect(html).toContain('Internal transfer');
     expect(html).toContain('Rp500,000.00');
-    expect(html).toContain('Rp272,500.00');
-    expect(html).toContain('Rp8,050,000.00');
+    expect(html).toMatch(/Cash out<\/dt><dd[^>]*>Rp272,500\.00<\/dd>/);
+    expect(html).toMatch(/Cash in<\/dt><dd[^>]*>Rp8,050,000\.00<\/dd>/);
     expect(html).not.toContain('Cash flow covers all transactions');
-    expect(html).toContain('Internal transfers are excluded');
+    expect(html).not.toContain('Internal transfers are excluded from Cash in and Cash out');
+    expect(html).toContain('internal transfers are excluded from cash flow');
   });
 
   it('memakai label Inggris, tautan ke laporan/transaksi/Review, dan CSS tanpa gradient', () => {
@@ -320,7 +321,6 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
       'Interest &amp; fees',
       'Cash flow by account',
       'View transactions',
-      'Open Review',
     ]) {
       expect(html, `Home harus memuat ${label}`).toContain(label);
     }
@@ -329,9 +329,13 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
       'Pemasukan',
       'Ringkasan bulanan',
       'Dana belum terlacak',
+      'Where your money went',
+      'Not spending, still tracked',
+      'Cash in includes',
     ]) {
       expect(html).not.toContain(oldLabel);
     }
+    expect(html.match(/Savings rate/g)?.length).toBe(1);
     expect(html).toContain('href="#/ringkasan"');
     expect(html).toContain('href="#/peta"');
     expect(html).toContain('href="#/transaksi"');
@@ -418,7 +422,8 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
       />,
     );
     expect(html).toContain('data-empty-state="no-reports"');
-    expect(html).toContain('No reports yet');
+    expect(html).toContain('Add a report to see your monthly overview');
+    expect(html).not.toContain('No reports yet');
     expect(html).toContain('Add a report');
     expect(html).toContain('href="#/laporan"');
     expect(html).not.toContain('Home filters');
@@ -728,7 +733,9 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
       expect(html).toContain(label);
     }
     expect(html.match(/class="sy-link" href="#\/transaksi"/g)?.length).toBe(6);
-    expect(html).toContain('href="#/laporan"');
-    expect(html).toContain('View reports');
+    expect(html).toMatch(/<a class="sy-link" href="#\/laporan">Based on \d+ reports<\/a>/);
+    expect(html).not.toContain('View reports');
+    expect(html).not.toContain('items need');
+    expect(html).not.toContain('Nothing needs your review');
   });
 });

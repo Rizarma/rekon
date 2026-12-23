@@ -150,7 +150,6 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     const html = renderToStaticMarkup(
       <SinyalShell
         view="transaksi"
-        eyebrow="TRANSACTIONS / ALL"
         title="Transactions"
         headingId="transaksi-heading"
         pendingReview={0}
@@ -164,6 +163,9 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).toContain('<span>Home</span>');
     expect(html).toContain('<span>Money flow</span>');
     expect(html).toContain('<span>Reports &amp; data</span>');
+    expect(html).not.toContain('TRANSACTIONS / ALL');
+    expect(html).not.toContain('class="sy-count"');
+    expect(html).toContain('Local data only · no upload · no telemetry');
   });
 
   it('merender filter bersama dengan IDR default, kontrol bulan, dan opsi Penanda proyek', () => {

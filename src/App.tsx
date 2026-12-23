@@ -2304,7 +2304,6 @@ export default function App() {
       ) : view === 'peta' ? (
         <SinyalShell
           view="peta"
-          eyebrow="MONEY FLOW / MAP"
           title="Money flow"
           headingId="peta-heading"
           pendingReview={pendingReviewCount}
@@ -2332,7 +2331,6 @@ export default function App() {
       ) : view === 'tinjauan' ? (
         <SinyalShell
           view="tinjauan"
-          eyebrow="REVIEWS / QUEUE"
           title="Reviews"
           headingId="tinjauan-heading"
           pendingReview={pendingReviewCount}
@@ -2364,7 +2362,6 @@ export default function App() {
       ) : view === 'transaksi' ? (
         <SinyalShell
           view="transaksi"
-          eyebrow="TRANSACTIONS / ALL"
           title="Transactions"
           headingId="transaksi-heading"
           pendingReview={pendingReviewCount}
@@ -2395,7 +2392,6 @@ export default function App() {
       ) : (
         <SinyalShell
           view="laporan"
-          eyebrow="REPORTS / DATA"
           title="Reports & data"
           headingId="laporan-heading"
           pendingReview={pendingReviewCount}

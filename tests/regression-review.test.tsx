@@ -936,7 +936,6 @@ describe('Regresi review: standar dan polish', () => {
     const html = renderToStaticMarkup(
       <SinyalShell
         view="transaksi"
-        eyebrow="TRANSACTIONS / ALL"
         title="Transactions"
         headingId="transaksi-heading"
         pendingReview={0}

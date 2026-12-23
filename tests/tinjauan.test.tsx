@@ -148,13 +148,7 @@ function entryFor(reportData: AnalysisReport): ReportEntry {
 describe('Navigasi Wave 2 dan Tinjauan #9', () => {
   it('menampilkan tombol Reviews dengan badge tertunda yang bisa diakses di shell Sinyal', () => {
     const html = renderToStaticMarkup(
-      <SinyalShell
-        view="tinjauan"
-        eyebrow="REVIEWS / QUEUE"
-        title="Reviews"
-        headingId="tinjauan-heading"
-        pendingReview={2}
-      >
+      <SinyalShell view="tinjauan" title="Reviews" headingId="tinjauan-heading" pendingReview={2}>
         <p>Content</p>
       </SinyalShell>,
     );

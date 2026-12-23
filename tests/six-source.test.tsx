@@ -1506,9 +1506,8 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
     );
     expect(ringkasan).toContain('Monthly overview');
     expect(ringkasan).toContain('Rp465,500.00');
-    expect(ringkasan).toContain('Rp6,250,000.00');
-    expect(ringkasan).toContain('Rp6,279,500.00');
-    expect(ringkasan).toContain('Rp605,500.00');
+    expect(ringkasan).toMatch(/Cash in<\/dt><dd[^>]*>Rp6,279,500\.00<\/dd>/);
+    expect(ringkasan).toMatch(/Cash out<\/dt><dd[^>]*>Rp605,500\.00<\/dd>/);
     expect(ringkasan).toContain('Based on 10 reports');
     expect(ringkasan).toContain('Provisional totals');
     expect(ringkasan).toContain('View source reports');

@@ -607,17 +607,14 @@ async function main() {
 
     assert.equal(await page.getAttribute('html', 'lang'), 'en');
     assert.equal(normalize(await page.locator('#laporan-heading').innerText()), 'Reports & data');
-    assert.equal(
-      normalize(await page.locator('.sy-top__copy .sy-eyebrow').innerText()),
-      'REPORTS / DATA',
-    );
+    assert.equal(await page.locator('.sy-top__copy .sy-eyebrow').count(), 0);
     const railLabels = await textList(page.locator('.sy-rail__item span'));
     assert.deepEqual(railLabels, ['Home', 'Money flow', 'Transactions', 'Reports & data']);
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
       '#/laporan',
     );
-    assert.equal(normalize(await page.locator('.sy-inbox-btn').innerText()), 'Reviews 0');
+    assert.equal(normalize(await page.locator('.sy-inbox-btn').innerText()), 'Reviews');
     assert.equal(await page.locator('.sy-bottomnav').isVisible(), false);
     const emptyText = normalize(await page.locator('.sy-content').innerText());
     for (const snippet of [
@@ -960,10 +957,6 @@ async function main() {
     await page.waitForSelector('#transaksi-heading');
     await page.waitForSelector('.sy-tx-table tr.tx-row');
     assert.equal(normalize(await page.locator('#transaksi-heading').innerText()), 'Transactions');
-    assert.equal(
-      normalize(await page.locator('.sy-top__copy .sy-eyebrow').innerText()),
-      'TRANSACTIONS / ALL',
-    );
     assert.match(
       normalize(await page.locator('.sy-page-lead').innerText()),
       /Every transaction Rekon counts, with source evidence you can open\./,
@@ -1194,10 +1187,6 @@ async function main() {
     await page.waitForSelector('.flow-card');
     await page.waitForSelector('.flow-link');
     assert.equal(normalize(await page.locator('#peta-heading').innerText()), 'Money flow');
-    assert.equal(
-      normalize(await page.locator('.sy-top__copy .sy-eyebrow').innerText()),
-      'MONEY FLOW / MAP',
-    );
     assert.match(
       normalize(await page.locator('.sy-page-lead').innerText()),
       /Select a path to see its transactions and source evidence\./,
@@ -1413,10 +1402,6 @@ async function main() {
     await reviewsPage.waitForSelector('#tinjauan-heading');
     await reviewsPage.waitForSelector('.review-card');
     assert.equal(normalize(await reviewsPage.locator('#tinjauan-heading').innerText()), 'Reviews');
-    assert.equal(
-      normalize(await reviewsPage.locator('.sy-top__copy .sy-eyebrow').innerText()),
-      'REVIEWS / QUEUE',
-    );
     assert.match(
       normalize(await reviewsPage.locator('.sy-page-lead').innerText()),
       /Check the evidence before merging, matching, or marking transfers\./,

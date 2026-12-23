@@ -135,13 +135,7 @@ function renderPeta(overrides: Partial<Parameters<typeof PetaView>[0]> = {}) {
 describe('Money flow #14/#24: navigation, display, and drawer', () => {
   it('menampilkan empat tujuan utama dan tombol Reviews di shell Sinyal dengan Money flow aktif', () => {
     const html = renderToStaticMarkup(
-      <SinyalShell
-        view="peta"
-        eyebrow="MONEY FLOW / MAP"
-        title="Money flow"
-        headingId="peta-heading"
-        pendingReview={1}
-      >
+      <SinyalShell view="peta" title="Money flow" headingId="peta-heading" pendingReview={1}>
         <p>Content</p>
       </SinyalShell>,
     );
