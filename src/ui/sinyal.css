@@ -973,7 +973,7 @@ body.sinyal-mode {
 
 .sy-mini {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 18px 0 0;
   padding-top: 14px;
   border-top: 1px solid var(--sy-line);
@@ -1025,14 +1025,15 @@ body.sinyal-mode {
 }
 
 .sy-side {
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
   min-width: 0;
 }
 
 .sy-untracked {
   display: flex;
+  flex: 1;
   flex-direction: column;
   padding: 16px 17px 14px;
   border-color: rgba(255, 180, 84, 0.32);
@@ -1080,71 +1081,6 @@ body.sinyal-mode {
 .sy-untracked .sy-panel__link-row {
   margin-top: auto;
   padding-top: 8px;
-}
-
-.sy-health {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  padding: 15px 17px;
-}
-
-.sy-health__ring {
-  position: relative;
-  flex-shrink: 0;
-  width: 78px;
-  height: 78px;
-}
-
-.sy-health__ring svg {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-
-.sy-ring__track {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.08);
-  stroke-width: 6px;
-}
-
-.sy-ring__value {
-  fill: none;
-  stroke: var(--sy-accent);
-  stroke-linecap: round;
-  stroke-width: 6px;
-  transition: stroke-dashoffset 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.sy-health__center {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--sy-text);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.045em;
-}
-
-.sy-health__copy {
-  min-width: 0;
-}
-
-.sy-health__copy h2 {
-  margin: 4px 0 3px;
-  color: var(--sy-text);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
-}
-
-.sy-health__copy p {
-  margin: 0;
-  color: var(--sy-muted);
-  font-size: 11.5px;
-  line-height: 1.4;
 }
 
 /* Content rows ------------------------------------------------------- */
@@ -1674,12 +1610,6 @@ body.sinyal-mode {
     letter-spacing: -0.03em;
   }
 
-  .sy-side {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto;
-    gap: 10px;
-  }
-
   .sy-untracked {
     padding: 13px 12px 12px;
   }
@@ -1699,32 +1629,6 @@ body.sinyal-mode {
     margin-top: 9px;
     padding-top: 8px;
     font-size: 8.5px;
-  }
-
-  .sy-health {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 8px;
-    padding: 13px 12px;
-  }
-
-  .sy-health__ring {
-    width: 54px;
-    height: 54px;
-  }
-
-  .sy-health__center {
-    font-size: 13px;
-  }
-
-  .sy-health__copy h2 {
-    margin: 3px 0 2px;
-    font-size: 15px;
-  }
-
-  .sy-health__copy p {
-    font-size: 10px;
   }
 
   .sy-panel__head {

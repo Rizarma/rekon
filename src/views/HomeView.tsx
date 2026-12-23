@@ -322,7 +322,6 @@ export function HomeView({
   const currency = summary.currency;
   const pendingReview = summary.coverage.pendingReviewCount;
   const rate = savingsRate(summary);
-  const ringLength = 2 * Math.PI * 32;
   const projectEmpty =
     hasReports &&
     summary.hasMonthCurrencyData &&
@@ -544,6 +543,10 @@ export function HomeView({
                           {formatHomeMoney(summary.cashFlow.combined.outflowMinor, currency)}
                         </dd>
                       </div>
+                      <div>
+                        <dt>Savings rate</dt>
+                        <dd className="home-savings-rate">{rate === null ? '—' : `${rate}%`}</dd>
+                      </div>
                     </dl>
                     <div className="sy-panel__link-row">{transactionLink('semua')}</div>
                   </div>
@@ -577,40 +580,6 @@ export function HomeView({
                     )}
                     <div className="sy-panel__link-row">
                       {transactionLink('dana-belum-terlacak', 'View untracked')}
-                    </div>
-                  </article>
-
-                  <article className="sy-panel sy-health">
-                    <div className="sy-health__ring">
-                      <svg viewBox="0 0 84 84" aria-hidden="true">
-                        <circle cx="42" cy="42" r="32" className="sy-ring__track" />
-                        <circle
-                          cx="42"
-                          cy="42"
-                          r="32"
-                          className="sy-ring__value"
-                          strokeDasharray={ringLength}
-                          strokeDashoffset={
-                            ringLength * (1 - Math.max(0, Math.min(100, rate ?? 0)) / 100)
-                          }
-                        />
-                      </svg>
-                      <span className="sy-health__center">
-                        <strong>{rate === null ? '—' : `${rate}%`}</strong>
-                      </span>
-                    </div>
-                    <div className="sy-health__copy">
-                      <span className="sy-eyebrow">Savings rate</span>
-                      <h2>
-                        {rate === null ? 'No cash in.' : rate >= 30 ? 'Healthy.' : 'Needs a look.'}
-                      </h2>
-                      <p>
-                        {rate === null
-                          ? 'Cash in is zero for this selection.'
-                          : rate >= 30
-                            ? 'Above your 30% monthly target.'
-                            : 'Below your 30% monthly target.'}
-                      </p>
                     </div>
                   </article>
                 </div>

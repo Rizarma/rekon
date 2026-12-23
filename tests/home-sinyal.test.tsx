@@ -336,6 +336,12 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
       expect(html).not.toContain(oldLabel);
     }
     expect(html.match(/Savings rate/g)?.length).toBe(1);
+    expect(html).toMatch(
+      /<dl class="sy-mini">[\s\S]*Cash in[\s\S]*Cash out[\s\S]*Savings rate[\s\S]*<\/dl>/,
+    );
+    expect(html).toContain('class="home-savings-rate"');
+    expect(html).not.toContain('sy-health');
+    expect(html).not.toContain('monthly target');
     expect(html).toContain('href="#/ringkasan"');
     expect(html).toContain('href="#/peta"');
     expect(html).toContain('href="#/transaksi"');
