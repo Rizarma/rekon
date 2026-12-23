@@ -83,26 +83,23 @@ export function CircleAlertIcon({ size = 13 }: { size?: number }) {
 }
 
 const NAV_ITEMS = [
-  { view: 'ringkasan', href: './', label: 'Home', shortLabel: 'Home', icon: HomeIcon },
+  { view: 'ringkasan', href: './', label: 'Home', icon: HomeIcon },
   {
     view: 'peta',
-    href: 'money-flow',
-    label: 'Money flow',
-    shortLabel: 'Flow',
+    href: 'cashflow',
+    label: 'Cashflow',
     icon: FlowIcon,
   },
   {
     view: 'transaksi',
     href: 'transactions',
     label: 'Transactions',
-    shortLabel: 'Transactions',
     icon: ReceiptIcon,
   },
   {
     view: 'laporan',
     href: 'reports',
-    label: 'Reports & data',
-    shortLabel: 'Reports',
+    label: 'Reports',
     icon: ChartIcon,
   },
 ] as const;
@@ -215,7 +212,7 @@ export function SinyalShell({
       </div>
 
       <nav className="sy-bottomnav" aria-label="Primary navigation">
-        {NAV_ITEMS.map(({ view: itemView, href, shortLabel, icon: Icon }) => {
+        {NAV_ITEMS.map(({ view: itemView, href, label, icon: Icon }) => {
           const active = itemView === view;
           return (
             <a
@@ -225,7 +222,7 @@ export function SinyalShell({
               aria-current={active ? 'page' : undefined}
             >
               <Icon size={19} />
-              <span>{shortLabel}</span>
+              <span>{label}</span>
             </a>
           );
         })}

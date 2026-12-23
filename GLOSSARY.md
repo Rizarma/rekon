@@ -1,4 +1,4 @@
-﻿# Rekon
+# Rekon
 
 Rekon membantu seseorang menelusuri aliran dana dan memahami pengeluaran bulanan dari beberapa laporan keuangan.
 
@@ -16,7 +16,7 @@ _Avoid_: Rekening proyek
 
 **Peta aliran dana**:
 Gambaran perpindahan uang antar rekening dan tujuan pembayaran yang dapat ditelusuri ke transaksi sumber. Ketika dana bercampur, hubungan antar rekening tidak membuktikan asal uang untuk satu pembelian tertentu.
-_Label_: Money flow
+_Label halaman_: Cashflow
 _Avoid_: Pelacakan setiap rupiah
 
 **Arus kas**:

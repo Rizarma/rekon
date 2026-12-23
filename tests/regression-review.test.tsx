@@ -944,8 +944,8 @@ describe('Regresi review: standar dan polish', () => {
       </SinyalShell>,
     );
     expect(html).toContain('Home');
-    expect(html).toContain('Money flow');
-    expect(html).toContain('Reports &amp; data');
+    expect(html).toContain('Cashflow');
+    expect(html).toContain('Reports');
     expect(html).toContain('Reviews');
   });
 });

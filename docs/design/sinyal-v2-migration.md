@@ -4,10 +4,10 @@ Dokumen ini adalah lanjutan dari spesifikasi Home Sinyal v2 (#17) dan mencakup e
 
 ## Keputusan terkunci
 
-1. **Cakupan lengkap**: `/reports`, `/transactions`, `/money-flow`, `/reviews`, semua dialog/drawer/PDF viewer, dan seluruh state ikut Sinyal v2.
-2. **Urutan**: shell Sinyal bersama + **Reports & data** dulu, lalu **Transactions**, **Money flow**, **Reviews**. Home ikut memakai shell bersama tanpa mengubah tampilannya.
+1. **Cakupan lengkap**: `/reports`, `/transactions`, `/cashflow`, `/reviews`, semua dialog/drawer/PDF viewer, dan seluruh state ikut Sinyal v2.
+2. **Urutan**: shell Sinyal bersama + **Reports** dulu, lalu **Transactions**, **Cashflow**, **Reviews**. Home ikut memakai shell bersama tanpa mengubah tampilannya.
 3. **Bahasa**: semua UI yang dimigrasi berbahasa Inggris, termasuk dialog, validasi impor, error, toast, dan PDF viewer. `GLOSSARY.md` tetap berbahasa Indonesia dan tiap istilah punya `_Label_` Inggris.
-4. **Navigasi**: 4 tujuan utama di rail dan bottom nav: **Home**, **Money flow**, **Transactions**, **Reports & data**. **Reviews** adalah tombol inbox di topbar dengan badge, bukan item kelima bottom nav.
+4. **Navigasi**: 4 tujuan utama di rail dan bottom nav: **Home**, **Cashflow**, **Transactions**, **Reports**. Tombol inbox **Reviews** dengan badge antrean berada di kanan atas pada desktop dan ponsel.
 5. **Kedalaman**: reskin penuh dengan IA, alur, dan fitur yang ada. Tidak ada fitur baru, tidak ada mode terang. Perbaikan hanya untuk keterbacaan dan aksesibilitas yang ditemukan.
 6. **Overlay**: dialog Sinyal di tengah layar desktop, sheet layar penuh di ponsel, fokus terkunci, target sentuh minimal 44px di ponsel. FlowDrawer dan PDF viewer ikut gelap. Peta aliran tetap diagram tiga kolom dengan label Inggris dan palet solid; pola garis untuk dana bercampur tetap dipakai karena bukan gradasi.
 
@@ -19,7 +19,7 @@ Dokumen ini adalah lanjutan dari spesifikasi Home Sinyal v2 (#17) dan mencakup e
 - Layout stabil: tombol yang tidak tersedia tetap tampil dalam keadaan disabled, bukan hilang.
 - Angka memakai `font-variant-numeric: tabular-nums` dan rata kanan di tabel.
 
-### Token (sudah ada di `src/views/home-sinyal.css`)
+### Token (sudah ada di `src/ui/sinyal.css`)
 
 | Token | Nilai | Pemakaian |
 | --- | --- | --- |
@@ -50,11 +50,71 @@ Ekstrak kerangka dari `HomeView` menjadi komponen bersama (misalnya `src/ui/Siny
 
 ### Desktop (>= 821px)
 
-- Rail kiri lebar `86px`, sticky setinggi viewport, border kanan `--sy-line`, latar `#0b0e12`.
-- Isi rail: brand mark `r`, 4 item navigasi ikon 20px + label, dan avatar `RK` di bawah. Item aktif memakai warna lime dan indikator kiri.
-- Topbar `.sy-top` di dalam kolom konten: kiri eyebrow mono uppercase + judul halaman `h1`; kanan tombol **Reviews** dengan badge dan alat khusus halaman.
+- Rail kiri sticky setinggi viewport, border kanan `--sy-line`, latar `#0b0e12`. Detail sidebar ada di bagian berikut.
+- Topbar `.sy-top` di dalam kolom konten: judul halaman `h1` (tanpa eyebrow); kanan tombol **Reviews** dengan badge (badge disembunyikan saat 0) dan alat khusus halaman.
 - Konten `.sy-content`: flex kolom, gap `16px`, padding `22px 28px 18px`.
-- Footer `.sy-foot`: `REKON / LOCAL DATA ONLY` dan `NO UPLOAD · NO TELEMETRY`.
+- Footer `.sy-foot`: satu baris `Local data only · no upload · no telemetry`.
+
+### Sidebar desktop Sinyal v2 (dikunci)
+
+Cakupan: desktop saja. Mobile (`<= 820px`) tidak berubah: rail disembunyikan, bottom nav dan topbar tetap.
+
+**Lebar dan breakpoint**
+
+| Viewport | Layout | Sidebar | Aturan |
+| --- | --- | --- | --- |
+| `>= 1200px` | Expanded | `220px` | `.sy-app { grid-template-columns: 220px minmax(0, 1fr); }` |
+| `821-1199px` | Slim rail | `86px` | `.sy-app { grid-template-columns: 86px minmax(0, 1fr); }` |
+| `<= 820px` | Mobile | disembunyikan | Rail `display: none`; bottom nav dan topbar tidak berubah |
+
+**Isi dan struktur**
+
+- Brand header: expanded memakai lockup horizontal mark `r` `38px` + wordmark `rekon.`; slim memakai mark + label mono `REKON` bertumpuk. Tanpa tagline.
+- Navigasi: 4 item berurutan **Home** (`./`), **Cashflow** (`cashflow`), **Transactions** (`transactions`), **Reports** (`reports`). Item aktif memakai `aria-current="page"` dan kelas `.is-active`.
+- Ikon: Lucide (`lucide-react`, grid 24px, stroke 2px, round caps, ISC): `House`, `Waypoints`, `ReceiptText`, `ChartColumn` untuk 4 item; `Inbox` untuk tombol Reviews. Cakupan pass ini: ikon shell (sidebar, bottom nav yang memakai `NAV_ITEMS` sama, dan tombol Reviews). Ikon konten halaman (`HomeView`, `src/icons.tsx`) menyusul di pass terpisah. Brand mark `r` tetap custom; ekspor `SvgIcon` dan `CircleAlertIcon` dipertahankan untuk konten.
+- Bawah sidebar kosong. Hapus `.sy-rail__foot` dan `.sy-avatar` (`RK`) dari `SinyalShell.tsx` beserta CSS-nya. Rekon belum punya konsep avatar pengguna, jadi tidak ada pengganti, inisial cadangan, atau placeholder. Tidak ada label section, tag, atau copy tambahan di sidebar.
+- **Reviews** tetap tombol topbar dengan badge, bukan item kelima sidebar.
+
+**Metrik expanded (`>= 1200px`)**
+
+- `.sy-rail__inner`: padding `20px 14px 16px`, gap `12px`, `align-items: stretch`.
+- Brand horizontal: `padding: 0 6px`, gap `10px`; mark `38px`, radius `11px`; wordmark `21px/600`, letter-spacing `-0.045em`.
+- Nav: `margin-top: 10px`, gap `6px` (jarak efektif dari brand `22px`).
+- Item: flex row, align center, gap `12px`, `min-height: 44px`, padding `10px 12px`, radius `12px`, border `1px solid transparent`, font `13.5px/600`, line-height `1.25`, letter-spacing `-0.01em`, `white-space: nowrap`, teks rata kiri. Label span tanpa `max-width`.
+- Ikon `20px`.
+
+**Metrik slim (`821-1199px`)**
+
+- `.sy-rail__inner`: padding `18px 8px 15px`, gap `18px`, `align-items: center`.
+- Brand bertumpuk: gap `7px`; mark `38px`; label mono `REKON` `8px/600`, letter-spacing `0.2em`, `--sy-faint`.
+- Nav: `margin-top: 10px`, gap `7px`.
+- Item: flex column, align center, justify center, gap `6px`, `min-height: 59px`, padding `9px 3px 8px`, radius `12px`, font `10px/600`, line-height `1.22`, text-align center, `white-space: normal`. Label `max-width: 60px` (boleh dua baris).
+- Ikon `20px`.
+
+**State set (WCAG 2.2 AA)**
+
+| State | Surface | Teks + ikon | Aturan dan kontras |
+| --- | --- | --- | --- |
+| Rest | transparan | `--sy-muted` `#95a0ac` | Default; `7.28:1` di atas rail `#0b0e12`. Menggantikan rest text lama `#7c8794` (`5.30:1`). |
+| Hover | `--sy-panel-2` `#161c24`, border `1px --sy-line` | `--sy-text` `#f2f5ee` | Hanya `@media (hover: hover)`; `15.56:1` di atas panel. Jangan aktif di perangkat sentuh. |
+| Pressed (`:active`) | `rgba(200, 245, 63, 0.14)` di atas rail (`#252e18`) | `--sy-accent` `#c8f53f` | Feedback pointer-down sesaat; `11.19:1`. Tanpa perubahan layout atau transform. |
+| Current (`.is-active`, `aria-current="page"`) | `--sy-accent` `#c8f53f` solid | `--sy-accent-ink` `#0b0f05` | Hanya satu item; `15.29:1`. Tanpa left bar dan tanpa gradient. Hover pada item current mempertahankan blok lime; pressed memakai fill `#b4df34` dengan ink (`12.49:1`). |
+| Focus-visible | mempertahankan surface saat ini | mempertahankan teks saat ini | `outline: 2px solid var(--sy-accent); outline-offset: 2px;` di semua item; `15.28:1` terhadap rail; tidak terpotong padding rail (padding minimum `8px`, outline total `4px`). |
+| Disabled | tidak berlaku | - | Tautan sidebar tidak pernah disabled; jangan tambahkan state disabled semu. |
+
+- Urutan prioritas state: focus ring > current > pressed > hover > rest.
+- Motion: transisi hanya `background-color`, `color`, `border-color` `140ms ease`; tanpa animasi transform atau lebar; matikan seluruh transition di `prefers-reduced-motion: reduce`.
+- Forced colors: `.sy-rail__item.is-active { border-color: Highlight; }` dan `outline-color: Highlight` untuk `:focus-visible`.
+- Target: item expanded minimal `44px`, slim minimal `59px`, lebar penuh; memenuhi target size WCAG 2.2 AA dan panduan `44px`.
+- Hapus rule `.sy-rail__item::before` (indikator kiri lama) karena state current sekarang memakai blok lime solid.
+- Tidak ada gradient. Tint pressed adalah fill alpha datar, bukan gradient.
+
+**Verifikasi implementasi (untuk Pipin)**
+
+- Unit test: pertahankan kelas `.sy-rail__item`, `.sy-bottomnav__item`, label `<span>`, dan href (`./`, `cashflow`, `transactions`, `reports`, `reviews`) karena tes dan `scripts/verify-browser.mjs` membacanya. Tidak ada tes yang menyebut avatar atau `RK`.
+- Browser verify tambahan: lebar rail `220px` di `1440px` dan `86px` di `1024px`; label expanded satu baris termasuk `Reports`; `.sy-rail__foot` dan `.sy-avatar` tidak ada; tidak ada teks `RK` di rail; item current memakai background `rgb(200, 245, 63)` dan teks `rgb(11, 15, 5)`; hover memakai `rgb(22, 28, 36)`; `:focus-visible` memakai outline `2px` lime dengan offset `2px`; pressed memakai tint lime; state dan layout mobile `<= 820px` tidak berubah; tidak ada gradient; `prefers-reduced-motion` mematikan transisi.
+- Screenshot minimal: `1440`, `1200`, `1199`, `1024`, `820`, dan `360px`.
+- State sheet referensi: `rekon-sidebar-states-preview.html` di folder Shared OpenBot.
 
 ### Ponsel (<= 820px)
 
@@ -64,18 +124,17 @@ Ekstrak kerangka dari `HomeView` menjadi komponen bersama (misalnya `src/ui/Siny
 
 ### Pola header halaman
 
-- Eyebrow: `SECTION / NAME` (mis. `TRANSACTIONS / ALL`), mono `9.5px`, uppercase, `--sy-faint`.
 - Judul: `h1` `20-22px` desktop, `18px` ponsel, weight 600, letter-spacing `-0.02em`.
 - Alat utama di kanan: select periode, tombol primer, atau kosong. Filter halaman (bulan, mata uang, Penanda proyek) tetap di dalam konten memakai `.sy-filterbar`, bukan di topbar, kecuali pemilih periode Home yang sudah ada.
 - Setiap halaman punya `h1` dengan `tabIndex={-1}` sebagai target fokus setelah navigasi atau penutupan overlay.
 
-## Checkpoint 1: Shell bersama + Reports & data
+## Checkpoint 1: Shell bersama + Reports
 
 Rute: `/reports`. Termasuk Home refactor ke shell bersama (tampilan tidak berubah), PDF viewer, dialog hapus, dialog kuota, toast.
 
 ### Urutan bagian
 
-1. **Header**: eyebrow `REPORTS / DATA`, judul `Reports & data`.
+1. **Header**: judul `Reports`.
 2. **Import grid** (2 kolom desktop, 1 kolom ponsel):
    - Panel kiri: eyebrow `LOCAL STATEMENT READER`, judul `Read statements straight from PDF.`, lead: `Choose bank statements, digital wallet reports, or Gojek order history. Rekon shows dates, descriptions, transaction types, debits or credits, exact amounts, balances, and the source page.` Tiga poin centang: `Read in this browser`, `No upload`, `Saved in this browser`.
    - Panel kanan berupa dropzone besar (border putus-putus `1.5px --sy-line-strong`, radius `16px`, latar `--sy-panel`):
@@ -156,13 +215,13 @@ Rute: `/transactions`. Termasuk CategoryDialog dan ProjectTagDialog.
 - Edit kategori dan tag proyek tersimpan, error muncul di dialog, fokus kembali ke pemicu saat ditutup.
 - Di 360px tabel berubah jadi kartu tanpa scroll horizontal; target sentuh minimal 44px.
 
-## Checkpoint 3: Money flow
+## Checkpoint 3: Cashflow
 
-Rute: `/money-flow`. Termasuk `FlowMapSvg`, `FlowList`, `FlowDrawer`.
+Rute: `/cashflow`. Tautan lama `/money-flow` tetap diarahkan ke halaman ini. Termasuk `FlowMapSvg`, `FlowList`, `FlowDrawer`.
 
 ### Layout
 
-- Header: eyebrow `MONEY FLOW / MAP`, judul `Money flow`, lead `Select a path to see its transactions and source evidence.`
+- Header: judul `Cashflow`, lead `Select a path to see its transactions and source evidence.`
 - Filter bar yang sama dengan Transactions.
 - Metrics bar: `Spending {amount}`, `Internal transfers {amount} (not included in Spending)` atau `Project tag: {label}`, dan `{n} accounts with mixed funding`.
 - Catatan transfer internal saat ada: `Internal transfer paths show money moving between your own accounts or wallets. The amount does not add to combined Spending.`
@@ -177,9 +236,9 @@ Rute: `/money-flow`. Termasuk `FlowMapSvg`, `FlowList`, `FlowDrawer`.
 
 ### Empty states
 
-- Belum ada laporan: `No money flow to show yet.` / `Import a report first so Rekon can map how funds move.` / `Add a report`.
-- Hanya perkiraan: `Gojek orders without payment evidence cannot be drawn on Money flow yet.` + `See estimates in Reports & data`.
-- Tidak ada aliran untuk filter: `No money flow for this filter.` / `Change the month, currency, or project tag.` + `Clear project filter`.
+- Belum ada laporan: `No cash flow to show yet.` / `Import a report first so Rekon can map how funds move.` / `Add a report`.
+- Hanya perkiraan: `Gojek orders need payment evidence to appear on the Cashflow map.` + `See estimates in Reports`.
+- Tidak ada aliran untuk filter: `No cash flow for this filter.` / `Change the month, currency, or project tag.` + `Clear project filter`.
 
 ### Kriteria lulus
 
@@ -199,7 +258,7 @@ Rute: `/reviews`. Termasuk tiga kartu review dan `RememberAccountDialog`.
 - Tab (`role="tablist"`): `Needs review ({n})` dan `Decided ({n})`. Keyboard panah kiri/kanan, Home/End tetap seperti sekarang.
 - Panel pending:
   - Empty belum ada laporan: eyebrow `NO DATA YET`, `No reports to review yet`, `Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.`, CTA `Add a report`.
-  - Semua beres: ikon centang, `Nothing needs review`, `All duplicate candidates, GoPay-Gojek matches, and outgoing transfers are decided.`, CTA `Open Reports & data`.
+  - Semua beres: ikon centang, `Nothing needs review`, `All duplicate candidates, GoPay-Gojek matches, and outgoing transfers are decided.`, CTA `Open Reports`.
   - Tiga seksi dengan hitungan kandidat: `Possible duplicate transactions`, `GoPay and Gojek matches`, `Transfers to review`. Tombol `Show {n} more candidates`.
 - Kartu duplikat: eyebrow `Possible duplicate transaction`, judul `Is this the same transaction?`, meta nominal · tanggal, chip `{n} source evidence`, deskripsi `The date and amount match. Check the source evidence to confirm both records come from one transaction.`, perbandingan `Evidence 1` / `Evidence 2` (fakta `Date`, `Amount`, `Description`, `Source ID`), `<details>` `+ {n} more evidence`, tombol `Merge` (primary) dan `Keep separate`.
 - Kartu GoPay-Gojek: eyebrow `GoPay and Gojek match`, judul `Is this payment for this order?`, chip `Needs review`, deskripsi `This GoPay payment may relate to this Gojek order. Compare the date, time, amount, and merchant.`, panel `GoPay · amount source` (`Time`, `Description`, `Method`, `Amount`) dan `Gojek · details source` (`Time`, `Service`, `Merchant`, `Order no.`, `Method`), catatan `Payment amount from GoPay. Order details from Gojek.`, alasan: `Same amount`, `Same method`, `Time difference {n} minutes`, `Merchant matched` / `Merchant not matched yet`; tombol `Confirm match` dan `Separate`; footnote `If separated, the Gojek order stays an estimate and does not add to Spending.`
@@ -208,7 +267,7 @@ Rute: `/reviews`. Termasuk tiga kartu review dan `RememberAccountDialog`.
 
 ### Dialog
 
-- **RememberAccountDialog**: judul `Remember this destination account?`, subjek label rekening + `Source ID {id}`, isi `This transfer and other transfers to the same account will be treated as internal transfers. This rule is saved in this browser and can be forgotten in Reports & data.`, catatan `{n} other undecided transfers will move with it.` atau `No other transfers to this account in the current data.`, tombol `Cancel`, `Remember account`.
+- **RememberAccountDialog**: judul `Remember this destination account?`, subjek label rekening + `Source ID {id}`, isi `This transfer and other transfers to the same account will be treated as internal transfers. This rule is saved in this browser and can be forgotten in Reports.`, catatan `{n} other undecided transfers will move with it.` atau `No other transfers to this account in the current data.`, tombol `Cancel`, `Remember account`.
 
 ### Kriteria lulus
 
@@ -242,8 +301,8 @@ Rute: `/reviews`. Termasuk tiga kartu review dan `RememberAccountDialog`.
 | Deduplikasi | Deduplication |
 | Varian laporan | Report variant |
 | Tanggal belanja | Spending date |
-| Peta aliran dana | Money flow |
-| Laporan & data | Reports & data |
+| Peta aliran dana | Cashflow |
+| Laporan & data | Reports |
 | Tinjauan | Reviews |
 | Perlu ditinjau | Needs review |
 | Tambah laporan | Add a report |

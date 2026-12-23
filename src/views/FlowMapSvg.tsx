@@ -82,7 +82,7 @@ export function FlowMapSvg({ map, selectedLinkId = null, onSelectLink }: FlowMap
       viewBox={`0 0 1100 ${height}`}
       width="100%"
       role="group"
-      aria-label="Money flow diagram"
+      aria-label="Cashflow diagram"
       preserveAspectRatio="xMidYMin meet"
     >
       <defs>

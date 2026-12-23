@@ -17,7 +17,7 @@ function plural(count: number, singular: string, pluralForm = `${singular}s`): s
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
-/** "Saved rules" panel on Reports & data. */
+/** "Saved rules" panel on Reports. */
 export function StoredRulesPanel({
   rules,
   ownershipAnalysis,

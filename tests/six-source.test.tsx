@@ -1472,9 +1472,7 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(html).toContain(
-      'Gojek orders without payment evidence cannot be drawn on Money flow yet.',
-    );
+    expect(html).toContain('Gojek orders need payment evidence to appear on the Cashflow map.');
   });
 
   it('menampilkan hasil gabungan di Ringkasan, Peta, Transaksi, Perkiraan, dan Aturan tersimpan', async () => {

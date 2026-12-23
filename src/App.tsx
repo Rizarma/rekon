@@ -127,20 +127,21 @@ type DecisionBusy = {
 
 const ROUTE_HREFS: Record<AppView, string> = {
   ringkasan: './',
-  peta: 'money-flow',
+  peta: 'cashflow',
   transaksi: 'transactions',
   laporan: 'reports',
   tinjauan: 'reviews',
 };
 
 const PATH_VIEWS: Record<string, AppView> = {
-  'money-flow': 'peta',
+  cashflow: 'peta',
   transactions: 'transaksi',
   reports: 'laporan',
   reviews: 'tinjauan',
 };
 
 const LEGACY_PATH_VIEWS: Record<string, AppView> = {
+  'money-flow': 'peta',
   ringkasan: 'ringkasan',
   peta: 'peta',
   transaksi: 'transaksi',
@@ -1568,12 +1569,12 @@ export default function App() {
       view === 'ringkasan'
         ? 'Monthly overview - Rekon'
         : view === 'peta'
-          ? 'Money flow - Rekon'
+          ? 'Cashflow - Rekon'
           : view === 'tinjauan'
             ? 'Reviews - Rekon'
             : view === 'transaksi'
               ? 'Transactions - Rekon'
-              : 'Reports & data - Rekon';
+              : 'Reports - Rekon';
     if (!initial && pendingNavFocusRef.current) {
       pendingNavFocusRef.current = false;
       document
@@ -2393,7 +2394,7 @@ export default function App() {
       ) : view === 'peta' ? (
         <SinyalShell
           view="peta"
-          title="Money flow"
+          title="Cashflow"
           headingId="peta-heading"
           pendingReview={pendingReviewCount}
         >
@@ -2481,7 +2482,7 @@ export default function App() {
       ) : (
         <SinyalShell
           view="laporan"
-          title="Reports & data"
+          title="Reports"
           headingId="laporan-heading"
           pendingReview={pendingReviewCount}
         >

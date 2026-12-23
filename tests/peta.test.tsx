@@ -132,18 +132,18 @@ function renderPeta(overrides: Partial<Parameters<typeof PetaView>[0]> = {}) {
   );
 }
 
-describe('Money flow #14/#24: navigation, display, and drawer', () => {
-  it('menampilkan empat tujuan utama dan tombol Reviews di shell Sinyal dengan Money flow aktif', () => {
+describe('Cashflow #14/#24: navigation, display, and drawer', () => {
+  it('menampilkan empat tujuan utama dan tombol Reviews di shell Sinyal dengan Cashflow aktif', () => {
     const html = renderToStaticMarkup(
-      <SinyalShell view="peta" title="Money flow" headingId="peta-heading" pendingReview={1}>
+      <SinyalShell view="peta" title="Cashflow" headingId="peta-heading" pendingReview={1}>
         <p>Content</p>
       </SinyalShell>,
     );
-    expect(html).toContain('href="money-flow"');
+    expect(html).toContain('href="cashflow"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('aria-label="Reviews, 1 pending"');
     expect(html).toContain('href="reviews"');
-    const labels = ['Home', 'Money flow', 'Transactions', 'Reports &amp; data'];
+    const labels = ['Home', 'Cashflow', 'Transactions', 'Reports'];
     const positions = labels.map((label) => html.indexOf(`<span>${label}</span>`));
     expect(positions.every((pos) => pos >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
@@ -161,7 +161,7 @@ describe('Money flow #14/#24: navigation, display, and drawer', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(noReports).toContain('No money flow to show yet.');
+    expect(noReports).toContain('No cash flow to show yet.');
     expect(noReports).toContain('Import a report first so Rekon can map how funds move.');
     expect(noReports).toContain('Add a report');
     expect(noReports).not.toContain('View filters');
@@ -178,9 +178,9 @@ describe('Money flow #14/#24: navigation, display, and drawer', () => {
       />,
     );
     expect(onlyEstimates).toContain(
-      'Gojek orders without payment evidence cannot be drawn on Money flow yet.',
+      'Gojek orders need payment evidence to appear on the Cashflow map.',
     );
-    expect(onlyEstimates).toContain('See estimates in Reports &amp; data');
+    expect(onlyEstimates).toContain('See estimates in Reports');
   });
 
   it('merender header, filter bersama, metrik, SVG tiga kolom, legenda, dan Daftar jalur', () => {
@@ -310,7 +310,7 @@ describe('Money flow #14/#24: navigation, display, and drawer', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(html).toContain('No money flow for this filter.');
+    expect(html).toContain('No cash flow for this filter.');
     expect(html).toContain('Change the month, currency, or project tag.');
     expect(html).toContain('Clear project filter');
   });

@@ -23,7 +23,7 @@ export interface PetaViewProps {
   onOpenReview?: () => void;
 }
 
-/** Money flow route: three-column diagram, path list, and source evidence drawer. */
+/** Cashflow route: three-column diagram, path list, and source evidence drawer. */
 export function PetaView({
   map,
   filters,
@@ -77,7 +77,7 @@ export function PetaView({
           data-empty-state="no-reports"
           aria-labelledby="money-flow-empty-title"
         >
-          <h2 id="money-flow-empty-title">No money flow to show yet.</h2>
+          <h2 id="money-flow-empty-title">No cash flow to show yet.</h2>
           <p>Import a report first so Rekon can map how funds move.</p>
           <a className="sy-btn sy-btn--primary" href="reports">
             Add a report
@@ -100,10 +100,10 @@ export function PetaView({
               aria-labelledby="money-flow-estimates-title"
             >
               <h2 id="money-flow-estimates-title">
-                Gojek orders without payment evidence cannot be drawn on Money flow yet.
+                Gojek orders need payment evidence to appear on the Cashflow map.
               </h2>
               <a className="sy-btn sy-btn--ghost" href="reports">
-                See estimates in Reports &amp; data
+                See estimates in Reports
               </a>
             </section>
           ) : !map.hasFlows ? (
@@ -112,7 +112,7 @@ export function PetaView({
               data-empty-state="no-flow"
               aria-labelledby="money-flow-filter-empty-title"
             >
-              <h2 id="money-flow-filter-empty-title">No money flow for this filter.</h2>
+              <h2 id="money-flow-filter-empty-title">No cash flow for this filter.</h2>
               <p>Change the month, currency, or project tag.</p>
               {projectActive && (
                 <button
@@ -163,7 +163,7 @@ export function PetaView({
                     onSelectLink={(linkId) => onSelectLink?.(linkId)}
                   />
                 </div>
-                <div className="flow-legend sy-flow-legend" aria-label="Money flow legend">
+                <div className="flow-legend sy-flow-legend" aria-label="Cashflow legend">
                   <div className="flow-legend-items sy-flow-legend-items">
                     <span className="flow-legend-item">
                       <span className="legend-swatch legend-swatch--in" aria-hidden="true" />

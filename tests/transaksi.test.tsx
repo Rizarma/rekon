@@ -146,7 +146,7 @@ function renderTransaksi(filters: FilterState = baseFilters()) {
 }
 
 describe('Transaksi, filter bersama, dan Kategori #12', () => {
-  it('mengaktifkan Transaksi di navigasi utama shell Sinyal bersama Home, Money flow, dan Reports & data', () => {
+  it('mengaktifkan Transaksi di navigasi utama shell Sinyal bersama Home, Cashflow, dan Reports', () => {
     const html = renderToStaticMarkup(
       <SinyalShell
         view="transaksi"
@@ -161,8 +161,8 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('<span>Transactions</span>');
     expect(html).toContain('<span>Home</span>');
-    expect(html).toContain('<span>Money flow</span>');
-    expect(html).toContain('<span>Reports &amp; data</span>');
+    expect(html).toContain('<span>Cashflow</span>');
+    expect(html).toContain('<span>Reports</span>');
     expect(html).not.toContain('TRANSACTIONS / ALL');
     expect(html).not.toContain('class="sy-count"');
     expect(html).toContain('Local data only · no upload · no telemetry');

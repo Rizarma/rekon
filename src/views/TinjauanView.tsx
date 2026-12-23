@@ -262,7 +262,7 @@ function ResolvedTransferRow({
           disabled={undoDisabled}
           title={
             !item.canUndo
-              ? 'Follows a remembered account rule. Forget the destination account in Reports & data to return it to Reviews.'
+              ? 'Follows a remembered account rule. Forget the destination account in Reports to return it to Reviews.'
               : undefined
           }
         >
@@ -323,7 +323,7 @@ export function TinjauanView({
     if (!heading) return;
     heading.scrollIntoView({ block: 'start' });
     heading.focus();
-    // Only on the initial mount when coming from Money flow.
+    // Only on the initial mount when coming from Cashflow.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -511,7 +511,7 @@ export function TinjauanView({
                     decided.
                   </p>
                   <a className="sy-btn sy-btn--primary" href="reports">
-                    Open Reports &amp; data
+                    Open Reports
                   </a>
                 </section>
               ) : (

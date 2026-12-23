@@ -156,14 +156,14 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     expect(html).toContain('aria-label="Primary navigation"');
     expect(html).toContain('href="reports"');
     expect(html).toContain('href="reviews"');
-    expect(html).toContain('Reports &amp; data');
+    expect(html).toContain('Reports');
     expect(html).toContain('class="sy-inbox-btn"');
     expect(html).toContain('aria-label="Reviews, 2 pending"');
     expect(html).toContain('class="sy-count"');
     expect(html).toContain('href="./"');
     expect(html).toContain('Home');
-    expect(html).toContain('href="money-flow"');
-    expect(html).toContain('Money flow');
+    expect(html).toContain('href="cashflow"');
+    expect(html).toContain('Cashflow');
     expect(html).toContain('href="transactions"');
     expect(html).toContain('Transactions');
   });

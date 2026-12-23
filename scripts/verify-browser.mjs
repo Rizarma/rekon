@@ -591,7 +591,7 @@ async function main() {
     const reportsUrl = new URL('reports', url).href;
     browser = await chromium.launch({ executablePath, headless: true });
 
-    /* ---------- Desktop: first visit opens Home, then Reports & data empty ---------- */
+    /* ---------- Desktop: first visit opens Home, then Reports empty ---------- */
     const desktop = await newTrackedPage(browser, { width: 1440, height: 1000 });
     const page = desktop.page;
     const initialResponse = await page.goto(url, { waitUntil: 'networkidle' });
@@ -613,7 +613,7 @@ async function main() {
     await page.waitForSelector('[data-empty-state="no-reports"]');
     assert.equal(await page.locator('.sy-top__copy .sy-eyebrow').count(), 0);
     const railLabels = await textList(page.locator('.sy-rail__item span'));
-    assert.deepEqual(railLabels, ['Home', 'Money flow', 'Transactions', 'Reports & data']);
+    assert.deepEqual(railLabels, ['Home', 'Cashflow', 'Transactions', 'Reports']);
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
       './',
@@ -626,7 +626,7 @@ async function main() {
     await waitForIdle(page);
     assert.equal(await page.evaluate(() => window.location.pathname), '/reports');
     assert.equal(await page.evaluate(() => window.location.hash), '');
-    assert.equal(normalize(await page.locator('#laporan-heading').innerText()), 'Reports & data');
+    assert.equal(normalize(await page.locator('#laporan-heading').innerText()), 'Reports');
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
       'reports',
@@ -653,7 +653,7 @@ async function main() {
       'Stored in this browser',
       'No stored data yet.',
     ]) {
-      assert.ok(emptyText.includes(snippet), `Empty Reports & data should contain: ${snippet}`);
+      assert.ok(emptyText.includes(snippet), `Empty Reports should contain: ${snippet}`);
     }
     assert.equal(await page.locator('.storage-action').isDisabled(), true);
     assert.equal(await page.locator('.result-card').count(), 0);
@@ -669,6 +669,17 @@ async function main() {
     await page.waitForSelector('#laporan-heading');
     await waitForIdle(page);
     assert.equal(await page.evaluate(() => window.location.pathname), '/reports');
+
+    for (const legacyPath of ['money-flow', '#/money-flow', 'peta']) {
+      await page.goto(new URL(legacyPath, url).href, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#peta-heading');
+      assert.equal(await page.evaluate(() => window.location.pathname), '/cashflow');
+      assert.equal(await page.evaluate(() => window.location.hash), '');
+      assert.equal(normalize(await page.locator('#peta-heading').innerText()), 'Cashflow');
+      await page.locator('.sy-rail__item[href="reports"]').click();
+      await page.waitForSelector('#laporan-heading');
+      await waitForIdle(page);
+    }
 
     /* ---------- Desktop: import synthetic batch ---------- */
     const batchFiles = [
@@ -1202,7 +1213,7 @@ async function main() {
     await waitForIdle(page);
     await waitForCards(page, 3);
 
-    /* ---------- Money flow desktop: diagram, list, filters, keyboard, drawer ---------- */
+    /* ---------- Cashflow desktop: diagram, list, filters, keyboard, drawer ---------- */
     await page
       .locator('#pdf-input')
       .setInputFiles([
@@ -1211,18 +1222,18 @@ async function main() {
       ]);
     await waitForCards(page, 5);
     await waitForIdle(page);
-    await page.locator('.sy-rail__item[href="money-flow"]').click();
+    await page.locator('.sy-rail__item[href="cashflow"]').click();
     await page.waitForSelector('#peta-heading');
     await page.waitForSelector('.flow-card');
     await page.waitForSelector('.flow-link');
-    assert.equal(normalize(await page.locator('#peta-heading').innerText()), 'Money flow');
+    assert.equal(normalize(await page.locator('#peta-heading').innerText()), 'Cashflow');
     assert.match(
       normalize(await page.locator('.sy-page-lead').innerText()),
       /Select a path to see its transactions and source evidence\./,
     );
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
-      'money-flow',
+      'cashflow',
     );
     assert.deepEqual(await textList(page.locator('.sy-filterbar .sy-filter-label')), [
       'Month',
@@ -1299,8 +1310,8 @@ async function main() {
       );
     }
     assert.match(mixedDrawerText, /Context:/);
-    await assertNoGradients(page, 'Desktop Money flow drawer');
-    await assertContrast(page, 'Desktop Money flow drawer');
+    await assertNoGradients(page, 'Desktop Cashflow drawer');
+    await assertContrast(page, 'Desktop Cashflow drawer');
     await page.screenshot({
       path: path.join(workDir, 'rekon-money-flow-desktop.png'),
       fullPage: true,
@@ -1340,9 +1351,9 @@ async function main() {
     );
     await page.locator('.filter-clear').click();
     await page.locator('.sy-flow-project-note').waitFor({ state: 'hidden' });
-    await assertNoHorizontalOverflow(page, 'Desktop Money flow');
-    await assertNoGradients(page, 'Desktop Money flow');
-    await assertContrast(page, 'Desktop Money flow');
+    await assertNoHorizontalOverflow(page, 'Desktop Cashflow');
+    await assertNoGradients(page, 'Desktop Cashflow');
+    await assertContrast(page, 'Desktop Cashflow');
     await page.screenshot({
       path: path.join(workDir, 'rekon-money-flow-desktop.png'),
       fullPage: true,
@@ -1574,7 +1585,7 @@ async function main() {
     assert.match(rememberText, /Source ID REK-CONTOH-77/);
     assert.match(
       rememberText,
-      /This transfer and other transfers to the same account will be treated as internal transfers\. This rule is saved in this browser and can be forgotten in Reports & data\./,
+      /This transfer and other transfers to the same account will be treated as internal transfers\. This rule is saved in this browser and can be forgotten in Reports\./,
     );
     await assertNoGradients(reviewsPage, 'Desktop Remember account dialog');
     await assertContrast(reviewsPage, 'Desktop Remember account dialog');
@@ -1676,7 +1687,7 @@ async function main() {
     await assertNoGradients(reviewsPage, 'Desktop Reviews reload');
     await assertContrast(reviewsPage, 'Desktop Reviews reload');
 
-    await reviewsPage.locator('.sy-rail__item[href="money-flow"]').click();
+    await reviewsPage.locator('.sy-rail__item[href="cashflow"]').click();
     await reviewsPage.waitForSelector('#peta-heading');
     await reviewsPage.waitForSelector('.flow-link--needs-review');
     const reviewFlowLink = reviewsPage.locator('.flow-link--needs-review').first();
@@ -1705,13 +1716,13 @@ async function main() {
     assert.equal(await mobilePage.locator('.sy-bottomnav__item').count(), 4);
     assert.deepEqual(await textList(mobilePage.locator('.sy-bottomnav__item span')), [
       'Home',
-      'Flow',
+      'Cashflow',
       'Transactions',
       'Reports',
     ]);
     assert.equal(
       normalize(await mobilePage.locator('.sy-top__mobile-title').innerText()),
-      'Reports & data',
+      'Reports',
     );
     assert.equal(await mobilePage.locator('.sy-top .sy-inbox-btn').isVisible(), true);
     await assertNoHorizontalOverflow(mobilePage, 'Mobile Reports empty');
@@ -1867,11 +1878,11 @@ async function main() {
     await mobileTag.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
     await mobileTag.waitFor({ state: 'hidden' });
 
-    /* ---------- Mobile Money flow: list first, scrollable diagram, full-screen drawer ---------- */
-    await mobilePage.locator('.sy-bottomnav__item[href="money-flow"]').click();
+    /* ---------- Mobile Cashflow: list first, scrollable diagram, full-screen drawer ---------- */
+    await mobilePage.locator('.sy-bottomnav__item[href="cashflow"]').click();
     await mobilePage.waitForSelector('#peta-heading');
     await mobilePage.waitForSelector('.flow-list-row');
-    assert.equal(normalize(await mobilePage.locator('#peta-heading').innerText()), 'Money flow');
+    assert.equal(normalize(await mobilePage.locator('#peta-heading').innerText()), 'Cashflow');
     assert.equal(await mobilePage.locator('.sy-rail').isVisible(), false);
     const mobileFlowList = mobilePage.locator('details.flow-list');
     assert.equal(await mobileFlowList.evaluate((element) => element.open), true);
@@ -1884,10 +1895,10 @@ async function main() {
       diagramScroll.scrollWidth > diagramScroll.clientWidth && diagramScroll.overflowX === 'auto',
       'The diagram should scroll inside its container without widening the page.',
     );
-    await assertNoHorizontalOverflow(mobilePage, 'Mobile Money flow');
-    await assertNoGradients(mobilePage, 'Mobile Money flow');
-    await assertContrast(mobilePage, 'Mobile Money flow');
-    await assertTouchTargets(mobilePage, 'Mobile Money flow', [
+    await assertNoHorizontalOverflow(mobilePage, 'Mobile Cashflow');
+    await assertNoGradients(mobilePage, 'Mobile Cashflow');
+    await assertContrast(mobilePage, 'Mobile Cashflow');
+    await assertTouchTargets(mobilePage, 'Mobile Cashflow', [
       '.flow-list > summary',
       '.flow-list-row',
       '.sy-bottomnav__item',
@@ -1897,18 +1908,18 @@ async function main() {
     const mobileDrawerBox = await mobilePage.locator('.flow-drawer').boundingBox();
     assert.ok(
       mobileDrawerBox && mobileDrawerBox.width >= 359 && mobileDrawerBox.height >= 799,
-      'Money flow drawer must be full-screen on mobile.',
+      'Cashflow drawer must be full-screen on mobile.',
     );
     assert.equal(
       await mobilePage.evaluate(() => document.activeElement?.getAttribute('aria-label')),
       'Close path details',
     );
-    await assertTouchTargets(mobilePage, 'Mobile Money flow drawer', [
+    await assertTouchTargets(mobilePage, 'Mobile Cashflow drawer', [
       '.flow-drawer-close',
       '.flow-drawer-actions .sy-btn',
     ]);
-    await assertNoGradients(mobilePage, 'Mobile Money flow drawer');
-    await assertContrast(mobilePage, 'Mobile Money flow drawer');
+    await assertNoGradients(mobilePage, 'Mobile Cashflow drawer');
+    await assertContrast(mobilePage, 'Mobile Cashflow drawer');
     await mobilePage.screenshot({
       path: path.join(workDir, 'rekon-money-flow-mobile.png'),
       fullPage: true,

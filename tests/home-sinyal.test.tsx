@@ -307,9 +307,9 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
 
     for (const label of [
       'Home',
-      'Money flow',
+      'Cashflow',
       'Transactions',
-      'Reports &amp; data',
+      'Reports',
       'Reviews',
       'Net cash flow',
       'Cash in',
@@ -343,7 +343,7 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).not.toContain('sy-health');
     expect(html).not.toContain('monthly target');
     expect(html).toContain('href="./"');
-    expect(html).toContain('href="money-flow"');
+    expect(html).toContain('href="cashflow"');
     expect(html).toContain('href="transactions"');
     expect(html).toContain('href="reports"');
     expect(html).toContain('href="reviews"');
