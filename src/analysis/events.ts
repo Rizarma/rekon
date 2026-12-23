@@ -23,6 +23,7 @@ export interface EvidenceRef {
   reportId: string;
   fileName: string;
   provider: string;
+  variant?: string;
   accountLabel?: string;
   pages: number[];
   statementIndex: number;
@@ -132,6 +133,7 @@ function makeEvidence(
     reportId: report.key,
     fileName: report.result.fileName,
     provider: statement.provider,
+    variant: statement.variant,
     ...(statement.account ? { accountLabel: statement.account } : {}),
     pages: [...row.pages],
     statementIndex,

@@ -91,12 +91,8 @@ describe('BatchResults', () => {
     const html = renderToStaticMarkup(<BatchResults entries={displayEntries(results)} />);
 
     expect(html).toContain('9 files · 12 pages');
-    expect(html).toContain(
-      'BCA · Rekening Tahapan •••• 0000 · Period January 2026 · 5 transactions · 2 pages',
-    );
-    expect(html).toContain(
-      'BCA · Rekening Tahapan · Period November 2026 · 6 transactions · 2 pages',
-    );
+    expect(html).toContain('BCA 0000 · Period January 2026 · 5 transactions · 2 pages');
+    expect(html).toContain('BCA Tahapan · Period November 2026 · 6 transactions · 2 pages');
     expect(html).not.toContain('Bersihkan hasil');
 
     const statuses = [...html.matchAll(/aria-label="File status: ([^"]+)"/g)].map(
@@ -355,14 +351,12 @@ describe('BatchResults', () => {
     const bcaHtml = renderToStaticMarkup(
       <BatchResults entries={bca ? displayEntries([bca]) : []} />,
     );
-    expect(bcaHtml).toContain('class="statement-name">Rekening Tahapan •••• 0000<');
+    expect(bcaHtml).toContain('class="statement-name">BCA 0000<');
     expect(bcaHtml).toContain('class="currency-chip">IDR<');
     expect(bcaHtml).toContain(
-      'role="region" aria-label="Rekening Tahapan •••• 0000 IDR transaction table" tabindex="0"',
+      'role="region" aria-label="BCA 0000 IDR transaction table" tabindex="0"',
     );
-    expect(bcaHtml).toContain(
-      'Rekening Tahapan •••• 0000 transactions (IDR) from laporan-valid.pdf',
-    );
+    expect(bcaHtml).toContain('BCA 0000 transactions (IDR) from laporan-valid.pdf');
     expect(bcaHtml).not.toContain('0000000000');
     expect(bcaHtml).not.toContain('class="file-note"');
     expect(bcaHtml).not.toContain('subaccounts');

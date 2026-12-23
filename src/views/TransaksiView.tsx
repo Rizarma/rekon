@@ -1,3 +1,4 @@
+import { accountChipLabel } from '../accountLabel';
 import { Fragment, useRef, useState } from 'react';
 
 import {
@@ -307,9 +308,7 @@ export function TransaksiView({
                   const resolution = expense ? resolveCategory(event, rules) : undefined;
                   const tag = expense ? projectTagFor(rules, event.id) : undefined;
                   const isExpanded = Boolean(expanded[event.id]);
-                  const accountLabel = [event.provider, event.account ?? event.variant]
-                    .filter(Boolean)
-                    .join(' · ');
+                  const accountLabel = accountChipLabel(event);
                   return (
                     <Fragment key={event.id}>
                       <tr className="tx-row" data-transaction-id={event.id}>

@@ -1,3 +1,4 @@
+import { accountChipLabel } from '../accountLabel';
 import type { CanonicalEvent } from './events';
 import { FEE_LIKE_WORD, dayNumber } from './shared';
 import type { RememberedAccountRecord, Rules, TransferDecision } from '../store';
@@ -151,7 +152,7 @@ function destinationInfo(description: string): {
 }
 
 function sourceLabel(event: CanonicalEvent): string {
-  return [event.provider, event.account ?? event.variant].filter(Boolean).join(' · ');
+  return accountChipLabel(event);
 }
 
 export function withTransferDecision(

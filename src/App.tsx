@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 
+import { bcaAccountLabel, statementDisplayName, variantLabel } from './accountLabel';
 import {
   countMerchantRuleUsage,
   merchantKeyFor,
@@ -258,23 +259,9 @@ function formatDisplayDate(isoDate: string): string {
   return `${day}/${month}/${year}`;
 }
 
-function variantLabel(variant: string): string {
-  if (variant === 'rekening-tahapan') return 'Rekening Tahapan';
-  if (variant === 'rekening-koran') return 'Rekening Koran';
-  if (variant === 'rekening-tabungan') return 'Rekening Tabungan';
-  if (variant === 'format-lama') return 'Legacy layout';
-  if (variant === 'format-baru') return 'New layout';
-  if (variant === 'e-statement') return 'E-Statement';
-  if (variant === 'tagihan-bulanan') return 'Monthly bill';
-  if (variant === 'dompet-digital') return 'Digital wallet';
-  if (variant === 'tabungan-jago') return 'Tabungan by Jago';
-  if (variant === 'riwayat-pesanan') return 'Order history';
-  return variant;
-}
-
 /** Nama blok pernyataan: nama subrekening/blok dari berkas, atau label varian untuk laporan satu blok. */
 function statementName(statement: Statement): string {
-  return statement.account ?? variantLabel(statement.variant);
+  return statementDisplayName(statement);
 }
 
 function EntryTypeTag({ type }: { type?: MutationEntryType }) {
@@ -354,8 +341,8 @@ function metaLine(result: ImportResult): string {
     const variants = [
       ...new Set(statements.map((statement) => variantLabel(statement.variant))),
     ].join(', ');
-    const identity = single?.provider === 'BCA' && single.account ? single.account : variants;
-    parts.push(`${providers} · ${identity}`);
+    const bcaIdentity = single ? bcaAccountLabel(single) : null;
+    parts.push(bcaIdentity ?? `${providers} · ${variants}`);
     const periods = [...new Set(statements.map((statement) => periodPhrase(statement.period)))];
     parts.push(periods.join(', '));
     parts.push(`${countTransactions(result)} transactions`);
@@ -380,8 +367,9 @@ function dialogSubjectMeta(result: ImportResult): string {
   if (single?.billing !== undefined) {
     return `${providers} · Credit card · ${variants} · ${total}`;
   }
-  if (single?.provider === 'BCA' && single.account) {
-    return `${providers} · ${single.account} · ${total}`;
+  const bcaIdentity = single ? bcaAccountLabel(single) : null;
+  if (bcaIdentity) {
+    return `${bcaIdentity} · ${total}`;
   }
   return `${providers} · ${variants} · ${total}`;
 }
@@ -744,7 +732,7 @@ function StatementBlock({
   const blockWarnings = [...statement.warnings, ...validate(statement)];
   const validation = validationSummary(blockWarnings);
   const name = statementName(statement);
-  const hasAccount = Boolean(statement.account);
+  const hasAccount = Boolean(statement.account || bcaAccountLabel(statement));
   const isCard = statement.billing !== undefined;
   const showBalanceFacts =
     !isCard || statement.openingBalance !== undefined || statement.closingBalance !== undefined;

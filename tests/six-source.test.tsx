@@ -864,7 +864,7 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
       ]),
     );
     expect(accountsByIdr).toEqual({
-      'BCA · rekening-tahapan': {
+      'BCA Tahapan': {
         inflow: BigInt(rp(5_015_000)),
         outflow: BigInt(rp(662_500)),
         net: BigInt(rp(4_352_500)),
@@ -953,7 +953,7 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
         .sort(),
     ).toEqual(
       [
-        'BCA · rekening-tahapan',
+        'BCA Tahapan',
         'GoPay Saldo',
         'Kartu Kredit',
         'REK-CONTOH-99',
@@ -1524,7 +1524,7 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
     expect(peta).toContain('Spending Rp465.500,00');
     expect(peta).toContain('Internal transfers Rp770.000,00 (not included in Spending)');
     for (const label of [
-      'BCA · rekening-tahapan',
+      'BCA Tahapan',
       'Tabungan',
       'Rekening Lama',
       'Rekening Baru',

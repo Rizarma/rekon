@@ -1,3 +1,4 @@
+import { bcaAccountLabel } from '../accountLabel';
 import { resolveCategory } from './categories';
 import type { AnalysisReport, CanonicalEvent } from './events';
 import type { Statement } from '../model';
@@ -191,6 +192,8 @@ export function eventIsWallet(event: CanonicalEvent): boolean {
 }
 
 export function fallbackAccountLabel(event: CanonicalEvent): string {
+  const bca = bcaAccountLabel(event);
+  if (bca) return bca;
   const account = event.account?.trim();
   if (account) return account;
   const name = [event.provider, event.variant].filter(Boolean).join(' · ');

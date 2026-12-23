@@ -1,3 +1,4 @@
+import { bcaAccountLabel } from '../accountLabel';
 import type { EvidenceRef } from '../analysis/events';
 
 export interface EvidenceProps {
@@ -8,7 +9,12 @@ export interface EvidenceProps {
 }
 
 function evidenceMeta(evidence: EvidenceRef): string {
-  return [evidence.provider, evidence.accountLabel].filter(Boolean).join(' · ');
+  const bca = bcaAccountLabel({
+    provider: evidence.provider,
+    variant: evidence.variant ?? '',
+    account: evidence.accountLabel,
+  });
+  return bca ?? [evidence.provider, evidence.accountLabel].filter(Boolean).join(' · ');
 }
 
 /** One compact evidence row: file name, account/provider, and Page N buttons. */
