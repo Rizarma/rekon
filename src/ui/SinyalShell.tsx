@@ -1,3 +1,4 @@
+import { ChartColumn, House, Inbox, ReceiptText, Waypoints } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export type AppView = 'laporan' | 'tinjauan' | 'transaksi' | 'ringkasan' | 'peta';
@@ -28,51 +29,6 @@ export function SvgIcon({
   );
 }
 
-function HomeIcon({ size = 19 }: { size?: number }) {
-  return (
-    <SvgIcon size={size} strokeWidth={2}>
-      <path d="M4 10.5 12 4l8 6.5V20H4z" />
-      <path d="M9.5 20v-6h5v6" />
-    </SvgIcon>
-  );
-}
-
-function FlowIcon({ size = 19 }: { size?: number }) {
-  return (
-    <SvgIcon size={size} strokeWidth={2}>
-      <circle cx="6" cy="6" r="2.2" />
-      <circle cx="18" cy="18" r="2.2" />
-      <path d="M8.2 6H14a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 8h5.8" />
-    </SvgIcon>
-  );
-}
-
-function ReceiptIcon({ size = 19 }: { size?: number }) {
-  return (
-    <SvgIcon size={size} strokeWidth={2}>
-      <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z" />
-      <path d="M9 8.5h6M9 12.5h6" />
-    </SvgIcon>
-  );
-}
-
-function ChartIcon({ size = 19 }: { size?: number }) {
-  return (
-    <SvgIcon size={size} strokeWidth={2}>
-      <path d="M4 20V10M9.3 20V4M14.7 20v-8M20 20V7" />
-    </SvgIcon>
-  );
-}
-
-function InboxIcon({ size = 16 }: { size?: number }) {
-  return (
-    <SvgIcon size={size} strokeWidth={2}>
-      <path d="M4 5.5h16l-1.5 14h-13z" />
-      <path d="M4.5 13h4l1.5 2.5h4L15.5 13h4" />
-    </SvgIcon>
-  );
-}
-
 export function CircleAlertIcon({ size = 13 }: { size?: number }) {
   return (
     <SvgIcon size={size} strokeWidth={2}>
@@ -83,24 +39,24 @@ export function CircleAlertIcon({ size = 13 }: { size?: number }) {
 }
 
 const NAV_ITEMS = [
-  { view: 'ringkasan', href: './', label: 'Home', icon: HomeIcon },
+  { view: 'ringkasan', href: './', label: 'Home', icon: House },
   {
     view: 'peta',
     href: 'cashflow',
     label: 'Cashflow',
-    icon: FlowIcon,
+    icon: Waypoints,
   },
   {
     view: 'transaksi',
     href: 'transactions',
     label: 'Transactions',
-    icon: ReceiptIcon,
+    icon: ReceiptText,
   },
   {
     view: 'laporan',
     href: 'reports',
     label: 'Reports',
-    icon: ChartIcon,
+    icon: ChartColumn,
   },
 ] as const;
 
@@ -146,7 +102,12 @@ export function SinyalShell({
               <span className="sy-brand__mark" aria-hidden="true">
                 r
               </span>
-              <span className="sy-rail__word">REKON</span>
+              <span className="sy-brand__word" aria-hidden="true">
+                rekon<span>.</span>
+              </span>
+              <span className="sy-rail__word" aria-hidden="true">
+                REKON
+              </span>
             </div>
             <nav className="sy-rail__nav" aria-label="Primary navigation">
               {NAV_ITEMS.map(({ view: itemView, href, label, icon: Icon }) => {
@@ -158,17 +119,12 @@ export function SinyalShell({
                     href={href}
                     aria-current={active ? 'page' : undefined}
                   >
-                    <Icon size={20} />
+                    <Icon size={20} strokeWidth={2} aria-hidden="true" />
                     <span>{label}</span>
                   </a>
                 );
               })}
             </nav>
-            <div className="sy-rail__foot">
-              <span className="sy-avatar" aria-hidden="true">
-                RK
-              </span>
-            </div>
           </div>
         </aside>
 
@@ -191,7 +147,7 @@ export function SinyalShell({
                 href="reviews"
                 aria-label={pendingReview > 0 ? `Reviews, ${pendingReview} pending` : 'Reviews'}
               >
-                <InboxIcon />
+                <Inbox size={16} strokeWidth={2} aria-hidden="true" />
                 <span>Reviews</span>
                 {pendingReview > 0 && (
                   <span className="sy-count" aria-hidden="true">
@@ -221,7 +177,7 @@ export function SinyalShell({
               href={href}
               aria-current={active ? 'page' : undefined}
             >
-              <Icon size={19} />
+              <Icon size={19} strokeWidth={2} aria-hidden="true" />
               <span>{label}</span>
             </a>
           );

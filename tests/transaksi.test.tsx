@@ -166,6 +166,22 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).not.toContain('TRANSACTIONS / ALL');
     expect(html).not.toContain('class="sy-count"');
     expect(html).toContain('Local data only · no upload · no telemetry');
+    expect(html).not.toContain('sy-rail__foot');
+    expect(html).not.toContain('sy-avatar');
+    expect(html).not.toContain('>RK<');
+    expect(html).toContain(
+      '<span class="sy-brand__word" aria-hidden="true">rekon<span>.</span></span>',
+    );
+    expect(html).toContain('<span class="sy-rail__word" aria-hidden="true">REKON</span>');
+    for (const iconClass of [
+      'lucide-house',
+      'lucide-waypoints',
+      'lucide-receipt-text',
+      'lucide-chart-column',
+      'lucide-inbox',
+    ]) {
+      expect(html).toContain(iconClass);
+    }
   });
 
   it('merender filter bersama dengan IDR default, kontrol bulan, dan opsi Penanda proyek', () => {

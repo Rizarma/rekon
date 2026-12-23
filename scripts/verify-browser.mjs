@@ -130,6 +130,17 @@ async function waitForHome(page) {
   await page.waitForSelector('#home-heading', { timeout: 15000 });
 }
 
+async function waitForRailTransitions(page) {
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.sy-rail__item')].every((element) =>
+        element.getAnimations().every((animation) => animation.playState !== 'running'),
+      ),
+    null,
+    { timeout: 2000 },
+  );
+}
+
 async function assertNoHorizontalOverflow(page, label) {
   const overflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -177,6 +188,7 @@ async function assertNoGradients(page, label) {
 }
 
 async function assertContrast(page, label) {
+  await waitForRailTransitions(page);
   const issues = await page.evaluate(() => {
     const parse = (value) => {
       const match = /rgba?\(([^)]+)\)/.exec(value);
@@ -1438,6 +1450,14 @@ async function main() {
     await waitForCards(reviewsPage, 4);
     await waitForIdle(reviewsPage);
     assert.equal(await reviewsPage.locator('.estimate-card').count(), 1);
+    const pendingCountText = normalize(await reviewsPage.locator('.sy-count').innerText());
+    const pendingCountNumber = Number(pendingCountText);
+    assert.ok(pendingCountNumber > 0, 'Reviews badge should show pending candidates.');
+    assert.equal(
+      await reviewsPage.locator('.sy-inbox-btn').getAttribute('aria-label'),
+      `Reviews, ${pendingCountNumber} pending`,
+    );
+    assert.equal(await reviewsPage.locator('.sy-count').getAttribute('aria-hidden'), 'true');
     await reviewsPage.locator('.sy-inbox-btn').click();
     await reviewsPage.waitForSelector('#tinjauan-heading');
     await reviewsPage.waitForSelector('.review-card');
@@ -2086,6 +2106,399 @@ async function main() {
       'Mobile Reviews flow',
     );
     await mobileReviews.context.close();
+
+    /* ---------- Sidebar redesign: widths, branding, icons, states, accessibility ---------- */
+    const sidebar = await newTrackedPage(browser, { width: 1440, height: 1000 });
+    const sidebarPage = sidebar.page;
+    await sidebarPage.goto(url, { waitUntil: 'networkidle' });
+    await waitForHome(sidebarPage);
+    await sidebarPage.waitForSelector('[data-empty-state="no-reports"]');
+
+    assert.equal(await sidebarPage.locator('.sy-inbox-btn').getAttribute('aria-label'), 'Reviews');
+    assert.equal(normalize(await sidebarPage.locator('.sy-inbox-btn').innerText()), 'Reviews');
+    assert.equal(await sidebarPage.locator('.sy-count').count(), 0);
+
+    const sidebarStructure = await sidebarPage.evaluate(() => {
+      const rail = document.querySelector('.sy-rail');
+      const railItems = [...document.querySelectorAll('.sy-rail__item')];
+      const bottomItems = [...document.querySelectorAll('.sy-bottomnav__item')];
+      const inbox = document.querySelector('.sy-inbox-btn');
+      const iconInfo = (item) => {
+        const svg = item?.querySelector('svg');
+        if (!svg) return null;
+        return {
+          width: svg.getAttribute('width'),
+          height: svg.getAttribute('height'),
+          viewBox: svg.getAttribute('viewBox'),
+          strokeWidth: svg.getAttribute('stroke-width'),
+          strokeLinecap: svg.getAttribute('stroke-linecap'),
+          strokeLinejoin: svg.getAttribute('stroke-linejoin'),
+          ariaHidden: svg.getAttribute('aria-hidden'),
+          className: svg.getAttribute('class') ?? '',
+        };
+      };
+      const mark = document.querySelector('.sy-rail__brand .sy-brand__mark');
+      const markRect = mark?.getBoundingClientRect();
+      return {
+        railFootCount: document.querySelectorAll('.sy-rail__foot, .sy-avatar').length,
+        railHasRK: /\bRK\b/.test(rail?.textContent ?? ''),
+        railLabels: railItems.map((item) => item.querySelector('span')?.textContent?.trim() ?? ''),
+        railHrefs: railItems.map((item) => item.getAttribute('href')),
+        bottomLabels: bottomItems.map(
+          (item) => item.querySelector('span')?.textContent?.trim() ?? '',
+        ),
+        bottomHrefs: bottomItems.map((item) => item.getAttribute('href')),
+        railIcons: railItems.map(iconInfo),
+        bottomIcons: bottomItems.map(iconInfo),
+        inboxIcon: iconInfo(inbox),
+        markSize: markRect ? { width: markRect.width, height: markRect.height } : null,
+        brandWord:
+          document.querySelector('.sy-rail__brand .sy-brand__word')?.textContent?.trim() ?? '',
+        brandAria: document.querySelector('.sy-rail__brand')?.getAttribute('aria-label'),
+        footerText: (document.querySelector('.sy-foot')?.textContent ?? '')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      };
+    });
+    const expectedNavLabels = ['Home', 'Cashflow', 'Transactions', 'Reports'];
+    const expectedNavHrefs = ['./', 'cashflow', 'transactions', 'reports'];
+    const expectedIconClasses = [
+      'lucide-house',
+      'lucide-waypoints',
+      'lucide-receipt-text',
+      'lucide-chart-column',
+    ];
+    assert.deepEqual(sidebarStructure.railLabels, expectedNavLabels);
+    assert.deepEqual(sidebarStructure.railHrefs, expectedNavHrefs);
+    assert.deepEqual(sidebarStructure.bottomLabels, expectedNavLabels);
+    assert.deepEqual(sidebarStructure.bottomHrefs, expectedNavHrefs);
+    assert.equal(sidebarStructure.railFootCount, 0);
+    assert.equal(sidebarStructure.railHasRK, false);
+    assert.equal(sidebarStructure.brandWord, 'rekon.');
+    assert.equal(sidebarStructure.brandAria, 'Rekon');
+    assert.ok(sidebarStructure.markSize);
+    assert.ok(Math.abs(sidebarStructure.markSize.width - 38) < 0.5);
+    assert.ok(Math.abs(sidebarStructure.markSize.height - 38) < 0.5);
+    assert.equal(sidebarStructure.footerText, 'Local data only · no upload · no telemetry');
+    for (const [index, icon] of sidebarStructure.railIcons.entries()) {
+      assert.ok(icon, `Rail item ${index} should render an icon.`);
+      assert.equal(icon.width, '20');
+      assert.equal(icon.height, '20');
+      assert.equal(icon.viewBox, '0 0 24 24');
+      assert.equal(icon.strokeWidth, '2');
+      assert.equal(icon.strokeLinecap, 'round');
+      assert.equal(icon.strokeLinejoin, 'round');
+      assert.equal(icon.ariaHidden, 'true');
+      assert.ok(icon.className.includes(expectedIconClasses[index]));
+    }
+    for (const [index, icon] of sidebarStructure.bottomIcons.entries()) {
+      assert.ok(icon, `Bottom item ${index} should render an icon.`);
+      assert.equal(icon.width, '19');
+      assert.equal(icon.height, '19');
+      assert.equal(icon.viewBox, '0 0 24 24');
+      assert.equal(icon.strokeWidth, '2');
+      assert.equal(icon.strokeLinecap, 'round');
+      assert.equal(icon.strokeLinejoin, 'round');
+      assert.equal(icon.ariaHidden, 'true');
+      assert.ok(icon.className.includes(expectedIconClasses[index]));
+    }
+    assert.ok(sidebarStructure.inboxIcon, 'Reviews should render an icon.');
+    assert.equal(sidebarStructure.inboxIcon.width, '16');
+    assert.equal(sidebarStructure.inboxIcon.height, '16');
+    assert.equal(sidebarStructure.inboxIcon.ariaHidden, 'true');
+    assert.ok(sidebarStructure.inboxIcon.className.includes('lucide-inbox'));
+
+    const sidebarWidths = [1440, 1200, 1199, 1024, 821, 820, 360];
+    for (const width of sidebarWidths) {
+      await sidebarPage.setViewportSize({ width, height: width <= 820 ? 800 : 900 });
+      const layout = await sidebarPage.evaluate(() => {
+        const app = document.querySelector('.sy-app');
+        const rail = document.querySelector('.sy-rail');
+        const brand = document.querySelector('.sy-rail__brand');
+        const brandWord = document.querySelector('.sy-rail__brand .sy-brand__word');
+        const railWord = document.querySelector('.sy-rail__word');
+        const bottom = document.querySelector('.sy-bottomnav');
+        const railItems = [...document.querySelectorAll('.sy-rail__item')];
+        const labels = railItems.map((item) => item.querySelector('span')).filter(Boolean);
+        const railStyle = rail ? getComputedStyle(rail) : null;
+        const appStyle = app ? getComputedStyle(app) : null;
+        return {
+          appDisplay: appStyle?.display ?? '',
+          gridColumns: appStyle?.gridTemplateColumns ?? '',
+          railDisplay: railStyle?.display ?? '',
+          railWidth: rail?.getBoundingClientRect().width ?? 0,
+          brandDirection: brand ? getComputedStyle(brand).flexDirection : '',
+          brandWordDisplay: brandWord ? getComputedStyle(brandWord).display : '',
+          railWordDisplay: railWord ? getComputedStyle(railWord).display : '',
+          itemDirection: railItems[0] ? getComputedStyle(railItems[0]).flexDirection : '',
+          itemMinHeight: railItems[0]
+            ? Number.parseFloat(getComputedStyle(railItems[0]).minHeight)
+            : 0,
+          itemHeights: railItems.map((item) => item.getBoundingClientRect().height),
+          itemOverflow: railItems.map((item) => item.scrollWidth <= item.clientWidth + 1),
+          labelWhiteSpace: labels.map((label) => getComputedStyle(label).whiteSpace),
+          labelLineCounts: labels.map((label) => label.getClientRects().length),
+          labelWidths: labels.map((label) => label.getBoundingClientRect().width),
+          bottomDisplay: bottom ? getComputedStyle(bottom).display : '',
+          bottomVisible: bottom ? bottom.getBoundingClientRect().height > 0 : false,
+        };
+      });
+      if (width >= 1200) {
+        assert.equal(layout.gridColumns.split(' ')[0], '220px', `${width}px: expanded grid`);
+        assert.ok(Math.abs(layout.railWidth - 220) < 0.5, `${width}px: rail width 220px`);
+        assert.equal(layout.brandDirection, 'row', `${width}px: expanded brand lockup`);
+        assert.notEqual(layout.brandWordDisplay, 'none', `${width}px: show wordmark`);
+        assert.equal(layout.railWordDisplay, 'none', `${width}px: hide stacked label`);
+        assert.equal(layout.itemDirection, 'row', `${width}px: expanded item layout`);
+        assert.ok(layout.itemMinHeight >= 44, `${width}px: expanded item min height`);
+        assert.ok(
+          layout.itemHeights.every((height) => height >= 44),
+          `${width}px: expanded link height`,
+        );
+        assert.ok(
+          layout.labelWhiteSpace.every((value) => value === 'nowrap'),
+          `${width}px: expanded labels stay on one line`,
+        );
+        assert.ok(
+          layout.labelLineCounts.every((count) => count === 1),
+          `${width}px: expanded labels render on one line`,
+        );
+        assert.ok(
+          layout.itemOverflow.every(Boolean),
+          `${width}px: expanded labels do not overflow`,
+        );
+      } else if (width >= 821) {
+        assert.equal(layout.gridColumns.split(' ')[0], '86px', `${width}px: slim grid`);
+        assert.ok(Math.abs(layout.railWidth - 86) < 0.5, `${width}px: rail width 86px`);
+        assert.equal(layout.brandDirection, 'column', `${width}px: stacked brand`);
+        assert.equal(layout.brandWordDisplay, 'none', `${width}px: hide expanded wordmark`);
+        assert.notEqual(layout.railWordDisplay, 'none', `${width}px: show REKON wordmark`);
+        assert.equal(layout.itemDirection, 'column', `${width}px: slim item layout`);
+        assert.ok(layout.itemMinHeight >= 59, `${width}px: slim item min height`);
+        assert.ok(
+          layout.itemHeights.every((height) => height >= 59),
+          `${width}px: slim link height`,
+        );
+        assert.ok(
+          layout.labelLineCounts.every((count) => count <= 2),
+          `${width}px: slim labels fit in two lines`,
+        );
+        assert.ok(
+          layout.labelWidths.every((labelWidth) => labelWidth <= 60.5),
+          `${width}px: slim label width`,
+        );
+        assert.ok(layout.itemOverflow.every(Boolean), `${width}px: slim labels do not overflow`);
+      } else {
+        assert.equal(layout.railDisplay, 'none', `${width}px: hide rail`);
+        assert.equal(layout.appDisplay, 'block', `${width}px: mobile app layout`);
+        assert.equal(layout.bottomDisplay, 'grid', `${width}px: bottom navigation`);
+        assert.equal(layout.bottomVisible, true, `${width}px: bottom navigation visible`);
+      }
+      await assertNoHorizontalOverflow(sidebarPage, `Sidebar ${width}px`);
+      if ([1440, 1200, 1199, 1024, 820, 360].includes(width)) {
+        await sidebarPage.screenshot({
+          path: path.join(workDir, `rekon-sidebar-${width}.png`),
+          fullPage: true,
+        });
+      }
+      if ([1440, 1199, 820, 360].includes(width)) {
+        await assertContrast(sidebarPage, `Sidebar ${width}px`);
+        await assertNoGradients(sidebarPage, `Sidebar ${width}px`);
+      }
+    }
+
+    await sidebarPage.setViewportSize({ width: 1440, height: 1000 });
+    await sidebarPage.mouse.move(700, 500);
+    await waitForRailTransitions(sidebarPage);
+    const railLinkStyle = (href) =>
+      sidebarPage.locator(`.sy-rail__item[href="${href}"]`).evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          backgroundColor: style.backgroundColor,
+          color: style.color,
+          borderTopColor: style.borderTopColor,
+          outlineStyle: style.outlineStyle,
+          outlineWidth: style.outlineWidth,
+          outlineOffset: style.outlineOffset,
+          outlineColor: style.outlineColor,
+          transitionDuration: style.transitionDuration,
+          transitionProperty: style.transitionProperty,
+        };
+      });
+    const durationSeconds = (value) => {
+      const parsed = Number.parseFloat(value);
+      return value.trim().endsWith('ms') ? parsed / 1000 : parsed;
+    };
+
+    const restIdle = await railLinkStyle('cashflow');
+    assert.equal(restIdle.backgroundColor, 'rgba(0, 0, 0, 0)');
+    assert.equal(restIdle.color, 'rgb(149, 160, 172)');
+    assert.equal(restIdle.borderTopColor, 'rgba(0, 0, 0, 0)');
+    assert.equal(restIdle.transitionProperty, 'background-color, color, border-color');
+    assert.ok(
+      restIdle.transitionDuration.split(',').every((value) => {
+        const seconds = durationSeconds(value);
+        return Math.abs(seconds - 0.14) < 0.001;
+      }),
+      `Rail transitions should be 140ms, got ${restIdle.transitionDuration}`,
+    );
+    const activeRest = await railLinkStyle('./');
+    assert.equal(activeRest.backgroundColor, 'rgb(200, 245, 63)');
+    assert.equal(activeRest.color, 'rgb(11, 15, 5)');
+    assert.equal(activeRest.borderTopColor, 'rgba(0, 0, 0, 0)');
+
+    const cashflowLink = sidebarPage.locator('.sy-rail__item[href="cashflow"]');
+    await cashflowLink.hover();
+    await waitForRailTransitions(sidebarPage);
+    const hoverStyle = await railLinkStyle('cashflow');
+    assert.equal(hoverStyle.backgroundColor, 'rgb(22, 28, 36)');
+    assert.equal(hoverStyle.color, 'rgb(242, 245, 238)');
+    assert.equal(hoverStyle.borderTopColor, 'rgba(255, 255, 255, 0.09)');
+
+    const cashflowBox = await cashflowLink.boundingBox();
+    assert.ok(cashflowBox);
+    await sidebarPage.mouse.move(
+      cashflowBox.x + cashflowBox.width / 2,
+      cashflowBox.y + cashflowBox.height / 2,
+    );
+    await sidebarPage.mouse.down();
+    await waitForRailTransitions(sidebarPage);
+    const pressedStyle = await railLinkStyle('cashflow');
+    assert.equal(pressedStyle.backgroundColor, 'rgba(200, 245, 63, 0.14)');
+    assert.equal(pressedStyle.color, 'rgb(200, 245, 63)');
+    assert.equal(pressedStyle.borderTopColor, 'rgba(0, 0, 0, 0)');
+    await sidebarPage.mouse.move(Math.max(2, cashflowBox.x - 10), cashflowBox.y + 10);
+    await sidebarPage.mouse.up();
+    assert.equal(await sidebarPage.evaluate(() => window.location.pathname), '/');
+
+    const homeLink = sidebarPage.locator('.sy-rail__item[href="./"]');
+    await homeLink.hover();
+    await waitForRailTransitions(sidebarPage);
+    const activeHoverStyle = await railLinkStyle('./');
+    assert.equal(activeHoverStyle.backgroundColor, 'rgb(200, 245, 63)');
+    assert.equal(activeHoverStyle.color, 'rgb(11, 15, 5)');
+    const homeBox = await homeLink.boundingBox();
+    assert.ok(homeBox);
+    await sidebarPage.mouse.move(homeBox.x + homeBox.width / 2, homeBox.y + homeBox.height / 2);
+    await sidebarPage.mouse.down();
+    await waitForRailTransitions(sidebarPage);
+    const activePressedStyle = await railLinkStyle('./');
+    assert.equal(activePressedStyle.backgroundColor, 'rgb(180, 223, 52)');
+    assert.equal(activePressedStyle.color, 'rgb(11, 15, 5)');
+    await sidebarPage.mouse.move(Math.max(2, homeBox.x - 10), homeBox.y + 10);
+    await sidebarPage.mouse.up();
+    assert.equal(await sidebarPage.evaluate(() => window.location.pathname), '/');
+
+    await sidebarPage.goto(url, { waitUntil: 'networkidle' });
+    await waitForHome(sidebarPage);
+    await sidebarPage.waitForSelector('[data-empty-state="no-reports"]');
+    await sidebarPage.keyboard.press('Tab');
+    const focusHome = await sidebarPage.evaluate(() => {
+      const element = document.activeElement;
+      if (!(element instanceof HTMLElement)) return null;
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      const rail = document.querySelector('.sy-rail')?.getBoundingClientRect();
+      return {
+        href: element.getAttribute('href'),
+        className: element.className,
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        outlineOffset: style.outlineOffset,
+        outlineColor: style.outlineColor,
+        notClipped: rail
+          ? rect.left - 4 >= rail.left - 0.5 &&
+            rect.right + 4 <= rail.right + 0.5 &&
+            rect.top - 4 >= rail.top - 0.5
+          : false,
+      };
+    });
+    assert.ok(focusHome);
+    assert.equal(focusHome.href, './');
+    assert.match(focusHome.className, /is-active/);
+    assert.equal(focusHome.outlineStyle, 'solid');
+    assert.equal(focusHome.outlineWidth, '2px');
+    assert.equal(focusHome.outlineOffset, '2px');
+    assert.equal(focusHome.outlineColor, 'rgb(200, 245, 63)');
+    assert.equal(focusHome.notClipped, true);
+
+    await sidebarPage.keyboard.press('Tab');
+    const focusCashflow = await sidebarPage.evaluate(() => {
+      const element = document.activeElement;
+      if (!(element instanceof HTMLElement)) return null;
+      const style = getComputedStyle(element);
+      return {
+        href: element.getAttribute('href'),
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        outlineOffset: style.outlineOffset,
+        outlineColor: style.outlineColor,
+      };
+    });
+    assert.ok(focusCashflow);
+    assert.equal(focusCashflow.href, 'cashflow');
+    assert.equal(focusCashflow.outlineStyle, 'solid');
+    assert.equal(focusCashflow.outlineWidth, '2px');
+    assert.equal(focusCashflow.outlineOffset, '2px');
+    assert.equal(focusCashflow.outlineColor, 'rgb(200, 245, 63)');
+    await sidebarPage.keyboard.press('Enter');
+    await sidebarPage.waitForSelector('#peta-heading');
+    assert.equal(await sidebarPage.evaluate(() => window.location.pathname), '/cashflow');
+    assert.equal(await sidebarPage.evaluate(() => document.title), 'Cashflow - Rekon');
+    assert.equal(
+      await sidebarPage.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+      'cashflow',
+    );
+    await waitForRailTransitions(sidebarPage);
+    const activeAfterNav = await railLinkStyle('cashflow');
+    assert.equal(activeAfterNav.backgroundColor, 'rgb(200, 245, 63)');
+    assert.equal(activeAfterNav.color, 'rgb(11, 15, 5)');
+
+    await sidebarPage.emulateMedia({ forcedColors: 'active', reducedMotion: 'no-preference' });
+    await sidebarPage.goto(url, { waitUntil: 'networkidle' });
+    await waitForHome(sidebarPage);
+    await sidebarPage.waitForSelector('[data-empty-state="no-reports"]');
+    await sidebarPage.keyboard.press('Tab');
+    const forcedState = await sidebarPage.evaluate(() => {
+      const active = document.querySelector('.sy-rail__item.is-active');
+      const focused = document.activeElement;
+      if (!(active instanceof HTMLElement) || !(focused instanceof HTMLElement)) return null;
+      const probe = document.createElement('span');
+      probe.style.borderColor = 'Highlight';
+      probe.style.outlineColor = 'Highlight';
+      document.body.appendChild(probe);
+      const probeStyle = getComputedStyle(probe);
+      const activeStyle = getComputedStyle(active);
+      const focusedStyle = getComputedStyle(focused);
+      const result = {
+        forced: window.matchMedia('(forced-colors: active)').matches,
+        activeBorderColor: activeStyle.borderTopColor,
+        highlightBorder: probeStyle.borderTopColor,
+        focusOutlineColor: focusedStyle.outlineColor,
+        highlightOutline: probeStyle.outlineColor,
+        focusedHref: focused.getAttribute('href'),
+      };
+      probe.remove();
+      return result;
+    });
+    assert.ok(forcedState);
+    assert.equal(forcedState.forced, true);
+    assert.equal(forcedState.focusedHref, './');
+    assert.equal(forcedState.activeBorderColor, forcedState.highlightBorder);
+    assert.equal(forcedState.focusOutlineColor, forcedState.highlightOutline);
+
+    await sidebarPage.emulateMedia({ forcedColors: 'none', reducedMotion: 'reduce' });
+    const reducedMotionDuration = await sidebarPage
+      .locator('.sy-rail__item[href="cashflow"]')
+      .evaluate((element) => getComputedStyle(element).transitionDuration);
+    assert.ok(
+      reducedMotionDuration.split(',').every((value) => Math.abs(durationSeconds(value)) < 0.001),
+      `Reduced-motion rail transitions should be disabled, got ${reducedMotionDuration}`,
+    );
+    await sidebarPage.emulateMedia({ forcedColors: 'none', reducedMotion: 'no-preference' });
+
+    assertCleanRuntime(sidebar.tracker, sidebar.cspViolations, origin, 'Sidebar flow');
+    await sidebar.context.close();
 
     console.log('Browser verification passed.');
     console.log(`Screenshots: ${workDir}`);

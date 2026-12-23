@@ -109,6 +109,7 @@ body.sinyal-mode {
 
 .sy-rail {
   position: relative;
+  min-width: 0;
   border-right: 1px solid var(--sy-line);
   background-color: #0b0e12;
 }
@@ -129,6 +130,10 @@ body.sinyal-mode {
   flex-direction: column;
   align-items: center;
   gap: 7px;
+}
+
+.sy-rail__brand .sy-brand__word {
+  display: none;
 }
 
 .sy-brand {
@@ -196,7 +201,6 @@ body.sinyal-mode {
 }
 
 .sy-rail__item {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -207,78 +211,119 @@ body.sinyal-mode {
   padding: 9px 3px 8px;
   border: 1px solid transparent;
   border-radius: 12px;
-  color: #7c8794;
-  font-size: 9.5px;
+  color: var(--sy-muted);
+  font-size: 10px;
   font-weight: 600;
   line-height: 1.22;
   text-align: center;
+  white-space: normal;
   transition:
-    color 0.16s ease,
-    background-color 0.16s ease,
-    border-color 0.16s ease;
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.rk--sinyal .sy-rail__item {
+  color: var(--sy-muted);
 }
 
 .sy-rail__item span {
-  max-width: 58px;
+  max-width: 60px;
 }
 
-.sy-rail__item::before {
-  content: '';
-  position: absolute;
-  top: 17px;
-  bottom: 17px;
-  left: -1px;
-  width: 2px;
-  border-radius: 2px;
-  background-color: var(--sy-accent);
-  opacity: 0;
+.sy-rail__item svg {
+  flex-shrink: 0;
+  color: currentColor;
 }
 
 @media (hover: hover) {
   .sy-rail__item:hover {
+    border-color: var(--sy-line);
+    background-color: var(--sy-panel-2);
     color: var(--sy-text);
-    background-color: rgba(255, 255, 255, 0.045);
   }
 }
 
-.sy-rail__item.is-active {
-  border-color: rgba(200, 245, 63, 0.15);
-  background-color: rgba(200, 245, 63, 0.085);
+.sy-rail__item:active {
+  border-color: transparent;
+  background-color: rgba(200, 245, 63, 0.14);
   color: var(--sy-accent);
 }
 
-.sy-rail__item.is-active::before {
-  opacity: 1;
+.sy-rail__item.is-active,
+.sy-rail__item.is-active:hover {
+  border-color: transparent;
+  background-color: var(--sy-accent);
+  color: var(--sy-accent-ink);
+}
+
+.sy-rail__item.is-active:active {
+  background-color: #b4df34;
+  color: var(--sy-accent-ink);
 }
 
 .sy-rail__item:focus-visible {
   outline: 2px solid var(--sy-accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
-.sy-rail__foot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin-top: auto;
+@media (forced-colors: active) {
+  .sy-rail__item.is-active {
+    border-color: Highlight;
+  }
+
+  .sy-rail__item:focus-visible {
+    outline-color: Highlight;
+  }
 }
 
-.sy-avatar {
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--sy-line-strong);
-  border-radius: 50%;
-  background-color: #1b222b;
-  color: var(--sy-text);
-  font-family: var(--sy-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  line-height: 1;
+@media (min-width: 1200px) {
+  .sy-app {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+
+  .sy-rail__inner {
+    align-items: stretch;
+    gap: 12px;
+    padding: 20px 14px 16px;
+  }
+
+  .sy-rail__brand {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 0 6px;
+  }
+
+  .sy-rail__brand .sy-brand__word {
+    display: inline;
+  }
+
+  .sy-rail__word {
+    display: none;
+  }
+
+  .sy-rail__nav {
+    gap: 6px;
+  }
+
+  .sy-rail__item {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .sy-rail__item span {
+    max-width: none;
+  }
 }
 
 /* Topbar ------------------------------------------------------------- */
@@ -1754,6 +1799,10 @@ body.sinyal-mode {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .rk--sinyal .sy-rail__item {
+    transition-duration: 0ms !important;
   }
 }
 

@@ -18,6 +18,7 @@
     "check": "pnpm run lint && pnpm run format:check && pnpm run knip && pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
+    "lucide-react": "1.96.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
