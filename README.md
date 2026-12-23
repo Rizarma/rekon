@@ -29,7 +29,7 @@ pnpm run preview
 
 Build tersedia di folder `dist/`. Buka alamat pratinjau yang muncul di terminal.
 
-Rute memakai path bersih tanpa `#`, misalnya `/`, `/laporan`, `/transaksi`, `/peta`, dan `/tinjauan`. Saat membuka atau me-reload tautan langsung di hosting statis, `public/_redirects` (disalin ke `dist/_redirects`) mengembalikan `index.html` untuk hosting yang membaca aturan fallback tersebut.
+Rute memakai path bersih tanpa `#` dalam bahasa Inggris: `/`, `/reports`, `/transactions`, `/money-flow`, dan `/reviews`. Path lama berbahasa Indonesia seperti `/laporan` atau `/transaksi` otomatis diarahkan ke slug Inggrisnya. Saat membuka atau me-reload tautan langsung di hosting statis, `public/_redirects` (disalin ke `dist/_redirects`) mengembalikan `index.html` untuk hosting yang membaca aturan fallback tersebut.
 
 ## Baca laporan
 

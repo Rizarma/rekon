@@ -139,10 +139,10 @@ describe('Money flow #14/#24: navigation, display, and drawer', () => {
         <p>Content</p>
       </SinyalShell>,
     );
-    expect(html).toContain('href="peta"');
+    expect(html).toContain('href="money-flow"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('aria-label="Reviews, 1 pending"');
-    expect(html).toContain('href="tinjauan"');
+    expect(html).toContain('href="reviews"');
     const labels = ['Home', 'Money flow', 'Transactions', 'Reports &amp; data'];
     const positions = labels.map((label) => html.indexOf(`<span>${label}</span>`));
     expect(positions.every((pos) => pos >= 0)).toBe(true);

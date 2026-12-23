@@ -343,10 +343,10 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).not.toContain('sy-health');
     expect(html).not.toContain('monthly target');
     expect(html).toContain('href="./"');
-    expect(html).toContain('href="peta"');
-    expect(html).toContain('href="transaksi"');
-    expect(html).toContain('href="laporan"');
-    expect(html).toContain('href="tinjauan"');
+    expect(html).toContain('href="money-flow"');
+    expect(html).toContain('href="transactions"');
+    expect(html).toContain('href="reports"');
+    expect(html).toContain('href="reviews"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('aria-label="Primary navigation"');
 
@@ -431,7 +431,7 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(html).toContain('Add a report to see your monthly overview');
     expect(html).not.toContain('No reports yet');
     expect(html).toContain('Add a report');
-    expect(html).toContain('href="laporan"');
+    expect(html).toContain('href="reports"');
     expect(html).not.toContain('Home filters');
     expect(html).not.toContain('No transactions for this selection');
     expect(html).not.toContain('No Spending for project tag');
@@ -644,7 +644,7 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     expect(octoberHtml).toContain('Affected files:');
     expect(octoberHtml).toContain('kartu-oktober.pdf');
     expect(octoberHtml).toContain('View source reports');
-    expect(octoberHtml).toContain('href="laporan"');
+    expect(octoberHtml).toContain('href="reports"');
     const octoberProvisional = octoberHtml.slice(
       octoberHtml.indexOf('data-provisional'),
       octoberHtml.indexOf('</section>', octoberHtml.indexOf('data-provisional')),
@@ -695,8 +695,8 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
       'Add a report',
       'View source reports',
       'Open Review',
-      'href="tinjauan"',
-      'href="laporan"',
+      'href="reviews"',
+      'href="reports"',
     ]) {
       expect(html).toContain(text);
     }
@@ -722,7 +722,7 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     expect(html).toContain('data-provisional="true"');
     expect(html).toContain('1 outgoing transfer is not marked yet');
     expect(html).toContain('Open Review');
-    expect(html).toContain('href="tinjauan"');
+    expect(html).toContain('href="reviews"');
   });
 
   it('menyediakan tautan transaksi dengan konteks yang didukung Rekon', () => {
@@ -738,8 +738,8 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     ]) {
       expect(html).toContain(label);
     }
-    expect(html.match(/class="sy-link" href="transaksi"/g)?.length).toBe(6);
-    expect(html).toMatch(/<a class="sy-link" href="laporan">Based on \d+ reports<\/a>/);
+    expect(html.match(/class="sy-link" href="transactions"/g)?.length).toBe(6);
+    expect(html).toMatch(/<a class="sy-link" href="reports">Based on \d+ reports<\/a>/);
     expect(html).not.toContain('View reports');
     expect(html).not.toContain('items need');
     expect(html).not.toContain('Nothing needs your review');

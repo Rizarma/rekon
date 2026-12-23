@@ -452,7 +452,7 @@ export function TinjauanView({
           <p>
             Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.
           </p>
-          <a className="sy-btn sy-btn--primary" href="laporan">
+          <a className="sy-btn sy-btn--primary" href="reports">
             Add a report
           </a>
         </section>
@@ -510,7 +510,7 @@ export function TinjauanView({
                     All duplicate candidates, GoPay-Gojek matches, and outgoing transfers are
                     decided.
                   </p>
-                  <a className="sy-btn sy-btn--primary" href="laporan">
+                  <a className="sy-btn sy-btn--primary" href="reports">
                     Open Reports &amp; data
                   </a>
                 </section>

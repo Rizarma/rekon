@@ -154,17 +154,17 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     );
 
     expect(html).toContain('aria-label="Primary navigation"');
-    expect(html).toContain('href="laporan"');
-    expect(html).toContain('href="tinjauan"');
+    expect(html).toContain('href="reports"');
+    expect(html).toContain('href="reviews"');
     expect(html).toContain('Reports &amp; data');
     expect(html).toContain('class="sy-inbox-btn"');
     expect(html).toContain('aria-label="Reviews, 2 pending"');
     expect(html).toContain('class="sy-count"');
     expect(html).toContain('href="./"');
     expect(html).toContain('Home');
-    expect(html).toContain('href="peta"');
+    expect(html).toContain('href="money-flow"');
     expect(html).toContain('Money flow');
-    expect(html).toContain('href="transaksi"');
+    expect(html).toContain('href="transactions"');
     expect(html).toContain('Transactions');
   });
 
@@ -177,7 +177,7 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     expect(html).toContain(
       'Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.',
     );
-    expect(html).toContain('href="laporan"');
+    expect(html).toContain('href="reports"');
     expect(html).toContain('Add a report');
   });
 

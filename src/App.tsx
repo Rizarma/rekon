@@ -127,13 +127,20 @@ type DecisionBusy = {
 
 const ROUTE_HREFS: Record<AppView, string> = {
   ringkasan: './',
-  peta: 'peta',
-  transaksi: 'transaksi',
-  laporan: 'laporan',
-  tinjauan: 'tinjauan',
+  peta: 'money-flow',
+  transaksi: 'transactions',
+  laporan: 'reports',
+  tinjauan: 'reviews',
 };
 
 const PATH_VIEWS: Record<string, AppView> = {
+  'money-flow': 'peta',
+  transactions: 'transaksi',
+  reports: 'laporan',
+  reviews: 'tinjauan',
+};
+
+const LEGACY_PATH_VIEWS: Record<string, AppView> = {
   ringkasan: 'ringkasan',
   peta: 'peta',
   transaksi: 'transaksi',
@@ -141,32 +148,53 @@ const PATH_VIEWS: Record<string, AppView> = {
   tinjauan: 'tinjauan',
 };
 
+const LEGACY_HASH_VIEWS: Record<string, AppView> = {
+  ...LEGACY_PATH_VIEWS,
+  ...PATH_VIEWS,
+};
+
+function lastPathSegment(pathname: string): string {
+  const trimmed = pathname.replace(/\/+$/, '');
+  return trimmed.slice(trimmed.lastIndexOf('/') + 1);
+}
+
 /** Rute hash lama tetap dibaca supaya bookmark yang sudah ada tidak rusak. */
-function readViewFromLegacyHash(): AppView | null {
+function readLegacyHashView(): AppView | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash;
-  if (hash === '#/tinjauan' || hash.startsWith('#/tinjauan?')) return 'tinjauan';
-  if (hash === '#/transaksi' || hash.startsWith('#/transaksi?')) return 'transaksi';
-  if (hash === '#/ringkasan' || hash.startsWith('#/ringkasan?')) return 'ringkasan';
-  if (hash === '#/peta' || hash.startsWith('#/peta?')) return 'peta';
-  if (hash === '#/laporan' || hash.startsWith('#/laporan?')) return 'laporan';
-  return null;
+  if (!hash.startsWith('#/')) return null;
+  const route = hash.slice(2).split(/[?/]/, 1)[0] ?? '';
+  return LEGACY_HASH_VIEWS[route] ?? null;
+}
+
+function readPathRoute(): { view: AppView; canonical: boolean } {
+  const segment = lastPathSegment(window.location.pathname);
+  if (segment === '' || segment === 'index.html') {
+    return { view: 'ringkasan', canonical: true };
+  }
+  const legacy = LEGACY_PATH_VIEWS[segment];
+  if (legacy) return { view: legacy, canonical: false };
+  const view = PATH_VIEWS[segment];
+  if (view) return { view, canonical: true };
+  return { view: 'ringkasan', canonical: true };
 }
 
 function readViewFromPath(): AppView {
-  const pathname = window.location.pathname.replace(/\/+$/, '');
-  const segment = pathname.slice(pathname.lastIndexOf('/') + 1);
-  return PATH_VIEWS[segment] ?? 'ringkasan';
+  return readPathRoute().view;
 }
 
 function readInitialView(): AppView | null {
   if (typeof window === 'undefined') return null;
-  const legacy = readViewFromLegacyHash();
-  if (legacy) {
-    window.history.replaceState(null, '', ROUTE_HREFS[legacy]);
-    return legacy;
+  const legacyHash = readLegacyHashView();
+  if (legacyHash) {
+    window.history.replaceState(null, '', ROUTE_HREFS[legacyHash]);
+    return legacyHash;
   }
-  return readViewFromPath();
+  const route = readPathRoute();
+  if (!route.canonical) {
+    window.history.replaceState(null, '', ROUTE_HREFS[route.view]);
+  }
+  return route.view;
 }
 
 type SaveState = 'saving' | 'saved' | 'unsaved' | 'not-persisted';
@@ -2546,7 +2574,7 @@ export default function App() {
                   View overview
                 </a>
                 {pendingReviewCount > 0 ? (
-                  <a className="sy-btn sy-btn--small" href="tinjauan">
+                  <a className="sy-btn sy-btn--small" href="reviews">
                     Reviews ({pendingReviewCount})
                   </a>
                 ) : (

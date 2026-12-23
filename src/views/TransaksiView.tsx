@@ -225,7 +225,7 @@ export function TransaksiView({
         >
           <h2 id="transactions-empty-title">No transactions yet.</h2>
           <p>Import a report first.</p>
-          <a className="sy-btn sy-btn--primary" href="laporan">
+          <a className="sy-btn sy-btn--primary" href="reports">
             Add a report
           </a>
         </section>

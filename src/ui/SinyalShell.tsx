@@ -84,17 +84,23 @@ export function CircleAlertIcon({ size = 13 }: { size?: number }) {
 
 const NAV_ITEMS = [
   { view: 'ringkasan', href: './', label: 'Home', shortLabel: 'Home', icon: HomeIcon },
-  { view: 'peta', href: 'peta', label: 'Money flow', shortLabel: 'Flow', icon: FlowIcon },
+  {
+    view: 'peta',
+    href: 'money-flow',
+    label: 'Money flow',
+    shortLabel: 'Flow',
+    icon: FlowIcon,
+  },
   {
     view: 'transaksi',
-    href: 'transaksi',
+    href: 'transactions',
     label: 'Transactions',
     shortLabel: 'Transactions',
     icon: ReceiptIcon,
   },
   {
     view: 'laporan',
-    href: 'laporan',
+    href: 'reports',
     label: 'Reports & data',
     shortLabel: 'Reports',
     icon: ChartIcon,
@@ -185,7 +191,7 @@ export function SinyalShell({
               {topTools}
               <a
                 className="sy-inbox-btn"
-                href="tinjauan"
+                href="reviews"
                 aria-label={pendingReview > 0 ? `Reviews, ${pendingReview} pending` : 'Reviews'}
               >
                 <InboxIcon />
