@@ -59,6 +59,11 @@ Kelompok tujuan **Pengeluaran** yang dapat dikoreksi per transaksi atau berdasar
 _Label_: Category
 _Avoid_: Proyek
 
+**Keputusan transaksi**:
+Tindakan pengguna untuk memastikan pasangan catatan yang ambigu: menggabungkan atau memisahkan duplikat, memastikan atau memisahkan pasangan GoPay-Gojek, atau menandai transfer sebagai **Transfer internal** maupun **Pengeluaran**. Keputusan tersimpan di browser dan dapat diurungkan.
+_Label_: Needs decision (mode di Transactions)
+_Avoid_: Tinjauan sebagai halaman terpisah, Menghapus transaksi duplikat secara otomatis
+
 **Deduplikasi**:
 Pengenalan satu transaksi yang tercantum di beberapa laporan tumpang tindih agar dihitung sekali tanpa kehilangan rujukan sumber. Kesamaan tanggal dan nominal saja belum cukup untuk memastikan duplikasi.
 _Label_: Deduplication

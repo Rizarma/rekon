@@ -4,10 +4,10 @@ Dokumen ini adalah lanjutan dari spesifikasi Home Sinyal v2 (#17) dan mencakup e
 
 ## Keputusan terkunci
 
-1. **Cakupan lengkap**: `/reports`, `/transactions`, `/cashflow`, `/reviews`, semua dialog/drawer/PDF viewer, dan seluruh state ikut Sinyal v2.
-2. **Urutan**: shell Sinyal bersama + **Reports** dulu, lalu **Transactions**, **Cashflow**, **Reviews**. Home ikut memakai shell bersama tanpa mengubah tampilannya.
+1. **Cakupan lengkap**: `/reports`, `/transactions`, `/cashflow` (Reviews digabung ke Transactions, lihat Checkpoint 2), semua dialog/drawer/PDF viewer, dan seluruh state ikut Sinyal v2.
+2. **Urutan**: shell Sinyal bersama + **Reports** dulu, lalu **Transactions** (termasuk keputusan), **Cashflow**. Home ikut memakai shell bersama tanpa mengubah tampilannya.
 3. **Bahasa**: semua UI yang dimigrasi berbahasa Inggris, termasuk dialog, validasi impor, error, toast, dan PDF viewer. `GLOSSARY.md` tetap berbahasa Indonesia dan tiap istilah punya `_Label_` Inggris.
-4. **Navigasi**: 4 tujuan utama di rail dan bottom nav: **Home**, **Cashflow**, **Transactions**, **Reports**. Tombol inbox **Reviews** dengan badge antrean berada di kanan atas pada desktop dan ponsel.
+4. **Navigasi**: 4 tujuan utama di rail dan bottom nav: **Home**, **Cashflow**, **Transactions**, **Reports**. **Reviews digabung ke Transactions** sebagai mode `Needs decision`; tombol Reviews di topbar dihapus dan badge kandidat tertunda pindah ke item nav `Transactions`.
 5. **Kedalaman**: reskin penuh dengan IA, alur, dan fitur yang ada. Tidak ada fitur baru, tidak ada mode terang. Perbaikan hanya untuk keterbacaan dan aksesibilitas yang ditemukan.
 6. **Overlay**: dialog Sinyal di tengah layar desktop, sheet layar penuh di ponsel, fokus terkunci, target sentuh minimal 44px di ponsel. FlowDrawer dan PDF viewer ikut gelap. Peta aliran tetap diagram tiga kolom dengan label Inggris dan palet solid; pola garis untuk dana bercampur tetap dipakai karena bukan gradasi.
 
@@ -51,7 +51,7 @@ Ekstrak kerangka dari `HomeView` menjadi komponen bersama (misalnya `src/ui/Siny
 ### Desktop (>= 821px)
 
 - Rail kiri sticky setinggi viewport, border kanan `--sy-line`, latar `#0b0e12`. Detail sidebar ada di bagian berikut.
-- Topbar `.sy-top` di dalam kolom konten: judul halaman `h1` (tanpa eyebrow); kanan tombol **Reviews** dengan badge (badge disembunyikan saat 0) dan alat khusus halaman.
+- Topbar `.sy-top` di dalam kolom konten: judul halaman `h1` (tanpa eyebrow); kanan alat khusus halaman (misal pemilih periode di Home). Tidak ada tombol Reviews di topbar.
 - Konten `.sy-content`: flex kolom, gap `16px`, padding `22px 28px 18px`.
 - Footer `.sy-foot`: satu baris `Local data only · no upload · no telemetry`.
 
@@ -71,9 +71,9 @@ Cakupan: desktop saja. Mobile (`<= 820px`) tidak berubah: rail disembunyikan, bo
 
 - Brand header: expanded memakai lockup horizontal mark `r` `38px` + wordmark `rekon.`; slim memakai mark + label mono `REKON` bertumpuk. Tanpa tagline.
 - Navigasi: 4 item berurutan **Home** (`./`), **Cashflow** (`cashflow`), **Transactions** (`transactions`), **Reports** (`reports`). Item aktif memakai `aria-current="page"` dan kelas `.is-active`.
-- Ikon: Lucide (`lucide-react`, grid 24px, stroke 2px, round caps, ISC): `House`, `Waypoints`, `ReceiptText`, `ChartColumn` untuk 4 item; `Inbox` untuk tombol Reviews. Cakupan pass ini: ikon shell (sidebar, bottom nav yang memakai `NAV_ITEMS` sama, dan tombol Reviews). Ikon konten halaman (`HomeView`, `src/icons.tsx`) menyusul di pass terpisah. Brand mark `r` tetap custom; ekspor `SvgIcon` dan `CircleAlertIcon` dipertahankan untuk konten.
+- Ikon: Lucide (`lucide-react`, grid 24px, stroke 2px, round caps, ISC): `House`, `Waypoints`, `ReceiptText`, `ChartColumn` untuk 4 item. Cakupan pass ini: ikon shell (sidebar dan bottom nav yang memakai `NAV_ITEMS` sama). Ikon konten halaman (`HomeView`, `src/icons.tsx`) menyusul di pass terpisah. Brand mark `r` tetap custom; ekspor `SvgIcon` dan `CircleAlertIcon` dipertahankan untuk konten.
 - Bawah sidebar kosong. Hapus `.sy-rail__foot` dan `.sy-avatar` (`RK`) dari `SinyalShell.tsx` beserta CSS-nya. Rekon belum punya konsep avatar pengguna, jadi tidak ada pengganti, inisial cadangan, atau placeholder. Tidak ada label section, tag, atau copy tambahan di sidebar.
-- **Reviews** tetap tombol topbar dengan badge, bukan item kelima sidebar.
+- **Reviews** bukan halaman atau item nav tersendiri; keputusan tertundanya tampil di mode `Needs decision` halaman Transactions. Badge jumlahnya berada di item nav `Transactions` (lihat Checkpoint 2).
 
 **Metrik expanded (`>= 1200px`)**
 
@@ -111,16 +111,16 @@ Cakupan: desktop saja. Mobile (`<= 820px`) tidak berubah: rail disembunyikan, bo
 
 **Verifikasi implementasi (untuk Pipin)**
 
-- Unit test: pertahankan kelas `.sy-rail__item`, `.sy-bottomnav__item`, label `<span>`, dan href (`./`, `cashflow`, `transactions`, `reports`, `reviews`) karena tes dan `scripts/verify-browser.mjs` membacanya. Tidak ada tes yang menyebut avatar atau `RK`.
+- Unit test: pertahankan kelas `.sy-rail__item`, `.sy-bottomnav__item`, label `<span>`, dan href (`./`, `cashflow`, `transactions`, `reports`) karena tes dan `scripts/verify-browser.mjs` membacanya. Tidak ada tes yang menyebut avatar atau `RK`.
 - Browser verify tambahan: lebar rail `220px` di `1440px` dan `86px` di `1024px`; label expanded satu baris termasuk `Reports`; `.sy-rail__foot` dan `.sy-avatar` tidak ada; tidak ada teks `RK` di rail; item current memakai background `rgb(200, 245, 63)` dan teks `rgb(11, 15, 5)`; hover memakai `rgb(22, 28, 36)`; `:focus-visible` memakai outline `2px` lime dengan offset `2px`; pressed memakai tint lime; state dan layout mobile `<= 820px` tidak berubah; tidak ada gradient; `prefers-reduced-motion` mematikan transisi.
 - Screenshot minimal: `1440`, `1200`, `1199`, `1024`, `820`, dan `360px`.
 - State sheet referensi: `rekon-sidebar-states-preview.html` di folder Shared OpenBot.
 
 ### Ponsel (<= 820px)
 
-- Rail disembunyikan. Topbar sticky baris 1: brand mark di kiri, tombol **Reviews** di kanan. Baris 2: judul halaman ringkas di halaman selain Home (Home tetap menampilkan pemilih periode seperti sekarang).
-- Bottom nav sticky 4 kolom, tinggi item `50px`, ikon `19px`, label `9px/600`, padding aman `env(safe-area-inset-bottom)`. Item aktif memakai latar `rgba(200,245,63,0.075)` dan teks lime.
-- Tombol Reviews tetap di topbar dengan badge; jangan pindahkan ke bottom nav.
+- Rail disembunyikan. Topbar sticky baris 1: brand mark di kiri dan alat khusus halaman bila ada. Baris 2: judul halaman ringkas di halaman selain Home (Home tetap menampilkan pemilih periode seperti sekarang). Tidak ada tombol Reviews di kanan.
+- Bottom nav sticky 4 kolom, tinggi item `50px`, ikon `19px`, label `9px/600`, padding aman `env(safe-area-inset-bottom)`. Item aktif memakai latar `rgba(200,245,63,0.075)` dan teks lime. Badge kandidat tertunda tampil di item `Transactions`.
+- Topbar tidak memiliki tombol Reviews; keputusan tertunda diakses lewat item nav `Transactions` → mode `Needs decision`.
 
 ### Pola header halaman
 
@@ -143,7 +143,7 @@ Rute: `/reports`. Termasuk Home refactor ke shell bersama (tampilan tidak beruba
      - Busy: spinner, judul `Reading files in this browser...`, sub `Hang tight, text and balances are being checked.` Tombol disembunyikan selama busy.
    - Hint di bawah dengan ikon kunci: `PDFs never leave this device. Imported results are saved automatically in this browser and can be deleted at any time.`
    - Dropzone tetap satu elemen `<button>` yang bisa diaktifkan dengan Enter/Space; drag and drop dipertahankan.
-3. **Next-step strip** (hanya jika ada data): panel baris berisi `{n} reports saved · {m} need review` dan tombol `View overview` serta `Reviews ({m})`. Jika `m = 0`, tombol `Reviews (0)` tetap tampil disabled dengan `title="Nothing needs review."`.
+3. **Next-step strip** (hanya jika ada data): panel baris berisi `{n} reports saved · {m} need decision` dan tombol `View overview` serta `Needs decision ({m})`. Jika `m = 0`, tombol `Needs decision (0)` tetap tampil disabled dengan `title="Nothing needs decision."`.
 4. **Notices**:
    - Storage tidak tersedia: `Browser storage is unavailable` / `Rekon can still read PDFs, but imported results last only until this page closes and will not be saved in this browser.`
    - Error global: `Some files could not be read.` + pesan error.
@@ -179,41 +179,130 @@ Rute: `/reports`. Termasuk Home refactor ke shell bersama (tampilan tidak beruba
 - Home tetap identik secara visual setelah memakai shell bersama; navigasi aktif di 4 rute benar.
 - Desktop dan ponsel 360px: tidak ada overflow horizontal; tombol minimal 44px di ponsel; kontras teks AA; 0 gradient.
 
-## Checkpoint 2: Transactions
+## Checkpoint 2: Transactions (gabungan Transactions + keputusan)
 
-Rute: `/transactions`. Termasuk CategoryDialog dan ProjectTagDialog.
+Rute utama: `/transactions`. Halaman `/reviews` digabung ke sini (Opsi A, dipilih pengguna). Tabel transaksi menyimpan koreksi Category / Project tag; mode keputusan menyimpan kartu perbandingan bukti dan riwayat keputusan dengan Undo/Edit. Bentuk komponen keputusan tidak dipaksa menjadi baris tabel.
 
-### Layout
+### Arsitektur informasi dan mode halaman
 
-- Header: eyebrow `TRANSACTIONS / ALL`, judul `Transactions`, lead `Every transaction Rekon counts, with source evidence you can open.`
-- Filter bar bersama: `Month` (dengan stepper `Previous month` / `Next month`), `Currency`, `Project tag`. Opsi proyek: `All transactions`, `No project tag`, dan nama tag. Tombol `Clear project filter` muncul hanya saat filter proyek aktif.
-- Baris kontrol: kiri `Showing 1-50 of {n} transactions` (live region), kanan label `Show` + select jenis transaksi dengan opsi: `All transaction types`, `Spending`, `Income`, `Internal transfers`, `Card principal repayments`, `Interest & fees`, `Untracked funds`, `Needs review`.
-- Tabel desktop 6 kolom: `Date`, `Description`, `Category`, `Project tag`, `Amount`, `Evidence`.
-  - Date: tanggal, jam, dan `Posted {date}` bila berbeda.
-  - Description: deskripsi asli, chip jenis transaksi, `Matches Gojek order` bila cocok, dan akun.
-  - Category: tombol kategori + `Category source: {source}`; `Not applicable` untuk non-Pengeluaran.
-  - Project tag: tombol tag atau `+ Project tag`; `Not applicable` untuk non-Pengeluaran.
-  - Amount: rata kanan, tabular, coral untuk debit dan cyan untuk kredit.
-  - Evidence: tombol `{n} evidence` dengan `aria-expanded`; baris bukti terbuka di bawahnya dengan `Evidence 1`, dst.
-- Ponsel: tabel menjadi daftar kartu per transaksi. Urutan kartu: baris atas tanggal + nominal, deskripsi + chip, lalu baris `Category` dan `Project tag` yang bisa ditekan, terakhir tombol bukti. Jangan memaksa scroll horizontal untuk tabel utama. Header kartu memakai label kecil `--sy-faint` untuk field.
-- Tombol `Show 50 more transactions ({remaining})`; setelah habis fokus pindah ke `All transactions shown.`
+- Judul halaman tetap `Transactions` (`h1` `#transaksi-heading`, `tabIndex={-1}`). Tidak ada judul `Reviews` terpisah.
+- Lead halaman: `Every transaction Rekon counts, with source evidence and pending decisions you can resolve.`
+- Pengalih mode utama tepat di bawah lead, memakai `.sy-tabs` / `.sy-tab` dengan `role="tablist"` dan `aria-label="Transaction views"`:
+  1. **All transactions** — id `transactions-mode-table`, `aria-controls="transactions-panel-table"`.
+  2. **Needs decision ({pendingCount})** — id `transactions-mode-decision`, `aria-controls="transactions-panel-decision"`. Angka di label adalah total kandidat tertunda (`duplicates + GoPay-Gojek matches + transfers`). Selalu tampil dengan angka `0` saat tidak ada kandidat agar posisi tidak berubah.
+- Keyboard tab utama: `ArrowLeft` / `ArrowRight` berpindah tab dengan wrap-around, `Home` ke tab pertama, `End` ke tab terakhir. Hanya tab aktif ber-`tabIndex={0}`; panel ber-`role="tabpanel"` dan `aria-labelledby` tab pemiliknya.
+- Mode default `/transactions` tanpa parameter: `All transactions`. State mode disimpan di state React `App` (bukan IndexedDB).
 
-### Empty states
+### URL dan kompatibilitas tautan lama
 
-- Belum ada data: `No transactions yet.` / `Import a report first.` / CTA `Add a report` ke `/reports`.
-- Filter tidak menghasilkan: `No transactions for this filter.` / `Change the month, currency, or project tag.` + tombol `Clear project filter` bila filter proyek aktif.
+- `/reviews` (path bersih), `/tinjauan`, dan hash lama `#/reviews` / `#/tinjauan`: diarahkan dengan `history.replaceState` ke `transactions?mode=decisions` dan membuka tab **Needs decision**.
+- Semua tautan internal `href="reviews"` / `href="/reviews"` diubah ke `transactions?mode=decisions` (link relatif tanpa leading slash, sesuai pola href saat ini) atau handler navigasi.
+- Parameter query opsional:
+  - `mode=decisions` → mode **Needs decision**
+  - `mode=table` atau tanpa `mode` → mode **All transactions**
+  - `focus=transfers` → setelah mode **Needs decision** terbuka dan render selesai, scroll + fokus ke `#transfer-section-title` (`tabIndex={-1}`), lalu bersihkan parameter `focus` lewat `replaceState` supaya reload berikutnya tidak memaksa fokus.
+- Perpindahan tab oleh pengguna memperbarui URL lewat `replaceState` (`/transactions` untuk tabel, `transactions?mode=decisions` untuk keputusan) dan mempertahankan filter halaman yang sudah ada. Back/Forward antar halaman tetap dibaca lewat `popstate`.
+- Klik item nav `Transactions` dari halaman lain membuka mode default `All transactions` dengan `kindFilter` `'semua'`. Klik tab **All transactions** secara manual di dalam halaman Transactions mengaktifkan mode tabel tanpa otomatis mengubah filter `kindFilter` (karena di tabel opsi `Needs review` sudah dihapus, `kindFilter` tidak akan pernah berisi `'perlu-ditinjau'`).
+
+### Navigasi shell dan badge tertunda
+
+- Hapus tombol `.sy-inbox-btn` **Reviews** dari `.sy-top__tools` di `SinyalShell.tsx`. CSS `.sy-inbox-btn` dan ikon `Inbox` di shell ikut dihapus bila tidak lagi dipakai.
+- **Badge jumlah kandidat tertunda pindah ke item nav `Transactions`** (memakai prop `pendingReview` yang sudah ada di `SinyalShellProps`, `pendingReviewCount` di `App.tsx`):
+  - **Expanded (`>=1200px`)**: label `Transactions` di kiri, pill hitungan di kanan item (ditekan ke ujung kanan dengan `margin-left: auto`).
+    - `pendingReview > 0`: latar solid `--sy-accent` (`#c8f53f`), teks `--sy-accent-ink` (`#0b0f05`), `min-width: 20px`, `height: 18px`, padding `0 5px`, radius `99px`, font `var(--sy-mono)` `10px/600`, line-height `18px`, isi `99+` bila `> 99`, `aria-hidden="true"`. Kontras `15.29:1`.
+    - Saat item `Transactions` sedang **aktif** (latar blok lime `--sy-accent`): badge memakai latar `--sy-accent-ink` (`#0b0f05`) dan teks `--sy-accent` (`#c8f53f`) supaya kontras tetap kuat (`15.29:1`).
+    - Saat `pendingReview === 0`: badge tidak dirender sama sekali (bukan disembunyikan dengan opacity, cukup tidak ada elemennya).
+  - **Slim rail (`821–1199px`)**: pill `18px` diletakkan di alur flex item **di bawah label** (`order` normal: ikon → label → pill), dengan `margin-top: 4px`. Alasan: menumpuk di sudut tombol berisiko bertumpuk dengan label `Transactions` yang panjang, sedangkan di alur bawah label lebar maksimal hanya `20px` dan menambah tinggi item maksimal `18px` (dari `59px` ke `77px` hanya pada item yang punya kandidat). Lebar pill kecil sehingga tidak melebihi lebar rail `70px` dalam.
+  - **Bottom nav ponsel (`<=820px`)**: pill kecil `16px` tinggi ditempatkan `position: absolute; top: 5px; right: calc(50% - 26px)` di dalam area item `50px` tanpa mengubah tinggi bottom nav atau posisi label.
+  - **Nama aksesibel**: saat `pendingReview > 0`, tambahkan `aria-label="Transactions, {pendingReview} pending decisions"` pada `<a>` item Transactions; saat `0`, biarkan teks `Transactions` menjadi nama aksesibelnya. Pada item aktif tetap tambahkan `aria-current="page"`.
+  - Item aktif dihitung dari rute `transaksi` (`view === 'transaksi'`), jadi tetap aktif saat membuka `?mode=decisions`.
+
+### Isi mode All transactions
+
+Memakai seluruh isi `TransaksiView` yang ada, dengan tiga penyesuaian:
+1. **`FilterBar` (Month, Currency, Project tag)** tetap di posisi yang sama dan selalu aktif kecuali `locked`.
+2. **Opsi `Needs review` (`perlu-ditinjau`) dihapus dari dropdown `Show` (Transaction type)**. Daftar opsi menjadi: `All transaction types`, `Spending`, `Income`, `Internal transfers`, `Card principal repayments`, `Interest & fees`, `Untracked funds`.
+   - Alasan: kandidat duplikat dan pasangan GoPay-Gojek belum menjadi baris transaksi kanonis tunggal. Memasukkannya sebagai filter tabel hanya menampilkan sebagian kandidat (transfer `needs-review`) tanpa tombol aksi keputusan, sehingga pengguna buntu.
+   - Bila state `kindFilter` diinisialisasi dari kode lama dengan nilai `'perlu-ditinjau'`, arahkan ke mode **Needs decision** daripada merender tabel kosong/buntu.
+3. **Aksi ringkas ke mode keputusan**: di sisi kanan baris kontrol (sebelum atau sesudah select `Show` — pilih setelah select dalam grup flex kanan, gap `12px`, align center), tampil tombol `.sy-btn .sy-btn--small` `Needs decision ({pendingCount})` bila `pendingCount > 0` (tanpa border panel tambahan). Saat `pendingCount === 0` tombol tidak dirender; lebar grup kanan menyesuaikan karena `Showing 1-50 of {n}` tetap rata kiri (`margin-left: auto` pada grup kanan). Klik tombol ini berpindah ke mode **Needs decision** dan memfokuskan tabnya.
+   - Pada ponsel `<= 820px`, baris kontrol melebar penuh: teks `Showing …` di baris atas, lalu grup kanan (`flex-wrap: wrap`, lebar penuh) menempatkan dropdown `Show` di baris penuh berikutnya dan tombol `Needs decision ({n})` setinggi minimal `44px` selebar penuh di bawahnya supaya tidak mendorong overflow horizontal.
+4. Tabel 6 kolom, kartu ponsel, `CategoryDialog`, `ProjectTagDialog`, tombol `Show 50 more transactions`, dan empty state tabel tidak berubah desainnya.
+
+Mockup interaktif referensi (data sintetis, dibuat dengan alur `design-taste-frontend` yang lulus `gate.mjs` tanpa waiver, lalu diaudit WCAG 2.2 AA):
+- `rekon-transactions-merged-tasteskill-standalone.html` di folder Shared OpenBot — mockup UI murni Sinyal satu file (dapat dibuka langsung tanpa server). Mode, sub-tab, keputusan Merge/Separate/Confirm/Mark once, Undo, dan dropdown jenis transaksi semuanya bisa dicoba.
+- `rekon-transactions-tasteskill-page.html` (halaman proses skill lengkap dengan header/FAQ/footer kit) tersedia di folder Shared OpenBot sebagai bukti proses gate skill.
+Mockup lama `rekon-transactions-merged-preview.html` digantikan oleh dua file di atas.
+
+### Isi mode Needs decision
+
+- Sub-pengalih tab (`role="tablist"`, `aria-label="Decision views"`, kelas `.sy-tabs` / `.sy-tab`) berada di dalam panel mode, tanpa card wrapper:
+  1. **Pending ({pendingCount})**
+  2. **Decided ({resolvedCount})**
+  - Keyboard: `ArrowLeft`/`ArrowRight` wrap-around, `Home`, `End`, dan roving `tabIndex` sama seperti tab utama.
+  - Sub-mode default saat membuka mode **Needs decision**: **Pending**.
+- **FilterBar tetap ditampilkan di posisi yang sama seperti mode tabel, dengan semua kontrolnya `disabled`** (meneruskan `disabled={true}` ke `FilterBar` yang sudah mendukung prop itu). Di bawah FilterBar, tepat satu baris teks penjelasan `11.5px` warna `--sy-muted` dengan margin atas `8px`: `Decisions apply to all loaded reports, not only the selected month.` (kontras `~7.8:1` di atas latar `--sy-bg`, lulus AA).
+  - Alasan tetap menampilkan FilterBar disabled: kandidat dihitung global dari seluruh laporan, bukan per bulan. Menonaktifkan filter menghindari kesan bahwa daftar keputusan ikut terfilter, dan menjaga posisi vertikal konten stabil saat berpindah mode.
+- **Notice sesi penyimpanan** (`Browser storage is unavailable. Decisions and corrections last only until this page closes.`) bila `storageStatus === 'unavailable'` ditempatkan tepat di bawah catatan filter, muncul di kedua sub-mode.
+- Panel **Pending** memakai komponen dan struktur kartu lama:
+  - Belum ada laporan (`!hasReports`): `No reports to review yet` / `Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.` / CTA `Add a report` (`href="reports"`).
+  - Semua beres (`pendingCount === 0` dan `hasReports`): ikon centang, judul `Nothing needs decision`, kalimat `All duplicate candidates, GoPay-Gojek matches, and outgoing transfers are decided.`, tombol primer `Open Reports` (`href="reports"`) dan tombol sekunder `View all transactions` yang mengaktifkan mode tabel.
+  - **Tetap tiga seksi terpisah** (urutan dan label tidak digabung):
+    1. `Possible duplicate transactions` (`{n} candidates` atau `1 candidate`) → `DuplicateReviewCard`
+    2. `GoPay and Gojek matches` → `GoPayGojekReviewCard`
+    3. `Transfers to review` (`#transfer-section-title`, `tabIndex={-1}`) → `TransferReviewCard`
+  - Seksi yang jumlah kandidatnya `0` tidak dirender. Masing-masing seksi memakai batas 10 kartu awal dan tombol `Show {remaining} more candidates` yang menambah 10.
+  - Seluruh teks tombol, alasan, chip `Needs review` pada kartu, dan footnote kartu **tetap sama** seperti sekarang (`Merge`, `Keep separate`, `Confirm match`, `Separate`, `Mark once`, `Remember destination`, `Not an internal transfer`). Hanya nama halaman/mode di luar kartu yang berubah menjadi `Needs decision`.
+- Panel **Decided** memakai struktur riwayat lama:
+  - Bila ada `editingTransferKey`: tampil seksi `Change marking` berisi `TransferReviewCard` mode edit dengan tombol `Cancel` untuk membatalkan tanpa menyimpan.
+  - Kosong (`resolvedCount === 0` dan tidak sedang edit): `No saved decisions yet` / `Decisions you save will appear here and can be undone.`
+  - Daftar `Decided` (`{n} decisions` / `1 decision`) dengan baris `Undo` dan `Edit` (Edit hanya untuk transfer), serta pesan bila bukti pembanding tidak tersedia.
 
 ### Dialog
 
-- **CategoryDialog**: judul `Change category`; subjek `{date} · {merchant or 'Unnamed merchant'} · {amount}`; `Category source: {source}`; strip prioritas `Transaction correction → Merchant rule → Default`; fieldset `Choose a category` dengan radio; bantuan aturan merchant; tombol `Remove transaction correction` (danger-quiet bila ada koreksi), `Cancel`, `Save merchant rule`, `Save for this transaction` (primary). State busy memakai spinner dan teks `Saving...`; error di slot alert.
-- **ProjectTagDialog**: judul `Project tag`; subjek tanggal, keterangan, nominal; penjelasan `Optional. Add a tag to filter costs tied to a specific job. Project tags are separate from Category and apply only to this transaction.`; pilihan `No project tag`, daftar tag yang ada, input `Create a new tag` dengan placeholder `Enter a tag name`; pesan `This project tag already exists.`; error `Enter a project tag name.`; tombol `Cancel`, `Save tag`.
+- **CategoryDialog** dan **ProjectTagDialog**: muncul dari mode All transactions, desain dan copy tidak berubah.
+- **RememberAccountDialog**: muncul dari kartu transfer pada mode Needs decision (baik `Pending` maupun `Decided` → `Edit`), desain dan copy tidak berubah.
+- **PDF viewer / sumber bukti** dari `EvidenceChip` di kartu keputusan atau tabel: tetap berfungsi dari kedua mode.
+
+### Semua titik masuk dari halaman lain (wajib dialihkan ke `/transactions` mode keputusan)
+
+| Lokasi lama | Perubahan |
+| --- | --- |
+| URL `/reviews`, `/tinjauan`, `#/reviews`, `#/tinjauan` | Redirect (`replaceState`) ke `transactions?mode=decisions`, tab **Needs decision** aktif |
+| Topbar tombol `Reviews` | Dihapus; badge pindah ke item nav `Transactions` |
+| Home → panel Provisional totals, tombol `Open Review` | Label `Open decisions`, `href="transactions?mode=decisions"` → membuka mode **Needs decision** |
+| Home → alasan `pending-transfers` | Teks kalimat diperbarui dari `appear as Needs review in cash flow` menjadi `are still unmarked; open Needs decision to classify them.` (mengikuti bentuk jamak/tunggal yang sudah ada), konsep hitung tetap sama |
+| Cashflow → FlowDrawer tombol `Open transfer in Reviews` pada jalur `needs-review` | Label `Open transfer in Transactions`; aksi: tutup drawer, navigasi (`pushState`) ke `transactions?mode=decisions&focus=transfers`, aktifkan mode **Needs decision** dan scroll/fokus ke `#transfer-section-title` setelah render |
+| Reports → Next-step strip tombol `Reviews ({n})` / disabled `Reviews (0)` | Label `Needs decision ({n})` / `Needs decision (0)`. Aktif: `href="transactions?mode=decisions"`. Saat `0`: tetap `disabled` dengan `title="Nothing needs decision."`. Teks ringkasan di strip diubah dari `{n} need review` menjadi `{n} need decision` |
+| Reports → teks jumlah `orders are still estimates · {n} untracked funds` | Tidak menyebut Reviews, tidak berubah |
+
+### State, fokus setelah keputusan, dan penyimpanan
+
+- Semua handler keputusan (`decideDedupe`, `decideMatch`, `decideTransfer`, `undoDedupe`, `undoMatch`, `undoTransfer`, `rememberTransfer`), `busyDecision`, `decisionErrors`, toast dengan aksi `Undo`, dan penyimpanan `Rules` di IndexedDB tidak berubah.
+- Setelah aksi keputusan berhasil:
+  - Badge tab `Needs decision ({n})` dan badge nav `Transactions` langsung berkurang.
+  - Fokus dipindahkan ke tombol utama pertama yang tidak disabled (`.review-primary:not([disabled])`) di dalam panel keputusan yang sedang aktif, atau ke tombol primer empty state bila kandidat habis.
+  - Pengembalian fokus setelah proses async **hanya dijalankan bila mode halaman masih `decisions`**. Jika pengguna sempat pindah ke tab tabel atau halaman lain selama proses berjalan, jangan merebut fokus atau scroll layar.
+- Tidak ada perubahan format data IndexedDB, `accountKey`, atau ID keputusan — pengguna tidak perlu mengimpor ulang laporan.
+
+### Aksesibilitas, visual, dan WCAG
+
+- Warna dan gaya tab mengikuti `.sy-tabs` / `.sy-tab` yang sudah ada (pill aktif latar tint lime + teks `--sy-accent`), tidak ada gradient. Untuk memastikan pembeda tab tidak bergantung warna saja, `.sy-tab` non-aktif transparan dengan teks `--sy-muted` (kontras > `6.4:1`), sedangkan `.sy-tab.is-active` punya latar kontras jelas (`rgba(200, 245, 63, 0.1)`) dan `font-weight: 600`.
+- Ukuran dan target sentuh:
+  - Desktop: tab minimal `36px` tinggi, teks `11.5px/600`.
+  - Ponsel `<= 820px`: `.sy-tabs` membentang penuh (`display: flex; align-self: stretch`), tiap `.sy-tab` `flex: 1 1 0`, minimal tinggi `44px`, teks `11.5px/600` tanpa wrap. Pada `360px` label `Needs decision (10)` tetap muat satu baris di kolom selebar `~164px`.
+- Fokus keyboard terlihat: `outline: 2px solid var(--sy-accent); outline-offset: 2px` pada semua tab dan tombol aksi; tidak terpotong oleh padding kontainer.
+- Di `360px` seluruh tombol aksi kartu, filter, dan dialog minimal `44px` tinggi dan dapat wrap tanpa terpotong. Panel perbandingan bukti menumpuk vertikal sesuai aturan responsif yang sudah ada.
+- Tidak ada gradient, tidak ada layout shift saat kandidat habis (tab dan label `Needs decision (0)` tetap tampil).
 
 ### Kriteria lulus
 
-- Semua label, opsi jenis transaksi, dialog, dan empty state berbahasa Inggris.
-- Filter bulan, mata uang, proyek, dan jenis transaksi bekerja sama seperti sekarang.
-- Edit kategori dan tag proyek tersimpan, error muncul di dialog, fokus kembali ke pemicu saat ditutup.
-- Di 360px tabel berubah jadi kartu tanpa scroll horizontal; target sentuh minimal 44px.
+- **Navigasi**: hanya 4 item navigasi utama di sidebar dan bottom nav (Home, Cashflow, Transactions, Reports). Tidak ada tombol `.sy-inbox-btn` di topbar. URL `/reviews` dan `/tinjauan` mengarah ke `transactions?mode=decisions` dengan tab **Needs decision** aktif dan item nav **Transactions** ber-`aria-current="page"`.
+- **Badge**: muncul di item `Transactions` pada expanded, slim, dan bottom nav saat `pendingCount > 0`, hilang saat `0`. Kontras badge AA baik pada tombol non-aktif maupun tombol aktif.
+- **Mode tabel**: filter Month/Currency/Project aktif; dropdown jenis tidak lagi memuat opsi `Needs review` yang buntu; edit Category dan Project tag berfungsi.
+- **Mode keputusan**: FilterBar tetap tampil di posisi yang sama namun disabled dengan satu kalimat penjelasan; sub-tab `Pending (n)` dan `Decided (m)` bekerja dengan keyboard; tiga seksi kandidat tetap terpisah; seluruh aksi keputusan, `Undo`, `Edit`, `RememberAccountDialog`, dan bukti PDF bekerja serta tersimpan.
+- **Entry point lintas halaman**: tombol `Open decisions` di Home, `Open transfer in Transactions` di drawer Cashflow (dengan fokus ke `#transfer-section-title`), dan tombol `Needs decision (n)` di Reports semuanya mendarat di mode **Needs decision**.
+- **Fokus**: setelah keputusan terakhir diselesaikan fokus jatuh ke tombol yang valid (bukan `body`), dan tidak merebut fokus bila pengguna sudah berpindah mode atau halaman selama proses async.
+- **Ponsel `360px`, tablet `1024px`, dan desktop `1440px`**: tidak ada overflow horizontal, 0 gradient, kontras teks AA, target sentuh minimal `44px` di ponsel, dan Back/Forward tidak menampilkan halaman Reviews yang sudah dihapus.
 
 ## Checkpoint 3: Cashflow
 
@@ -232,7 +321,7 @@ Rute: `/cashflow`. Tautan lama `/money-flow` tetap diarahkan ke halaman ini. Ter
   - Legenda: `Income`, `Spending`, `Internal transfer`, `Untracked funds`, `Card principal (not Spending)`, `Mixed funding` dengan badge `?`.
   - Catatan legenda `? Mixed funding: ...` dan catatan filter proyek: `Spending destinations are filtered to project tag "{label}". Accounts, internal transfers, and Income stay visible as funding context.`
 - FlowList: `<details>` `Paths ({n})`; di ponsel terbuka otomatis, di desktop tertutup. Grup per sumber, tombol baris `{source} → {target}` dengan chip jenis, catatan transfer internal, badge `Mixed funding`, dan nominal. State terpilih memakai latar `--sy-panel-2` + border lime.
-- FlowDrawer: panel samping kanan desktop (`min(520px, 100vw)`), sheet layar penuh di ponsel. Header eyebrow `PATH EVIDENCE`, judul `{from} to {to}`, tombol tutup `44px` dengan `aria-label="Close path details"`. Isi: nominal + chip jenis + `⇄ Does not add to Spending`; periode `{n} transactions · {start} – {end}`; role note; kotak `Mixed funding` dengan ikon `?`; `Funding context` (maks 5, `See all in Paths`); `Transactions on this path ({n})` berisi kartu transaksi dengan tanggal, nominal, deskripsi, chip, akun, dan `Source evidence` (`Outgoing from ...`, `Incoming to ...`, atau `Related side ...`). Aksi bawah: `Open transfer in Reviews` untuk `needs-review`, atau `Close`.
+- FlowDrawer: panel samping kanan desktop (`min(520px, 100vw)`), sheet layar penuh di ponsel. Header eyebrow `PATH EVIDENCE`, judul `{from} to {to}`, tombol tutup `44px` dengan `aria-label="Close path details"`. Isi: nominal + chip jenis + `⇄ Does not add to Spending`; periode `{n} transactions · {start} – {end}`; role note; kotak `Mixed funding` dengan ikon `?`; `Funding context` (maks 5, `See all in Paths`); `Transactions on this path ({n})` berisi kartu transaksi dengan tanggal, nominal, deskripsi, chip, akun, dan `Source evidence` (`Outgoing from ...`, `Incoming to ...`, atau `Related side ...`). Aksi bawah: `Open transfer in Transactions` untuk `needs-review` (menuju `transactions?mode=decisions&focus=transfers`), atau `Close`.
 
 ### Empty states
 
@@ -247,34 +336,9 @@ Rute: `/cashflow`. Tautan lama `/money-flow` tetap diarahkan ke halaman ini. Ter
 - Di 360px FlowList menjadi tampilan utama dan diagram tetap bisa digeser tanpa merusak layout.
 - Drawer gelap, target sentuh 44px, kontras AA.
 
-## Checkpoint 4: Reviews
+## Checkpoint 4: Keputusan (digabung ke Transactions)
 
-Rute: `/reviews`. Termasuk tiga kartu review dan `RememberAccountDialog`.
-
-### Layout
-
-- Header: eyebrow `REVIEWS / QUEUE`, judul `Reviews`, lead `Check the evidence before merging, matching, or marking transfers.` dan sub `Decisions are saved in this browser.`
-- Notice sesi: `Browser storage is unavailable.` / `Decisions and corrections last only until this page closes.`
-- Tab (`role="tablist"`): `Needs review ({n})` dan `Decided ({n})`. Keyboard panah kiri/kanan, Home/End tetap seperti sekarang.
-- Panel pending:
-  - Empty belum ada laporan: eyebrow `NO DATA YET`, `No reports to review yet`, `Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.`, CTA `Add a report`.
-  - Semua beres: ikon centang, `Nothing needs review`, `All duplicate candidates, GoPay-Gojek matches, and outgoing transfers are decided.`, CTA `Open Reports`.
-  - Tiga seksi dengan hitungan kandidat: `Possible duplicate transactions`, `GoPay and Gojek matches`, `Transfers to review`. Tombol `Show {n} more candidates`.
-- Kartu duplikat: eyebrow `Possible duplicate transaction`, judul `Is this the same transaction?`, meta nominal · tanggal, chip `{n} source evidence`, deskripsi `The date and amount match. Check the source evidence to confirm both records come from one transaction.`, perbandingan `Evidence 1` / `Evidence 2` (fakta `Date`, `Amount`, `Description`, `Source ID`), `<details>` `+ {n} more evidence`, tombol `Merge` (primary) dan `Keep separate`.
-- Kartu GoPay-Gojek: eyebrow `GoPay and Gojek match`, judul `Is this payment for this order?`, chip `Needs review`, deskripsi `This GoPay payment may relate to this Gojek order. Compare the date, time, amount, and merchant.`, panel `GoPay · amount source` (`Time`, `Description`, `Method`, `Amount`) dan `Gojek · details source` (`Time`, `Service`, `Merchant`, `Order no.`, `Method`), catatan `Payment amount from GoPay. Order details from Gojek.`, alasan: `Same amount`, `Same method`, `Time difference {n} minutes`, `Merchant matched` / `Merchant not matched yet`; tombol `Confirm match` dan `Separate`; footnote `If separated, the Gojek order stays an estimate and does not add to Spending.`
-- Kartu transfer: eyebrow `Transfer to review`, judul `Transfer to your own account?`, chip `Needs review`, deskripsi `The destination account statement has not been imported. If this destination is yours, mark it as an internal transfer.`, panel `Outgoing source` dengan rute `{source} → destination: {destination} (not imported)`, deskripsi, evidence chip; kotak `Fee info` bila ada biaya: `The transfer amount does not add to combined Spending. Admin fees still count as Spending ({amount}).`; tombol `Mark once` (primary), `Remember destination`, `Not an internal transfer`, dan `Cancel` saat mode edit; bantuan `Mark only this transfer as an internal transfer.` dan `Mark this transfer as an internal transfer and remember the destination as yours in this browser.`; bila tidak bisa diingat: `The destination account identity cannot be confirmed yet. A similar name alone is not enough to remember this account.`
-- Panel decided: seksi edit `Change marking` dengan kartu transfer mode edit, lalu daftar `Decided` (`{n} decisions`) dengan baris yang bisa `Undo` (dan `Edit` untuk transfer). Empty: `No saved decisions yet` / `Decisions you save will appear here and can be undone.`
-
-### Dialog
-
-- **RememberAccountDialog**: judul `Remember this destination account?`, subjek label rekening + `Source ID {id}`, isi `This transfer and other transfers to the same account will be treated as internal transfers. This rule is saved in this browser and can be forgotten in Reports.`, catatan `{n} other undecided transfers will move with it.` atau `No other transfers to this account in the current data.`, tombol `Cancel`, `Remember account`.
-
-### Kriteria lulus
-
-- Semua teks, alasan pencocokan, dan dialog berbahasa Inggris.
-- Keputusan merge, separate, confirm, mark once, remember, not internal, undo, dan edit tetap bekerja serta tersimpan di browser.
-- Tab dan kartu bisa dipakai dengan keyboard; fokus awal dialog di `Cancel`; error tampil di kartu/dialog.
-- Kartu bertumpuk rapi di 360px; tombol aksi wrap tanpa terpotong; target sentuh 44px.
+Halaman `/reviews` tidak lagi berdiri sendiri. Seluruh kartu keputusan, riwayat `Decided`, dialog `RememberAccountDialog`, aturan fokus, dan kriteria lulusnya dipindahkan ke **Checkpoint 2: Transactions (gabungan Transactions + keputusan)** di bagian “Isi mode Needs decision”. Tidak ada rute atau item nav kelima untuk Reviews.
 
 ## Aturan overlay dan interaksi
 
@@ -303,7 +367,7 @@ Rute: `/reviews`. Termasuk tiga kartu review dan `RememberAccountDialog`.
 | Tanggal belanja | Spending date |
 | Peta aliran dana | Cashflow |
 | Laporan & data | Reports |
-| Tinjauan | Reviews |
+| Keputusan transaksi (mode gabungan) | Needs decision |
 | Perlu ditinjau | Needs review |
 | Tambah laporan | Add a report |
 | Hapus laporan | Delete report |
