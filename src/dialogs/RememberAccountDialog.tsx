@@ -59,7 +59,7 @@ export function RememberAccountDialog({
         </p>
         <p>
           This transfer and other transfers to the same account will be treated as internal
-          transfers. This rule is saved in this browser and can be forgotten in Reports.
+          transfers. This rule is saved in this browser and can be forgotten in Sources.
         </p>
         <p className="dialog-note">
           {pendingCount > 0

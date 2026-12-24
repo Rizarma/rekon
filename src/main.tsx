@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles.css';
 import './ui/sinyal.css';
+import './ui/sources.css';
 
 const container = document.getElementById('root');
 if (!container) {

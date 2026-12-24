@@ -159,7 +159,7 @@ describe('Transaksi: mode Needs decision', () => {
     expect(html).toContain('Decided (0)');
     expect(html).toContain('data-empty-state="nothing-to-review"');
     expect(html).toContain('Nothing needs decision');
-    expect(html).toContain('Open Reports');
+    expect(html).toContain('Open Sources');
     expect(html).toContain('View all transactions');
     expect(html).not.toContain('Possible duplicate transactions');
     expect(html).not.toContain('GoPay and Gojek matches');

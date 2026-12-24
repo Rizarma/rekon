@@ -146,7 +146,7 @@ function renderTransaksi(filters: FilterState = baseFilters()) {
 }
 
 describe('Transaksi, filter bersama, dan Kategori #12', () => {
-  it('mengaktifkan Transaksi di navigasi utama shell Sinyal bersama Home, Cashflow, dan Reports', () => {
+  it('mengaktifkan Transaksi di navigasi utama shell Sinyal bersama Home dan Cashflow', () => {
     const html = renderToStaticMarkup(
       <SinyalShell
         view="transaksi"
@@ -162,7 +162,7 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).toContain('<span>Transactions</span>');
     expect(html).toContain('<span>Home</span>');
     expect(html).toContain('<span>Cashflow</span>');
-    expect(html).toContain('<span>Reports</span>');
+    expect(html).not.toContain('<span>Reports</span>');
     expect(html).not.toContain('TRANSACTIONS / ALL');
     expect(html).not.toContain('class="sy-count"');
     expect(html).toContain('Local data only · no upload · no telemetry');
@@ -173,14 +173,10 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
       '<span class="sy-brand__word" aria-hidden="true">rekon<span>.</span></span>',
     );
     expect(html).toContain('<span class="sy-rail__word" aria-hidden="true">REKON</span>');
-    for (const iconClass of [
-      'lucide-house',
-      'lucide-waypoints',
-      'lucide-receipt-text',
-      'lucide-chart-column',
-    ]) {
+    for (const iconClass of ['lucide-house', 'lucide-waypoints', 'lucide-receipt-text']) {
       expect(html).toContain(iconClass);
     }
+    expect(html).not.toContain('lucide-chart-column');
     expect(html).not.toContain('lucide-inbox');
     expect(html).not.toContain('sy-inbox-btn');
     expect(html).not.toContain('href="reviews"');
@@ -212,9 +208,7 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
   it('menampilkan tabel transaksi dengan prioritas Kategori, sumber, Penanda proyek, bukti, dan baris non-Pengeluaran', () => {
     const html = renderTransaksi();
 
-    expect(html).toContain(
-      'Every transaction Rekon counts, with source evidence and pending decisions you can resolve.',
-    );
+    expect(html).not.toContain('view-lead');
     expect(html).toContain('Transactions table');
     expect(html).not.toContain('<option value="perlu-ditinjau"');
     expect(html).toContain('aria-label="Transaction views"');

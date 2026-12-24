@@ -79,7 +79,7 @@ export function PetaView({
         >
           <h2 id="money-flow-empty-title">No cash flow to show yet.</h2>
           <p>Import a report first so Rekon can map how funds move.</p>
-          <a className="sy-btn sy-btn--primary" href="reports">
+          <a className="sy-btn sy-btn--primary" href="transactions?mode=sources">
             Add a report
           </a>
         </section>
@@ -102,8 +102,8 @@ export function PetaView({
               <h2 id="money-flow-estimates-title">
                 Gojek orders need payment evidence to appear on the Cashflow map.
               </h2>
-              <a className="sy-btn sy-btn--ghost" href="reports">
-                See estimates in Reports
+              <a className="sy-btn sy-btn--ghost" href="transactions?mode=sources&focus=estimates">
+                See estimates in Sources
               </a>
             </section>
           ) : !map.hasFlows ? (

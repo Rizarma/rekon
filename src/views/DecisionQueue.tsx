@@ -53,6 +53,7 @@ export interface DecisionQueueProps {
   focusTransferRequest?: boolean;
   onFocusTransferHandled?: () => void;
   onViewTransactions?: () => void;
+  onImportReport?: () => void;
   onDedupeDecision?: (key: string, decision: 'merge' | 'separate') => void;
   onUndoDedupe?: (key: string) => void;
   onMatchDecision?: (key: string, decision: 'confirmed' | 'separated') => void;
@@ -264,17 +265,25 @@ function ResolvedTransferRow({
           disabled={undoDisabled}
           title={
             !item.canUndo
-              ? 'Follows a remembered account rule. Forget the destination account in Reports to return it to Needs decision.'
+              ? 'Follows a remembered account rule. Forget the destination account in Sources to return it to Needs decision.'
               : undefined
           }
         >
           Undo
         </button>
+        {!item.canUndo && (
+          <a
+            className="sy-btn sy-btn--small resolved-undo"
+            href="transactions?mode=sources&focus=rules"
+          >
+            Open Saved rules
+          </a>
+        )}
       </div>
       {!item.canUndo && (
         <p className="resolved-help">
-          This transfer follows a remembered account rule. Forget the destination account in Reports
-          &amp; data to return it to Needs decision.
+          This transfer follows a remembered account rule. Forget the destination account in Sources
+          to return it to Needs decision.
         </p>
       )}
       {error && (
@@ -301,6 +310,7 @@ export function DecisionQueue({
   focusTransferRequest = false,
   onFocusTransferHandled,
   onViewTransactions,
+  onImportReport,
   onDedupeDecision,
   onUndoDedupe,
   onMatchDecision,
@@ -512,9 +522,20 @@ export function DecisionQueue({
                 Import reports first to check possible duplicates, GoPay-Gojek matches, and
                 transfers.
               </p>
-              <a className="sy-btn sy-btn--primary" href="reports">
-                Add a report
-              </a>
+              {onImportReport ? (
+                <button
+                  type="button"
+                  className="sy-btn sy-btn--primary"
+                  onClick={onImportReport}
+                  disabled={locked}
+                >
+                  Add a report
+                </button>
+              ) : (
+                <a className="sy-btn sy-btn--primary" href="transactions?mode=sources">
+                  Add a report
+                </a>
+              )}
             </section>
           ) : pendingCount === 0 ? (
             <section
@@ -530,8 +551,8 @@ export function DecisionQueue({
                 All duplicate candidates, GoPay-Gojek matches, and outgoing transfers are decided.
               </p>
               <div className="sy-empty-actions">
-                <a className="sy-btn sy-btn--primary" href="reports">
-                  Open Reports
+                <a className="sy-btn sy-btn--primary" href="transactions?mode=sources">
+                  Open Sources
                 </a>
                 <button
                   type="button"

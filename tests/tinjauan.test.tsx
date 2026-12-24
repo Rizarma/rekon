@@ -219,9 +219,9 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     );
 
     expect(html).toContain('aria-label="Primary navigation"');
-    expect(html).toContain('href="reports"');
     expect(html).toContain('href="transactions"');
-    expect(html).toContain('Reports');
+    expect(html).not.toContain('href="reports"');
+    expect(html).not.toContain('<span>Reports</span>');
     expect(html).not.toContain('class="sy-inbox-btn"');
     expect(html).toContain('aria-label="Transactions, 2 pending decisions"');
     expect(html).toContain('class="sy-nav-badge" aria-hidden="true">2</span>');
@@ -269,14 +269,12 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     const events = analyzeEvents([], emptyRules());
     const html = renderDecisions({ hasReports: false, eventsAnalysis: events });
 
-    expect(html).toContain(
-      'Every transaction Rekon counts, with source evidence and pending decisions you can resolve.',
-    );
+    expect(html).not.toContain('view-lead');
     expect(html).toContain('No reports to review yet');
     expect(html).toContain(
       'Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.',
     );
-    expect(html).toContain('href="reports"');
+    expect(html).toContain('href="transactions?mode=sources"');
     expect(html).toContain('Add a report');
     expect(html).toContain('role="tablist" aria-label="Decision views"');
   });

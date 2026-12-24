@@ -1136,10 +1136,11 @@ describe('Dialog Issue #8', () => {
 });
 
 describe('App', () => {
-  it('mengunci dropzone selama data tersimpan masih dimuat', () => {
+  it('merender Home sebagai rute default saat lokasi belum tersedia', () => {
     const html = renderToStaticMarkup(<App />);
-    const tag = /<button[^>]*class="[^"]*\bdropzone\b[^"]*"[^>]*>/.exec(html)?.[0] ?? '';
-    expect(tag).toContain('disabled');
+    expect(html).toContain('Monthly overview');
+    expect(html).toContain('Loading saved reports...');
+    expect(html).not.toContain('Reports');
   });
 
   it('tidak menimpa entri di memori saat data tersimpan selesai dimuat belakangan', () => {
@@ -1172,15 +1173,9 @@ describe('App', () => {
     expect(sameKey[0]?.key).toBe('lama');
   });
 
-  it('memakai copy penyimpanan baru dan tidak lagi menampilkan tombol Bersihkan hasil', () => {
+  it('mempertahankan live region dan tidak lagi menampilkan tombol Bersihkan hasil', () => {
     const html = renderToStaticMarkup(<App />);
 
-    expect(html).toContain('Saved in this browser');
-    expect(html).toContain('Stored in this browser');
-    expect(html).toContain('Checking stored data...');
-    expect(html).toContain(
-      'Imported results are saved automatically in this browser and can be deleted at any time.',
-    );
     expect(html).toContain('id="results-live"');
     expect(html).not.toContain('Clear results');
     expect(html).not.toContain('Without stored data');

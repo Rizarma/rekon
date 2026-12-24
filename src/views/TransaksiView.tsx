@@ -1,5 +1,5 @@
 import { accountChipLabel } from '../accountLabel';
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import {
   allProjectTagNames,
@@ -13,6 +13,7 @@ import type { OwnershipAnalysis } from '../analysis/ownership';
 import { FEE_LIKE_WORD, cardRepaymentEventIds } from '../analysis/shared';
 import { CategoryDialog } from '../dialogs/CategoryDialog';
 import { ProjectTagDialog } from '../dialogs/ProjectTagDialog';
+import { UploadIcon } from '../icons';
 import { formatSignedMoney } from '../model';
 import type { Rules } from '../store';
 import { categoryLabel, categorySourceLabel } from '../ui/categories';
@@ -22,7 +23,7 @@ import type { FilterOptions, FilterState } from '../ui/filters';
 import { formatDisplayDate } from '../ui/format';
 import { DecisionQueue, type DecisionQueueProps } from './DecisionQueue';
 
-export type TxMode = 'table' | 'decisions';
+export type TxMode = 'table' | 'decisions' | 'sources';
 export type DecisionQueueInput = Pick<DecisionQueueProps, 'hasReports' | 'eventsAnalysis'> &
   Partial<Omit<DecisionQueueProps, 'hasReports' | 'eventsAnalysis'>>;
 
@@ -55,6 +56,11 @@ export interface TransaksiViewProps {
   mode?: TxMode;
   onModeChange?: (next: TxMode) => void;
   pendingReviewCount?: number;
+  sourceCount?: number;
+  sourceHasWarning?: boolean;
+  sourceWarningTone?: 'amber' | 'coral';
+  sourcesPanel?: ReactNode;
+  onImportPdf?: () => void;
   decision?: DecisionQueueInput;
   locked?: boolean;
   kindFilter?: KindFilter;
@@ -119,6 +125,11 @@ export function TransaksiView({
   mode = 'table',
   onModeChange,
   pendingReviewCount = 0,
+  sourceCount = 0,
+  sourceHasWarning = false,
+  sourceWarningTone = 'amber',
+  sourcesPanel,
+  onImportPdf,
   decision,
   locked = false,
   kindFilter: controlledKindFilter,
@@ -147,6 +158,7 @@ export function TransaksiView({
   const doneRef = useRef<HTMLParagraphElement | null>(null);
   const tableTabRef = useRef<HTMLButtonElement | null>(null);
   const decisionTabRef = useRef<HTMLButtonElement | null>(null);
+  const sourcesTabRef = useRef<HTMLButtonElement | null>(null);
   const focusDecisionTabRef = useRef(false);
   const repaymentIds = cardRepaymentEventIds(events);
 
@@ -164,29 +176,33 @@ export function TransaksiView({
     decisionTabRef.current?.focus();
   }, [mode]);
 
+  const focusModeTab = (target: TxMode): void => {
+    if (target === 'table') tableTabRef.current?.focus();
+    else if (target === 'decisions') decisionTabRef.current?.focus();
+    else sourcesTabRef.current?.focus();
+  };
+
   const selectMode = (next: TxMode, focusTab = false): void => {
     if (next === mode) {
-      if (focusTab) {
-        if (next === 'table') tableTabRef.current?.focus();
-        else decisionTabRef.current?.focus();
-      }
+      if (focusTab) focusModeTab(next);
       return;
     }
     onModeChange?.(next);
-    if (focusTab) {
-      if (next === 'table') tableTabRef.current?.focus();
-      else decisionTabRef.current?.focus();
-    }
+    if (focusTab) focusModeTab(next);
   };
 
   const onModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    const order: TxMode[] = ['table', 'decisions', 'sources'];
+    const index = order.indexOf(mode);
     let next: TxMode | null = null;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      next = mode === 'table' ? 'decisions' : 'table';
+    if (event.key === 'ArrowRight') {
+      next = order[(index + 1) % order.length] ?? 'table';
+    } else if (event.key === 'ArrowLeft') {
+      next = order[(index - 1 + order.length) % order.length] ?? 'table';
     } else if (event.key === 'Home') {
       next = 'table';
     } else if (event.key === 'End') {
-      next = 'decisions';
+      next = 'sources';
     }
     if (!next) return;
     event.preventDefault();
@@ -259,39 +275,69 @@ export function TransaksiView({
 
   return (
     <section className="transaksi-view sy-view" aria-labelledby="transaksi-heading">
-      <p className="view-lead sy-page-lead">
-        Every transaction Rekon counts, with source evidence and pending decisions you can resolve.
-      </p>
-
-      <div className="sy-tabs sy-tx-tabs" role="tablist" aria-label="Transaction views">
-        <button
-          ref={tableTabRef}
-          type="button"
-          role="tab"
-          id="transactions-mode-table"
-          className={`sy-tab${mode === 'table' ? ' is-active' : ''}`}
-          aria-selected={mode === 'table'}
-          aria-controls="transactions-panel-table"
-          tabIndex={mode === 'table' ? 0 : -1}
-          onClick={() => selectMode('table')}
-          onKeyDown={onModeKeyDown}
-        >
-          All transactions
-        </button>
-        <button
-          ref={decisionTabRef}
-          type="button"
-          role="tab"
-          id="transactions-mode-decision"
-          className={`sy-tab${mode === 'decisions' ? ' is-active' : ''}`}
-          aria-selected={mode === 'decisions'}
-          aria-controls="transactions-panel-decision"
-          tabIndex={mode === 'decisions' ? 0 : -1}
-          onClick={() => selectMode('decisions')}
-          onKeyDown={onModeKeyDown}
-        >
-          Needs decision ({pendingReviewCount})
-        </button>
+      <div className="sy-tx-tab-row">
+        <div className="sy-tabs sy-tx-tabs" role="tablist" aria-label="Transaction views">
+          <button
+            ref={tableTabRef}
+            type="button"
+            role="tab"
+            id="transactions-mode-table"
+            className={`sy-tab${mode === 'table' ? ' is-active' : ''}`}
+            aria-selected={mode === 'table'}
+            aria-controls="transactions-panel-table"
+            tabIndex={mode === 'table' ? 0 : -1}
+            onClick={() => selectMode('table')}
+            onKeyDown={onModeKeyDown}
+          >
+            All transactions
+          </button>
+          <button
+            ref={decisionTabRef}
+            type="button"
+            role="tab"
+            id="transactions-mode-decision"
+            className={`sy-tab${mode === 'decisions' ? ' is-active' : ''}`}
+            aria-selected={mode === 'decisions'}
+            aria-controls="transactions-panel-decision"
+            tabIndex={mode === 'decisions' ? 0 : -1}
+            onClick={() => selectMode('decisions')}
+            onKeyDown={onModeKeyDown}
+          >
+            Needs decision ({pendingReviewCount})
+          </button>
+          <button
+            ref={sourcesTabRef}
+            type="button"
+            role="tab"
+            id="transactions-mode-sources"
+            className={`sy-tab${mode === 'sources' ? ' is-active' : ''}`}
+            aria-selected={mode === 'sources'}
+            aria-controls="transactions-panel-sources"
+            tabIndex={mode === 'sources' ? 0 : -1}
+            onClick={() => selectMode('sources')}
+            onKeyDown={onModeKeyDown}
+          >
+            Sources ({sourceCount})
+            {sourceHasWarning && (
+              <span
+                className={`dot${sourceWarningTone === 'coral' ? ' dot--danger' : ''}`}
+                aria-hidden="true"
+              />
+            )}
+          </button>
+        </div>
+        {onImportPdf && (
+          <button
+            type="button"
+            className="sy-btn sy-btn--primary sy-tx-import"
+            onClick={onImportPdf}
+            disabled={locked}
+            aria-label="Import PDF"
+          >
+            <UploadIcon />
+            <span className="sy-tx-import__label">Import PDF</span>
+          </button>
+        )}
       </div>
 
       {mode === 'decisions' ? (
@@ -323,7 +369,18 @@ export function TransaksiView({
             {...decision}
             locked={locked}
             onViewTransactions={() => selectMode('table')}
+            {...(onImportPdf ? { onImportReport: onImportPdf } : {})}
           />
+        </div>
+      ) : mode === 'sources' ? (
+        <div
+          className="sy-tx-panel sy-tabpanel"
+          id="transactions-panel-sources"
+          role="tabpanel"
+          aria-labelledby="transactions-mode-sources"
+          tabIndex={-1}
+        >
+          {sourcesPanel}
         </div>
       ) : (
         <div
@@ -351,9 +408,20 @@ export function TransaksiView({
             >
               <h2 id="transactions-empty-title">No transactions yet.</h2>
               <p>Import a report first.</p>
-              <a className="sy-btn sy-btn--primary" href="reports">
-                Add a report
-              </a>
+              {onImportPdf ? (
+                <button
+                  type="button"
+                  className="sy-btn sy-btn--primary"
+                  onClick={onImportPdf}
+                  disabled={locked}
+                >
+                  Add a report
+                </button>
+              ) : (
+                <a className="sy-btn sy-btn--primary" href="transactions?mode=sources">
+                  Add a report
+                </a>
+              )}
             </section>
           ) : filtered.length === 0 ? (
             <section

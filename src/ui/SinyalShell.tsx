@@ -1,7 +1,7 @@
-import { ChartColumn, House, ReceiptText, Waypoints } from 'lucide-react';
+import { House, ReceiptText, Waypoints } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-export type AppView = 'laporan' | 'transaksi' | 'ringkasan' | 'peta';
+export type AppView = 'transaksi' | 'ringkasan' | 'peta';
 
 export function SvgIcon({
   children,
@@ -51,12 +51,6 @@ const NAV_ITEMS = [
     href: 'transactions',
     label: 'Transactions',
     icon: ReceiptText,
-  },
-  {
-    view: 'laporan',
-    href: 'reports',
-    label: 'Reports',
-    icon: ChartColumn,
   },
 ] as const;
 

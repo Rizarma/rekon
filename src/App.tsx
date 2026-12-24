@@ -40,13 +40,7 @@ import {
 } from './analysis/ownership';
 import { ForgetAccountDialog } from './dialogs/ForgetAccountDialog';
 import { RuleDeleteDialog } from './dialogs/RuleDeleteDialog';
-import {
-  DeleteAllDialog,
-  DeleteReportDialog,
-  QuotaDialog,
-  StoragePanel,
-  type StorageStatus,
-} from './Data';
+import { DeleteAllDialog, DeleteReportDialog, QuotaDialog, type StorageStatus } from './Data';
 import {
   CheckIcon,
   FileIcon,
@@ -54,7 +48,6 @@ import {
   LockIcon,
   ReceiptIcon,
   TrashIcon,
-  UploadIcon,
   WarningIcon,
 } from './icons';
 import { mergeEntriesByKey } from './mergeEntries';
@@ -106,8 +99,10 @@ import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
 import { HomeView, type HomeTransactionKind } from './views/HomeView';
 import { PetaView } from './views/PetaView';
-import { StoredRulesPanel } from './views/StoredRulesPanel';
+import { SourcesView, type ReportEntry, type SaveState } from './views/SourcesView';
 import { TransaksiView, type KindFilter, type TxMode } from './views/TransaksiView';
+
+export type { ReportEntry } from './views/SourcesView';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
 type DecisionBusy = {
@@ -125,34 +120,53 @@ type DecisionBusy = {
     | 'undo';
 };
 
-const ROUTE_HREFS: Record<AppView, string> = {
-  ringkasan: './',
-  peta: 'cashflow',
-  transaksi: 'transactions',
-  laporan: 'reports',
-};
-
 const TX_TABLE_HREF = 'transactions';
 const TX_DECISION_HREF = 'transactions?mode=decisions';
+const TX_SOURCES_HREF = 'transactions?mode=sources';
 const TX_TRANSFER_HREF = 'transactions?mode=decisions&focus=transfers';
 
 const PATH_VIEWS: Record<string, AppView> = {
   cashflow: 'peta',
   transactions: 'transaksi',
-  reports: 'laporan',
 };
 
-const LEGACY_PATH_VIEWS: Record<string, AppView> = {
-  'money-flow': 'peta',
-  ringkasan: 'ringkasan',
-  peta: 'peta',
-  transaksi: 'transaksi',
-  laporan: 'laporan',
+type SourceFocus = 'estimates' | 'rules';
+
+interface LegacyTarget {
+  view: AppView;
+  href: string;
+  txMode: TxMode;
+  txModeExplicit: boolean;
+}
+
+const LEGACY_PATH_TARGETS: Record<string, LegacyTarget> = {
+  'money-flow': { view: 'peta', href: 'cashflow', txMode: 'table', txModeExplicit: false },
+  ringkasan: { view: 'ringkasan', href: './', txMode: 'table', txModeExplicit: false },
+  peta: { view: 'peta', href: 'cashflow', txMode: 'table', txModeExplicit: false },
+  transaksi: { view: 'transaksi', href: TX_TABLE_HREF, txMode: 'table', txModeExplicit: false },
+  laporan: {
+    view: 'transaksi',
+    href: TX_SOURCES_HREF,
+    txMode: 'sources',
+    txModeExplicit: true,
+  },
+  reports: {
+    view: 'transaksi',
+    href: TX_SOURCES_HREF,
+    txMode: 'sources',
+    txModeExplicit: true,
+  },
 };
 
-const LEGACY_HASH_VIEWS: Record<string, AppView> = {
-  ...LEGACY_PATH_VIEWS,
-  ...PATH_VIEWS,
+const LEGACY_HASH_TARGETS: Record<string, LegacyTarget> = {
+  ...LEGACY_PATH_TARGETS,
+  cashflow: { view: 'peta', href: 'cashflow', txMode: 'table', txModeExplicit: false },
+  transactions: {
+    view: 'transaksi',
+    href: TX_TABLE_HREF,
+    txMode: 'table',
+    txModeExplicit: false,
+  },
 };
 
 const REVIEW_SEGMENTS = new Set(['reviews', 'tinjauan']);
@@ -160,8 +174,33 @@ const REVIEW_SEGMENTS = new Set(['reviews', 'tinjauan']);
 type AppLocation = {
   view: AppView;
   txMode: TxMode;
+  txModeExplicit: boolean;
   focusTransfers: boolean;
+  focusSources: SourceFocus | null;
 };
+
+function targetLocation(target: LegacyTarget): AppLocation {
+  return {
+    view: target.view,
+    txMode: target.txMode,
+    txModeExplicit: target.txModeExplicit,
+    focusTransfers: false,
+    focusSources: null,
+  };
+}
+
+function transactionsLocation(params: URLSearchParams): AppLocation {
+  const modeParam = params.get('mode');
+  const txMode: TxMode =
+    modeParam === 'decisions' ? 'decisions' : modeParam === 'sources' ? 'sources' : 'table';
+  const txModeExplicit =
+    modeParam === 'decisions' || modeParam === 'sources' || modeParam === 'table';
+  const focus = params.get('focus');
+  const focusTransfers = txMode === 'decisions' && focus === 'transfers';
+  const focusSources: SourceFocus | null =
+    txMode === 'sources' && (focus === 'estimates' || focus === 'rules') ? focus : null;
+  return { view: 'transaksi', txMode, txModeExplicit, focusTransfers, focusSources };
+}
 
 function lastPathSegment(pathname: string): string {
   const trimmed = pathname.replace(/\/+$/, '');
@@ -175,16 +214,19 @@ function readLegacyHashTarget(): { location: AppLocation; href: string } | null 
   const route = hash.slice(2).split(/[?/]/, 1)[0] ?? '';
   if (REVIEW_SEGMENTS.has(route)) {
     return {
-      location: { view: 'transaksi', txMode: 'decisions', focusTransfers: false },
+      location: {
+        view: 'transaksi',
+        txMode: 'decisions',
+        txModeExplicit: true,
+        focusTransfers: false,
+        focusSources: null,
+      },
       href: TX_DECISION_HREF,
     };
   }
-  const view = LEGACY_HASH_VIEWS[route];
-  if (!view) return null;
-  return {
-    location: { view, txMode: 'table', focusTransfers: false },
-    href: ROUTE_HREFS[view],
-  };
+  const target = LEGACY_HASH_TARGETS[route];
+  if (!target) return null;
+  return { location: targetLocation(target), href: target.href };
 }
 
 function readPathLocation(): { location: AppLocation; hrefToReplace: string | null } {
@@ -192,33 +234,56 @@ function readPathLocation(): { location: AppLocation; hrefToReplace: string | nu
   const params = new URLSearchParams(window.location.search);
   if (REVIEW_SEGMENTS.has(segment)) {
     return {
-      location: { view: 'transaksi', txMode: 'decisions', focusTransfers: false },
+      location: {
+        view: 'transaksi',
+        txMode: 'decisions',
+        txModeExplicit: true,
+        focusTransfers: false,
+        focusSources: null,
+      },
       hrefToReplace: TX_DECISION_HREF,
     };
   }
   if (segment === '' || segment === 'index.html') {
     return {
-      location: { view: 'ringkasan', txMode: 'table', focusTransfers: false },
+      location: {
+        view: 'ringkasan',
+        txMode: 'table',
+        txModeExplicit: false,
+        focusTransfers: false,
+        focusSources: null,
+      },
       hrefToReplace: null,
     };
   }
-  const legacy = LEGACY_PATH_VIEWS[segment];
+  const legacy = LEGACY_PATH_TARGETS[segment];
   if (legacy) {
-    return {
-      location: { view: legacy, txMode: 'table', focusTransfers: false },
-      hrefToReplace: ROUTE_HREFS[legacy],
-    };
+    return { location: targetLocation(legacy), hrefToReplace: legacy.href };
   }
   const view = PATH_VIEWS[segment];
+  if (view === 'transaksi') {
+    return { location: transactionsLocation(params), hrefToReplace: null };
+  }
   if (view) {
-    const txMode: TxMode =
-      view === 'transaksi' && params.get('mode') === 'decisions' ? 'decisions' : 'table';
-    const focusTransfers =
-      view === 'transaksi' && txMode === 'decisions' && params.get('focus') === 'transfers';
-    return { location: { view, txMode, focusTransfers }, hrefToReplace: null };
+    return {
+      location: {
+        view,
+        txMode: 'table',
+        txModeExplicit: false,
+        focusTransfers: false,
+        focusSources: null,
+      },
+      hrefToReplace: null,
+    };
   }
   return {
-    location: { view: 'ringkasan', txMode: 'table', focusTransfers: false },
+    location: {
+      view: 'ringkasan',
+      txMode: 'table',
+      txModeExplicit: false,
+      focusTransfers: false,
+      focusSources: null,
+    },
     hrefToReplace: null,
   };
 }
@@ -237,17 +302,6 @@ function readLocation(): AppLocation {
 function readInitialLocation(): AppLocation | null {
   if (typeof window === 'undefined') return null;
   return readLocation();
-}
-
-type SaveState = 'saving' | 'saved' | 'unsaved' | 'not-persisted';
-
-/** Satu kartu laporan di layar: hasil impor sesi ini atau laporan tersimpan yang dimuat ulang. */
-export interface ReportEntry {
-  key: string;
-  id: string;
-  result: ImportResult;
-  saveState: SaveState;
-  duplicate?: boolean;
 }
 
 const VERDICT_META: Record<Verdict, { label: string; tone: StatusTone }> = {
@@ -1424,11 +1478,11 @@ function useLatestRef<T>(value: T) {
   return ref;
 }
 
-/** Fokus tujuan setelah kartu dihapus: judul mutasi, judul perkiraan, atau panel tersimpan. */
+/** Fokus tujuan setelah berkas dihapus: judul tabel sumber, judul perkiraan, atau panel tersimpan. */
 function focusTargetAfterDelete(entries: ReportEntry[]): string {
-  if (entries.some((entry) => !isEstimateResult(entry.result))) return 'results-heading';
+  if (entries.some((entry) => !isEstimateResult(entry.result))) return 'sources-table-heading';
   if (entries.some((entry) => isEstimateResult(entry.result))) return 'estimates-heading';
-  return 'storage-title';
+  return 'sources-onboarding-title';
 }
 
 export default function App() {
@@ -1449,8 +1503,15 @@ export default function App() {
   const [lastSavedAt, setLastSavedAt] = useState<string | undefined>(undefined);
   const [rules, setRules] = useState<Rules>(emptyRules);
   const rulesRef = useRef<Rules>(emptyRules());
-  const [view, setView] = useState<AppView>(() => initialLocation?.view ?? 'laporan');
+  const [view, setView] = useState<AppView>(() => initialLocation?.view ?? 'ringkasan');
   const [txMode, setTxMode] = useState<TxMode>(() => initialLocation?.txMode ?? 'table');
+  const [txModeExplicit, setTxModeExplicit] = useState(
+    () => initialLocation?.txModeExplicit ?? false,
+  );
+  const [sourceFocusRequest, setSourceFocusRequest] = useState<SourceFocus | null>(
+    () => initialLocation?.focusSources ?? null,
+  );
+  const [revealSourceKey, setRevealSourceKey] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [txKindFilter, setTxKindFilter] = useState<KindFilter>('semua');
   const [selectedFlowLinkId, setSelectedFlowLinkId] = useState<string | null>(null);
@@ -1489,17 +1550,24 @@ export default function App() {
   const sessionRef = useRef(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pendingFocusRef = useRef<string | null>(null);
-  const pendingPickerFocusRef = useRef(false);
   const pendingNavFocusRef = useRef(false);
   const pendingReviewFocusRef = useRef(false);
   const firstViewRenderRef = useRef(true);
-  const dropzoneRef = useRef<HTMLButtonElement | null>(null);
   const locked = busy || retrying || deleting || storageStatus === 'loading';
   const lockedRef = useLatestRef(locked);
   const eventsAnalysis = analyzeEvents(entries, rules);
   const matchingAnalysis = analyzeMatching(entries, rules, eventsAnalysis.events);
   const canonicalEvents = applyMatchesToEvents(eventsAnalysis.events, matchingAnalysis);
   const ownershipAnalysis = analyzeOwnership(canonicalEvents, rules);
+  const effectiveTxMode: TxMode =
+    view === 'transaksi' &&
+    txMode === 'table' &&
+    !txModeExplicit &&
+    entries.length === 0 &&
+    storageStatus !== 'loading'
+      ? 'sources'
+      : txMode;
+  const effectiveTxModeRef = useLatestRef(effectiveTxMode);
 
   const updateEntries = (updater: (previous: ReportEntry[]) => ReportEntry[]): ReportEntry[] => {
     const next = updater(entriesRef.current);
@@ -1559,10 +1627,13 @@ export default function App() {
       const next = readLocation();
       setView(next.view);
       setTxMode(next.txMode);
+      setTxModeExplicit(next.txModeExplicit);
       setReviewFocusRequest(next.focusTransfers ? 'transfer' : null);
+      setSourceFocusRequest(next.focusSources);
+      setRevealSourceKey(null);
       if (next.view === 'transaksi' && !keepTxKindRef.current) setTxKindFilter('semua');
       keepTxKindRef.current = false;
-      pendingNavFocusRef.current = !next.focusTransfers;
+      pendingNavFocusRef.current = !next.focusTransfers && !next.focusSources;
       pendingReviewFocusRef.current = false;
     };
     const handleClick = (event: MouseEvent): void => {
@@ -1612,9 +1683,7 @@ export default function App() {
         ? 'Monthly overview - Rekon'
         : view === 'peta'
           ? 'Cashflow - Rekon'
-          : view === 'transaksi'
-            ? 'Transactions - Rekon'
-            : 'Reports - Rekon';
+          : 'Transactions - Rekon';
     if (!initial && pendingNavFocusRef.current) {
       pendingNavFocusRef.current = false;
       document
@@ -1623,9 +1692,7 @@ export default function App() {
             ? 'home-heading'
             : view === 'peta'
               ? 'peta-heading'
-              : view === 'transaksi'
-                ? 'transaksi-heading'
-                : 'laporan-heading',
+              : 'transaksi-heading',
         )
         ?.focus();
     }
@@ -1638,13 +1705,6 @@ export default function App() {
       document.body.classList.remove('sinyal-mode');
     };
   }, []);
-
-  useEffect(() => {
-    if (view !== 'laporan' || !pendingPickerFocusRef.current || storageStatus === 'loading') return;
-    pendingPickerFocusRef.current = false;
-    dropzoneRef.current?.scrollIntoView({ block: 'center' });
-    dropzoneRef.current?.focus();
-  }, [view, storageStatus]);
 
   useEffect(() => {
     if (view !== 'transaksi' || txMode !== 'decisions') {
@@ -2103,12 +2163,18 @@ export default function App() {
 
     const session = sessionRef.current + 1;
     sessionRef.current = session;
+    const startedEmpty = entriesRef.current.length === 0;
+    const startedMode = effectiveTxModeRef.current;
     setGlobalError(null);
     setBusy(true);
 
     try {
       let savedInBatch = 0;
       let duplicateInBatch = 0;
+      let importedInBatch = 0;
+      let batchHadIssue = false;
+      let firstIssueKey: string | null = null;
+      let lastAddedKey: string | null = null;
       let failureVariant: FailureVariant | null = null;
 
       for (let index = 0; index < files.length; index += 1) {
@@ -2126,6 +2192,8 @@ export default function App() {
 
         if (existing) {
           duplicateInBatch += 1;
+          batchHadIssue = true;
+          firstIssueKey = firstIssueKey ?? existing.key;
           updateEntries((previous) =>
             previous.map((entry) =>
               entry.key === existing.key ? { ...entry, duplicate: true } : entry,
@@ -2143,8 +2211,18 @@ export default function App() {
           result,
           saveState: canSave ? 'saving' : 'not-persisted',
         };
+        importedInBatch += 1;
+        lastAddedKey = key;
+        if (classifyResult(result) !== 'verified') {
+          batchHadIssue = true;
+          firstIssueKey = firstIssueKey ?? key;
+        }
         updateEntries((previous) => [...previous, entry]);
-        if (!canSave) continue;
+        if (!canSave) {
+          batchHadIssue = true;
+          firstIssueKey = firstIssueKey ?? key;
+          continue;
+        }
 
         const outcome = await attemptSave(entry);
         if (sessionRef.current !== session) return;
@@ -2156,6 +2234,8 @@ export default function App() {
             previous.map((item) => (item.key === key ? { ...item, saveState: 'saved' } : item)),
           );
         } else if (outcome.variant === 'unavailable') {
+          batchHadIssue = true;
+          firstIssueKey = firstIssueKey ?? key;
           updateStorageStatus('unavailable');
           updateEntries((previous) =>
             previous.map((item) =>
@@ -2164,6 +2244,8 @@ export default function App() {
           );
         } else {
           failureVariant = outcome.variant;
+          batchHadIssue = true;
+          firstIssueKey = firstIssueKey ?? key;
           updateEntries((previous) =>
             previous.map((item) => (item.key === key ? { ...item, saveState: 'unsaved' } : item)),
           );
@@ -2176,6 +2258,61 @@ export default function App() {
           (entry) => entry.saveState === 'unsaved',
         ).length;
         setQuota({ variant: failureVariant, unsavedCount: remaining });
+      }
+      if (importedInBatch > 0 || duplicateInBatch > 0) {
+        if (batchHadIssue) {
+          setRevealSourceKey(firstIssueKey ?? lastAddedKey);
+          setTxMode('sources');
+          setTxModeExplicit(true);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', TX_SOURCES_HREF);
+          }
+        } else {
+          const finalEntries = entriesRef.current;
+          const nextEvents = analyzeEvents(finalEntries, rulesRef.current);
+          const nextMatching = analyzeMatching(finalEntries, rulesRef.current, nextEvents.events);
+          const nextOwnership = analyzeOwnership(
+            applyMatchesToEvents(nextEvents.events, nextMatching),
+            rulesRef.current,
+          );
+          const pending =
+            nextEvents.candidates.length +
+            nextMatching.candidates.length +
+            nextOwnership.candidates.length;
+          const countLabel = `${importedInBatch} ${importedInBatch === 1 ? 'report' : 'reports'} imported`;
+          const message = `${countLabel}${pending > 0 ? ` · ${pending} ${pending === 1 ? 'needs' : 'need'} decision` : ''}`;
+          if (startedEmpty) {
+            setTxMode('table');
+            setTxModeExplicit(true);
+            setRevealSourceKey(null);
+            if (typeof window !== 'undefined') {
+              window.history.replaceState(null, '', TX_TABLE_HREF);
+            }
+          } else if (startedMode === 'sources') {
+            setRevealSourceKey(lastAddedKey);
+          }
+          const showSourcesAction = pending === 0 && startedMode !== 'sources';
+          setToast({
+            message,
+            ...(pending > 0
+              ? {
+                  actionLabel: 'Needs decision',
+                  onAction: () => {
+                    setToast(null);
+                    goToTxMode('decisions');
+                  },
+                }
+              : showSourcesAction
+                ? {
+                    actionLabel: 'Sources',
+                    onAction: () => {
+                      setToast(null);
+                      goToTxMode('sources');
+                    },
+                  }
+                : {}),
+          });
+        }
       }
       if (savedInBatch > 0) {
         setLiveMessage(
@@ -2317,16 +2454,20 @@ export default function App() {
       setTxKindFilter('semua');
       setSelectedFlowLinkId(null);
       setReviewFocusRequest(null);
+      setSourceFocusRequest(null);
+      setRevealSourceKey(null);
       if (typeof window !== 'undefined') {
-        window.history.replaceState(null, '', ROUTE_HREFS.laporan);
+        window.history.replaceState(null, '', TX_SOURCES_HREF);
       }
-      setView('laporan');
+      setView('transaksi');
+      setTxMode('sources');
+      setTxModeExplicit(true);
       setDeleteAllOpen(false);
       setQuota(null);
       setSourceRequest(null);
       deletingRef.current = false;
       setDeleting(false);
-      pendingFocusRef.current = 'storage-title';
+      pendingFocusRef.current = 'sources-onboarding-title';
       setLiveMessage('All Rekon data has been deleted from this browser.');
     } catch {
       deletingRef.current = false;
@@ -2344,8 +2485,14 @@ export default function App() {
   const unsavedCount = entries.filter((entry) => entry.saveState === 'unsaved').length;
   const rulesPresent = hasAnyRule(rules);
   const hasData = entries.length > 0;
-  const ledgerEntries = entries.filter((entry) => !isEstimateResult(entry.result));
-  const estimateEntries = entries.filter((entry) => isEstimateResult(entry.result));
+  const sourceHasWarning = entries.some(
+    (entry) => entry.saveState === 'unsaved' || classifyResult(entry.result) !== 'verified',
+  );
+  const sourceWarningTone: 'amber' | 'coral' = entries.some(
+    (entry) => classifyResult(entry.result) === 'rejected',
+  )
+    ? 'coral'
+    : 'amber';
   const pendingReviewCount =
     eventsAnalysis.candidates.length +
     matchingAnalysis.candidates.length +
@@ -2384,15 +2531,31 @@ export default function App() {
   };
   const goToTxMode = (next: TxMode): void => {
     setTxMode(next);
+    setTxModeExplicit(true);
     setReviewFocusRequest(null);
+    setSourceFocusRequest(null);
+    setRevealSourceKey(null);
     pendingReviewFocusRef.current = false;
     if (typeof window !== 'undefined') {
       window.history.replaceState(
         null,
         '',
-        next === 'decisions' ? TX_DECISION_HREF : TX_TABLE_HREF,
+        next === 'decisions'
+          ? TX_DECISION_HREF
+          : next === 'sources'
+            ? TX_SOURCES_HREF
+            : TX_TABLE_HREF,
       );
     }
+  };
+  const clearSourceFocusRequest = (): void => {
+    setSourceFocusRequest(null);
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const focus = url.searchParams.get('focus');
+    if (focus !== 'estimates' && focus !== 'rules') return;
+    url.searchParams.delete('focus');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   };
   const goToTransferDecision = (): void => {
     setSelectedFlowLinkId(null);
@@ -2485,7 +2648,7 @@ export default function App() {
             onOpenReview={goToTransferDecision}
           />
         </SinyalShell>
-      ) : view === 'transaksi' ? (
+      ) : (
         <SinyalShell
           view="transaksi"
           title="Transactions"
@@ -2498,9 +2661,50 @@ export default function App() {
             ownershipAnalysis={ownershipAnalysis}
             filters={effectiveFilters}
             filterOptions={filterOptions}
-            mode={txMode}
+            mode={effectiveTxMode}
             onModeChange={goToTxMode}
             pendingReviewCount={pendingReviewCount}
+            sourceCount={entries.length}
+            sourceHasWarning={sourceHasWarning}
+            sourceWarningTone={sourceWarningTone}
+            onImportPdf={openPicker}
+            sourcesPanel={
+              effectiveTxMode === 'sources' ? (
+                <SourcesView
+                  entries={entries}
+                  rules={rules}
+                  ownershipAnalysis={ownershipAnalysis}
+                  canonicalEvents={canonicalEvents}
+                  matchingAnalysis={matchingAnalysis}
+                  storageStatus={storageStatus}
+                  persistedReports={persistedReportCount}
+                  persistedTransactions={persistedTransactionCount}
+                  unsavedReports={unsavedCount}
+                  {...(lastSavedAt !== undefined ? { lastSavedAt } : {})}
+                  hasRules={rulesPresent}
+                  busy={busy}
+                  locked={locked}
+                  dragging={dragging}
+                  globalError={globalError}
+                  onOpenPicker={openPicker}
+                  onDragOver={onDragOver}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={onDrop}
+                  onRequestDelete={requestDeleteReport}
+                  onOpenPage={(entryKey, page) => {
+                    if (lockedRef.current) return;
+                    setSourceRequest({ entryKey, page });
+                  }}
+                  onForgetAccount={requestForgetAccount}
+                  onRemoveMerchantRule={requestRuleDelete}
+                  onRequestClearAll={requestDeleteAll}
+                  focusEntryKey={revealSourceKey}
+                  onFocusEntryHandled={() => setRevealSourceKey(null)}
+                  focusRequest={sourceFocusRequest}
+                  onFocusRequestHandled={clearSourceFocusRequest}
+                />
+              ) : null
+            }
             decision={{
               hasReports: hasData,
               eventsAnalysis,
@@ -2541,251 +2745,19 @@ export default function App() {
             }}
           />
         </SinyalShell>
-      ) : (
-        <SinyalShell
-          view="laporan"
-          title="Reports"
-          headingId="laporan-heading"
-          pendingReview={pendingReviewCount}
-        >
-          <section className="sy-report-grid" aria-label="Local statement reader">
-            <div className="sy-panel sy-report-intro">
-              <span className="sy-eyebrow">LOCAL STATEMENT READER</span>
-              <h2>Read statements straight from PDF.</h2>
-              <p>
-                Choose bank statements, digital wallet reports, or Gojek order history. Rekon shows
-                dates, descriptions, transaction types, debits or credits, exact amounts, balances,
-                and the source page.
-              </p>
-              <ul className="sy-report-points">
-                <li>
-                  <CheckIcon /> Read in this browser
-                </li>
-                <li>
-                  <CheckIcon /> No upload
-                </li>
-                <li>
-                  <CheckIcon /> Saved in this browser
-                </li>
-              </ul>
-            </div>
-
-            <div className="picker sy-report-picker">
-              <input
-                ref={inputRef}
-                id="pdf-input"
-                className="sr-only"
-                type="file"
-                accept=".pdf,application/pdf"
-                multiple
-                onChange={onInputChange}
-                aria-label="Choose PDF statement files"
-                tabIndex={-1}
-              />
-              <button
-                ref={dropzoneRef}
-                type="button"
-                className={`dropzone sy-dropzone${dragging ? ' is-dragging' : ''}${busy ? ' is-busy' : ''}`}
-                onClick={openPicker}
-                onDragOver={onDragOver}
-                onDragEnter={onDragOver}
-                onDragLeave={() => setDragging(false)}
-                onDrop={onDrop}
-                disabled={locked}
-                aria-describedby="dropzone-hint"
-              >
-                <span className="dropzone-icon sy-dropzone__icon">
-                  {busy ? <span className="spinner" aria-hidden="true" /> : <UploadIcon />}
-                </span>
-                <span className="dropzone-title sy-dropzone__title">
-                  {busy
-                    ? 'Reading files in this browser...'
-                    : dragging
-                      ? 'Drop PDFs here'
-                      : 'Choose or drop PDFs here'}
-                </span>
-                <span className="dropzone-sub sy-dropzone__sub">
-                  {busy
-                    ? 'Hang tight, text and balances are being checked.'
-                    : 'BCA, SeaBank, Jenius, and GoPay statements, or Gojek order history. You can add several files at once.'}
-                </span>
-                {!busy && (
-                  <span className="sy-btn sy-btn--primary sy-dropzone__cta">
-                    <UploadIcon />
-                    Choose files
-                  </span>
-                )}
-              </button>
-              <p id="dropzone-hint" className="picker-hint sy-picker-hint">
-                <LockIcon size={14} />
-                PDFs never leave this device. Imported results are saved automatically in this
-                browser and can be deleted at any time.
-              </p>
-            </div>
-          </section>
-
-          {hasData && (
-            <section className="next-step-strip sy-panel sy-next-step" aria-label="Next step">
-              <p>
-                <strong>
-                  {persistedReportCount} {persistedReportCount === 1 ? 'report' : 'reports'} saved
-                </strong>{' '}
-                · {pendingReviewCount} need decision
-              </p>
-              <div className="next-step-actions">
-                <a className="sy-btn sy-btn--small" href="./">
-                  View overview
-                </a>
-                {pendingReviewCount > 0 ? (
-                  <a className="sy-btn sy-btn--small" href="transactions?mode=decisions">
-                    Needs decision ({pendingReviewCount})
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    className="sy-btn sy-btn--small"
-                    disabled
-                    title="Nothing needs decision."
-                  >
-                    Needs decision (0)
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
-
-          <section className="results sy-results" aria-label="Read results">
-            {storageStatus === 'unavailable' && (
-              <div className="notice notice-warning sy-notice" role="status">
-                <span className="notice-icon">
-                  <WarningIcon />
-                </span>
-                <div>
-                  <strong>Browser storage is unavailable</strong>
-                  <p>
-                    Rekon can still read PDFs, but imported results last only until this page closes
-                    and will not be saved in this browser.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {globalError && (
-              <div className="notice notice-danger sy-notice sy-notice--danger" role="alert">
-                <span className="notice-icon">
-                  <WarningIcon />
-                </span>
-                <div>
-                  <strong>Some files could not be read.</strong>
-                  <p>{globalError}</p>
-                </div>
-              </div>
-            )}
-
-            {busy && entries.length === 0 && (
-              <div className="reading-card sy-state sy-panel" role="status" aria-live="polite">
-                <span className="spinner" aria-hidden="true" />
-                <div>
-                  <strong>Reading files...</strong>
-                  <span>Files stay on this device.</span>
-                </div>
-              </div>
-            )}
-
-            {ledgerEntries.length > 0 && (
-              <BatchResults
-                entries={ledgerEntries}
-                busy={busy}
-                locked={locked}
-                onRequestDelete={requestDeleteReport}
-                onOpenPage={(entryKey, page) => {
-                  if (lockedRef.current) return;
-                  setSourceRequest({ entryKey, page });
-                }}
-              />
-            )}
-
-            {estimateEntries.length > 0 && (
-              <EstimatesSection
-                entries={estimateEntries}
-                locked={locked}
-                onRequestDelete={requestDeleteReport}
-                matchingAnalysis={matchingAnalysis}
-              />
-            )}
-
-            {hasData && !busy && (
-              <p className="analysis-note sy-analysis-note" role="status">
-                After Deduplication and Matching: {canonicalEvents.length} unique events ·{' '}
-                {pendingReviewCount} need review · {matchingAnalysis.estimates.length} orders are
-                still estimates · {ownershipAnalysis.untracked.length} untracked funds.
-              </p>
-            )}
-
-            {busy && ledgerEntries.length === 0 && estimateEntries.length > 0 && (
-              <div className="reading-inline sy-reading-inline" role="status" aria-live="polite">
-                <span className="spinner" aria-hidden="true" />
-                Reading the next file...
-              </div>
-            )}
-
-            {!busy && !hasData && !globalError && storageStatus !== 'loading' && (
-              <section className="info-card sy-panel sy-info-card" aria-label="What Rekon shows">
-                <p className="eyebrow sy-eyebrow">WHAT REKON SHOWS</p>
-                <div className="info-grid">
-                  <div>
-                    <h2>Transactions read</h2>
-                    <p>
-                      Dates, descriptions, transaction types (transfer, payment, interest, tax),
-                      debits or credits, exact amounts, and balances when available.
-                    </p>
-                  </div>
-                  <div>
-                    <h2>Source for every row</h2>
-                    <p>
-                      File name and source page, including descriptions that continue across pages.
-                    </p>
-                  </div>
-                  <div>
-                    <h2>Balance check</h2>
-                    <p>
-                      Opening balance plus transactions is compared with the closing balance.
-                      Differences are flagged, never guessed.
-                    </p>
-                  </div>
-                </div>
-                <p className="info-note">
-                  Rekon currently recognizes BCA, SeaBank, Jenius, GoPay, and text-based Gojek order
-                  history. Scanned, locked, damaged, or other PDFs get an explanation without
-                  guessed numbers.
-                </p>
-              </section>
-            )}
-          </section>
-
-          {hasData && (
-            <StoredRulesPanel
-              rules={rules}
-              ownershipAnalysis={ownershipAnalysis}
-              canonicalEvents={canonicalEvents}
-              locked={locked || busyDecision !== null}
-              onForgetAccount={requestForgetAccount}
-              onRemoveMerchantRule={requestRuleDelete}
-            />
-          )}
-
-          <StoragePanel
-            status={storageStatus}
-            persistedReports={persistedReportCount}
-            persistedTransactions={persistedTransactionCount}
-            unsavedReports={unsavedCount}
-            lastSavedAt={lastSavedAt}
-            hasRules={rulesPresent}
-            busy={locked}
-            onRequestClearAll={requestDeleteAll}
-          />
-        </SinyalShell>
       )}
+
+      <input
+        ref={inputRef}
+        id="pdf-input"
+        className="sr-only"
+        type="file"
+        accept=".pdf,application/pdf"
+        multiple
+        onChange={onInputChange}
+        aria-label="Choose PDF statement files"
+        tabIndex={-1}
+      />
 
       <div id="results-live" className="sr-only" role="status" aria-live="polite">
         {liveMessage}

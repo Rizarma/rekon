@@ -133,7 +133,7 @@ function renderPeta(overrides: Partial<Parameters<typeof PetaView>[0]> = {}) {
 }
 
 describe('Cashflow #14/#24: navigation, display, and drawer', () => {
-  it('menampilkan empat tujuan utama dan badge keputusan di item Transactions dengan Cashflow aktif', () => {
+  it('menampilkan tiga tujuan utama dan badge keputusan di item Transactions dengan Cashflow aktif', () => {
     const html = renderToStaticMarkup(
       <SinyalShell view="peta" title="Cashflow" headingId="peta-heading" pendingReview={1}>
         <p>Content</p>
@@ -145,10 +145,11 @@ describe('Cashflow #14/#24: navigation, display, and drawer', () => {
     expect(html).toContain('class="sy-nav-badge" aria-hidden="true">1</span>');
     expect(html).not.toContain('href="reviews"');
     expect(html).not.toContain('sy-inbox-btn');
-    const labels = ['Home', 'Cashflow', 'Transactions', 'Reports'];
+    const labels = ['Home', 'Cashflow', 'Transactions'];
     const positions = labels.map((label) => html.indexOf(`<span>${label}</span>`));
     expect(positions.every((pos) => pos >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(html).not.toContain('<span>Reports</span>');
   });
 
   it('menampilkan empty state tanpa laporan dan empty state khusus perkiraan Gojek', () => {
@@ -166,6 +167,7 @@ describe('Cashflow #14/#24: navigation, display, and drawer', () => {
     expect(noReports).toContain('No cash flow to show yet.');
     expect(noReports).toContain('Import a report first so Rekon can map how funds move.');
     expect(noReports).toContain('Add a report');
+    expect(noReports).toContain('href="transactions?mode=sources"');
     expect(noReports).not.toContain('View filters');
 
     const onlyEstimates = renderToStaticMarkup(
@@ -182,7 +184,8 @@ describe('Cashflow #14/#24: navigation, display, and drawer', () => {
     expect(onlyEstimates).toContain(
       'Gojek orders need payment evidence to appear on the Cashflow map.',
     );
-    expect(onlyEstimates).toContain('See estimates in Reports');
+    expect(onlyEstimates).toContain('See estimates in Sources');
+    expect(onlyEstimates).toContain('href="transactions?mode=sources&amp;focus=estimates"');
   });
 
   it('merender header, filter bersama, metrik, SVG tiga kolom, legenda, dan Daftar jalur', () => {

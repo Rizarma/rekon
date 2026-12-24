@@ -309,7 +309,6 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
       'Home',
       'Cashflow',
       'Transactions',
-      'Reports',
       'Net cash flow',
       'Cash in',
       'Cash out',
@@ -344,7 +343,10 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).toContain('href="./"');
     expect(html).toContain('href="cashflow"');
     expect(html).toContain('href="transactions"');
-    expect(html).toContain('href="reports"');
+    expect(html).toContain('href="transactions?mode=sources"');
+    expect(html).not.toContain('href="reports"');
+    expect(html).toContain('<span>Transactions</span>');
+    expect(html).not.toContain('<span>Reports</span>');
     expect(html).not.toContain('href="reviews"');
     expect(html).not.toContain('sy-inbox-btn');
     expect(html).toContain('aria-current="page"');
@@ -431,7 +433,7 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(html).toContain('Add a report to see your monthly overview');
     expect(html).not.toContain('No reports yet');
     expect(html).toContain('Add a report');
-    expect(html).toContain('href="reports"');
+    expect(html).toContain('href="transactions?mode=sources"');
     expect(html).not.toContain('Home filters');
     expect(html).not.toContain('No transactions for this selection');
     expect(html).not.toContain('No Spending for project tag');
@@ -645,7 +647,7 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     expect(octoberHtml).toContain('Affected files:');
     expect(octoberHtml).toContain('kartu-oktober.pdf');
     expect(octoberHtml).toContain('View source reports');
-    expect(octoberHtml).toContain('href="reports"');
+    expect(octoberHtml).toContain('href="transactions?mode=sources"');
     const octoberProvisional = octoberHtml.slice(
       octoberHtml.indexOf('data-provisional'),
       octoberHtml.indexOf('</section>', octoberHtml.indexOf('data-provisional')),
@@ -697,7 +699,7 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
       'View source reports',
       'Open decisions',
       'href="transactions?mode=decisions"',
-      'href="reports"',
+      'href="transactions?mode=sources"',
     ]) {
       expect(html).toContain(text);
     }
@@ -745,7 +747,9 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
       expect(html).toContain(label);
     }
     expect(html.match(/class="sy-link" href="transactions"/g)?.length).toBe(6);
-    expect(html).toMatch(/<a class="sy-link" href="reports">Based on \d+ reports<\/a>/);
+    expect(html).toMatch(
+      /<a class="sy-link" href="transactions\?mode=sources">Based on \d+ reports<\/a>/,
+    );
     expect(html).not.toContain('View reports');
     expect(html).not.toContain('items need');
     expect(html).not.toContain('Nothing needs your review');
