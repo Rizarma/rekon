@@ -535,5 +535,168 @@ describe('Ringkasan bulanan #13: Hasil sementara dan keputusan tertunda', () => 
     );
     expect(summary.expense.totalMinor).toBe(0n);
     expect(summary.cashFlow.combined.outflowMinor).toBe(BigInt(rp(500_000)));
+    expect(summary.cashFlow.daily.find((item) => item.day === 10)).toMatchObject({
+      inflowMinor: 0n,
+      outflowMinor: BigInt(rp(500_000)),
+      inflowCount: 0,
+      outflowCount: 1,
+    });
+  });
+});
+
+describe('Ringkasan bulanan: arus kas harian untuk grafik kalender', () => {
+  it('memecah arus kas terverifikasi per tanggal dan menyertakan hari tanpa transaksi', () => {
+    const reports = [
+      report('des', 'desember', [
+        statement([
+          row('2026-12-01', rp(8_000_000), 'GAJI SINTETIS', 'transfer'),
+          row('2026-12-02', rp(50_000), 'BUNGA TABUNGAN', 'interest'),
+          row('2026-12-04', -rp(2_500), 'BIAYA ADMINISTRASI', 'fee'),
+          row('2026-12-06', -rp(45_000), 'KOPI KEDAI CONTOH', 'payment'),
+          row('2026-12-06', -rp(25_000), 'BELANJA TOKO CONTOH', 'payment'),
+        ]),
+      ]),
+    ];
+    const { summary } = analyze(reports);
+    const daily = summary.cashFlow.daily;
+
+    expect(daily).toHaveLength(31);
+    expect(daily.map((item) => item.day)).toEqual(Array.from({ length: 31 }, (_, i) => i + 1));
+    expect(daily[0]).toEqual({
+      day: 1,
+      inflowMinor: BigInt(rp(8_000_000)),
+      outflowMinor: 0n,
+      inflowCount: 1,
+      outflowCount: 0,
+    });
+    expect(daily[1]).toEqual({
+      day: 2,
+      inflowMinor: BigInt(rp(50_000)),
+      outflowMinor: 0n,
+      inflowCount: 1,
+      outflowCount: 0,
+    });
+    expect(daily[2]).toEqual({
+      day: 3,
+      inflowMinor: 0n,
+      outflowMinor: 0n,
+      inflowCount: 0,
+      outflowCount: 0,
+    });
+    expect(daily[3]).toEqual({
+      day: 4,
+      inflowMinor: 0n,
+      outflowMinor: BigInt(rp(2_500)),
+      inflowCount: 0,
+      outflowCount: 1,
+    });
+    expect(daily[5]).toEqual({
+      day: 6,
+      inflowMinor: 0n,
+      outflowMinor: BigInt(rp(70_000)),
+      inflowCount: 0,
+      outflowCount: 2,
+    });
+    expect(daily.reduce((sum, item) => sum + item.inflowMinor, 0n)).toBe(
+      summary.cashFlow.combined.inflowMinor,
+    );
+    expect(daily.reduce((sum, item) => sum + item.outflowMinor, 0n)).toBe(
+      summary.cashFlow.combined.outflowMinor,
+    );
+  });
+
+  it('mengecualikan transfer internal dan pembelian kartu dari arus kas harian, tetapi menghitung pelunasan kartu pada tanggalnya', () => {
+    const reports = [
+      report('kartu', 'kartu-desember', [
+        statement([row('2026-12-06', -rp(100_000), 'KOPI KARTU CONTOH', 'purchase')], {
+          provider: 'Bank Kartu',
+          variant: 'tagihan-bulanan',
+          account: 'Kartu Contoh',
+          billing: { statementDate: '2026-12-26', billingCycleDay: 26 },
+          period: { months: ['2026-12'], raw: '26/11/2026 - 25/12/2026' },
+        }),
+      ]),
+      report('bank-a', 'rekening-a', [
+        statement([
+          row(
+            '2026-12-10',
+            -rp(500_000),
+            'TRANSFER KE REK-CONTOH-02 A/N REKENING CONTOH B',
+            'transfer',
+          ),
+          row('2026-12-10', -rp(2_500), 'BIAYA ADMINISTRASI TRANSFER', 'fee'),
+          row('2026-12-11', rp(900_000), 'GAJI SINTETIS', 'transfer'),
+        ]),
+      ]),
+      report('bank-b', 'rekening-b', [
+        statement(
+          [row('2026-12-10', rp(500_000), 'TRANSFER MASUK DARI REKENING CONTOH A', 'transfer')],
+          { account: 'Rekening Contoh B' },
+        ),
+      ]),
+      report('nov', 'november', [
+        statement([row('2026-11-10', -rp(400_000), 'PEMBAYARAN KARTU KREDIT', 'repayment')], {
+          period: { months: ['2026-11'], raw: 'NOVEMBER 2026' },
+        }),
+      ]),
+    ];
+    const { summary } = analyze(reports);
+    const daily = summary.cashFlow.daily;
+
+    // Pembelian kartu tanggal 6 Desember bukan Cash out sampai pelunasan.
+    expect(daily[5]).toEqual({
+      day: 6,
+      inflowMinor: 0n,
+      outflowMinor: 0n,
+      inflowCount: 0,
+      outflowCount: 0,
+    });
+    // Transfer internal Rp500.000 tidak masuk arus kas; hanya biaya admin Rp2.500.
+    expect(daily[9]).toEqual({
+      day: 10,
+      inflowMinor: 0n,
+      outflowMinor: BigInt(rp(2_500)),
+      inflowCount: 0,
+      outflowCount: 1,
+    });
+    expect(daily[10]).toEqual({
+      day: 11,
+      inflowMinor: BigInt(rp(900_000)),
+      outflowMinor: 0n,
+      inflowCount: 1,
+      outflowCount: 0,
+    });
+    expect(summary.cashFlow.combined.inflowMinor).toBe(BigInt(rp(900_000)));
+    expect(summary.cashFlow.combined.outflowMinor).toBe(BigInt(rp(2_500)));
+    expect(daily.reduce((sum, item) => sum + item.inflowMinor, 0n)).toBe(
+      summary.cashFlow.combined.inflowMinor,
+    );
+    expect(daily.reduce((sum, item) => sum + item.outflowMinor, 0n)).toBe(
+      summary.cashFlow.combined.outflowMinor,
+    );
+
+    const november = analyze(reports, { month: '2026-11' }).summary;
+    expect(november.cashFlow.daily[9]).toEqual({
+      day: 10,
+      inflowMinor: 0n,
+      outflowMinor: BigInt(rp(400_000)),
+      inflowCount: 0,
+      outflowCount: 1,
+    });
+    expect(november.cashFlow.daily.reduce((sum, item) => sum + item.outflowMinor, 0n)).toBe(
+      november.cashFlow.combined.outflowMinor,
+    );
+  });
+
+  it('menyediakan panjang hari sesuai bulan kalender dan daftar kosong saat bulan tidak valid', () => {
+    const reports = [
+      report('des', 'desember', [statement([row('2026-12-06', -rp(45_000), 'KOPI', 'payment')])]),
+    ];
+
+    const february = analyze(reports, { month: '2026-02' }).summary;
+    expect(february.cashFlow.daily).toHaveLength(28);
+    expect(february.cashFlow.daily.every((item) => item.inflowMinor === 0n)).toBe(true);
+    expect(analyze(reports, { month: '2028-02' }).summary.cashFlow.daily).toHaveLength(29);
+    expect(analyze(reports, { month: '' }).summary.cashFlow.daily).toEqual([]);
   });
 });

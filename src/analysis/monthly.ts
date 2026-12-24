@@ -78,6 +78,14 @@ interface MonthlyUntrackedAccount {
   count: number;
 }
 
+export interface MonthlyDailyCashFlow {
+  day: number;
+  inflowMinor: bigint;
+  outflowMinor: bigint;
+  inflowCount: number;
+  outflowCount: number;
+}
+
 export interface MonthlySummaryVM {
   month: string;
   currency: string;
@@ -98,6 +106,8 @@ export interface MonthlySummaryVM {
     combined: { inflowMinor: bigint; outflowMinor: bigint; netMinor: bigint };
     accounts: MonthlyAccountCashFlow[];
     principalRepaymentMinor: bigint;
+    /** Arus kas terverifikasi per tanggal kalender, termasuk hari tanpa transaksi. */
+    daily: MonthlyDailyCashFlow[];
   };
   interestFee: {
     rows: MonthlyInterestFeeRow[];
@@ -272,6 +282,32 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
   const repaymentCreditsInMonth: CanonicalEvent[] = [];
   const repaymentLegs = matchCardRepaymentLegs(verifiedEvents, repaymentIds, currency);
 
+  // Mutasi harian mengikuti definisi yang sama dengan combined inflow/outflow:
+  // pengeluaran kartu bukan Cash out sampai pelunasan, transfer internal dikecualikan.
+  const dailyCashFlow: MonthlyDailyCashFlow[] = /^\d{4}-\d{2}$/.test(month)
+    ? Array.from({ length: daysInMonth(month) }, (_, index) => ({
+        day: index + 1,
+        inflowMinor: 0n,
+        outflowMinor: 0n,
+        inflowCount: 0,
+        outflowCount: 0,
+      }))
+    : [];
+  const dailyEntry = (event: CanonicalEvent): MonthlyDailyCashFlow | undefined =>
+    dailyCashFlow[Number(event.date.slice(8, 10)) - 1];
+  const recordDailyIn = (event: CanonicalEvent, magnitude: bigint): void => {
+    const entry = dailyEntry(event);
+    if (!entry) return;
+    entry.inflowMinor += magnitude;
+    entry.inflowCount += 1;
+  };
+  const recordDailyOut = (event: CanonicalEvent, magnitude: bigint): void => {
+    const entry = dailyEntry(event);
+    if (!entry) return;
+    entry.outflowMinor += magnitude;
+    entry.outflowCount += 1;
+  };
+
   for (const event of monthEvents) {
     const role = roleById.get(event.id);
     if (!role) continue;
@@ -302,6 +338,7 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       if (!isCard) {
         account.outflowMinor += magnitude;
         combinedOutflow += magnitude;
+        recordDailyOut(event, magnitude);
       }
       continue;
     }
@@ -311,6 +348,7 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       incomeCount += 1;
       account.inflowMinor += magnitude;
       combinedInflow += magnitude;
+      recordDailyIn(event, magnitude);
       continue;
     }
 
@@ -318,6 +356,7 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       bungaDiterima += magnitude;
       account.inflowMinor += magnitude;
       combinedInflow += magnitude;
+      recordDailyIn(event, magnitude);
       continue;
     }
 
@@ -339,12 +378,14 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       untrackedByAccount.set(account.accountKey, bucket);
       account.outflowMinor += magnitude;
       combinedOutflow += magnitude;
+      recordDailyOut(event, magnitude);
       continue;
     }
 
     if (role === 'needs-review') {
       account.outflowMinor += magnitude;
       combinedOutflow += magnitude;
+      recordDailyOut(event, magnitude);
       continue;
     }
 
@@ -352,9 +393,13 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       if (event.kind === 'debit') {
         account.outflowMinor += magnitude;
         repaymentDebitsInMonth.push(event);
+        recordDailyOut(event, magnitude);
       } else {
         account.inflowMinor += magnitude;
         repaymentCreditsInMonth.push(event);
+        if (!repaymentLegs.matchedCreditIds.has(event.id)) {
+          recordDailyOut(event, magnitude);
+        }
       }
     }
   }
@@ -700,6 +745,7 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
       },
       accounts: accountsList,
       principalRepaymentMinor,
+      daily: dailyCashFlow,
     },
     interestFee: {
       rows: interestFeeRows,
