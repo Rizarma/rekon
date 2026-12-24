@@ -26,25 +26,25 @@ export function EvidenceChip({ evidence, label, locked = false, onOpenPage }: Ev
       <div className="evidence-main sy-evidence-main">
         <span className="evidence-file sy-evidence-file">{evidence.fileName}</span>
         {meta && <span className="evidence-meta sy-evidence-meta">{meta}</span>}
-        <span className="source-page">
-          {evidence.pages.length > 0 ? (
-            evidence.pages.map((page) => (
-              <button
-                key={page}
-                type="button"
-                className="source-page source-page-btn"
-                disabled={locked || !onOpenPage}
-                aria-label={`Open page ${page} of ${evidence.fileName}`}
-                onClick={() => onOpenPage?.(evidence.reportId, page)}
-              >
-                Page {page}
-              </button>
-            ))
-          ) : (
-            <span className="missing">Page unavailable</span>
-          )}
-        </span>
       </div>
+      <span className="sy-evidence-pages">
+        {evidence.pages.length > 0 ? (
+          evidence.pages.map((page) => (
+            <button
+              key={page}
+              type="button"
+              className="source-page source-page-btn"
+              disabled={locked || !onOpenPage}
+              aria-label={`Open page ${page} of ${evidence.fileName}`}
+              onClick={() => onOpenPage?.(evidence.reportId, page)}
+            >
+              Page {page}
+            </button>
+          ))
+        ) : (
+          <span className="missing">Page unavailable</span>
+        )}
+      </span>
     </div>
   );
 }

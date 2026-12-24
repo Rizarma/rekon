@@ -19,6 +19,7 @@ import {
   type Statement,
 } from '../src/model';
 import { emptyRules, type Rules } from '../src/store';
+import { EvidenceChip } from '../src/ui/Evidence';
 import { FilterBar } from '../src/ui/FilterBar';
 import { buildFilterOptions, normalizeFilters, type FilterState } from '../src/ui/filters';
 import { SinyalShell } from '../src/ui/SinyalShell';
@@ -194,18 +195,54 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         options={options}
         onChange={() => undefined}
         onClearProject={() => undefined}
+        extraFilter={<span className="filter-extra-test">Type filter</span>}
+        trailing={<span className="filter-trailing-test">Status and actions</span>}
       />,
     );
     expect(html).toContain('Month');
     expect(html).toContain('Currency');
     expect(html).toContain('Project tag');
-    expect(html).toContain('aria-label="Previous month"');
-    expect(html).toContain('aria-label="Next month"');
+    expect(html).toContain('aria-label="Previous month: November 2026"');
+    expect(html).toContain('aria-label="Next month" disabled=""');
     expect(html).toContain('December 2026');
     expect(html).toMatch(/<option[^>]*value="IDR"[^>]*selected/);
     expect(html).toContain('All transactions');
     expect(html).toContain('No project tag');
     expect(html).toContain('Proyek Contoh A');
+    expect(html).toContain('<span class="filter-extra-test">Type filter</span>');
+    expect(html).toContain('<span class="filter-trailing-test">Status and actions</span>');
+    expect(html.indexOf('filter-extra-test')).toBeGreaterThan(html.indexOf('id="filter-project"'));
+    expect(html.indexOf('filter-trailing-test')).toBeGreaterThan(html.indexOf('filter-extra-test'));
+  });
+
+  it('merender chip bukti ringkas dengan tombol halaman sebagai sibling grup file dan meta', () => {
+    const html = renderToStaticMarkup(
+      <EvidenceChip
+        label="Evidence 1"
+        evidence={{
+          id: 'ev-1',
+          reportKey: 'rep-1',
+          reportId: 'rep-1',
+          fileName: 'gopay-feb-2026.pdf',
+          provider: 'GoPay',
+          accountLabel: 'GoPay Tabungan',
+          pages: [3],
+          statementIndex: 0,
+          rowIndex: 0,
+        }}
+        onOpenPage={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('class="evidence-chip sy-evidence-chip"');
+    expect(html).toContain('>Evidence 1</span>');
+    expect(html).toContain(
+      '<div class="evidence-main sy-evidence-main"><span class="evidence-file sy-evidence-file">gopay-feb-2026.pdf</span><span class="evidence-meta sy-evidence-meta">GoPay · GoPay Tabungan</span></div><span class="sy-evidence-pages">',
+    );
+    expect(html).not.toContain('class="source-page"');
+    expect(html).toContain('Page 3');
+    expect(html).toContain('aria-label="Open page 3 of gopay-feb-2026.pdf"');
+    expect(html).toMatch(/<button[^>]*class="source-page source-page-btn"[^>]*>Page 3<\/button>/);
   });
 
   it('menampilkan tabel transaksi dengan prioritas Kategori, sumber, Penanda proyek, bukti, dan baris non-Pengeluaran', () => {
@@ -232,7 +269,9 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).toContain('Untracked funds');
     expect(html).toContain('evidence-toggle');
     expect(html).toContain('1 evidence');
-    expect(html).toContain('Show');
+    expect(html).not.toContain('kind-filter-label');
+    expect(html).not.toContain('>Show<');
+    expect(html).toContain('aria-label="Transaction type"');
     expect(html).toContain('Month');
   });
 

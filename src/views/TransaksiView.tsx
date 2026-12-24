@@ -407,6 +407,52 @@ export function TransaksiView({
               onFiltersChange(next);
             }}
             onClearProject={onClearProjectFilter}
+            {...(events.length > 0 && filtered.length > 0
+              ? {
+                  extraFilter: (
+                    <div className="sy-kind-control">
+                      <span className="sy-select-wrap">
+                        <select
+                          id="filter-kind"
+                          className="kind-filter sy-select"
+                          aria-label="Transaction type"
+                          value={kindFilter}
+                          disabled={locked}
+                          onChange={(event) => {
+                            setKindFilter(event.target.value as KindFilter);
+                            setVisibleCount(50);
+                          }}
+                        >
+                          {KIND_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
+                    </div>
+                  ),
+                  trailing: (
+                    <div className="transaksi-controls sy-tx-controls">
+                      <p className="transaksi-range sy-tx-range" aria-live="polite">
+                        Showing 1-{visible.length} of {filtered.length} transactions
+                      </p>
+                      {pendingReviewCount > 0 && (
+                        <button
+                          type="button"
+                          className="sy-btn sy-btn--small sy-decision-shortcut"
+                          onClick={() => {
+                            focusDecisionTabRef.current = true;
+                            selectMode('decisions');
+                          }}
+                        >
+                          Needs decision ({pendingReviewCount})
+                        </button>
+                      )}
+                    </div>
+                  ),
+                }
+              : {})}
           />
 
           {events.length === 0 ? (
@@ -452,50 +498,6 @@ export function TransaksiView({
             </section>
           ) : (
             <>
-              <div className="transaksi-controls sy-tx-controls">
-                <p className="transaksi-range sy-tx-range" aria-live="polite">
-                  {filtered.length === 0
-                    ? 'No transactions'
-                    : `Showing 1-${visible.length} of ${filtered.length} transactions`}
-                </p>
-                <div className="sy-kind-control">
-                  <label className="kind-filter-label sy-filter-label" htmlFor="filter-kind">
-                    Show
-                  </label>
-                  <span className="sy-select-wrap">
-                    <select
-                      id="filter-kind"
-                      className="kind-filter sy-select"
-                      aria-label="Transaction type"
-                      value={kindFilter}
-                      disabled={locked}
-                      onChange={(event) => {
-                        setKindFilter(event.target.value as KindFilter);
-                        setVisibleCount(50);
-                      }}
-                    >
-                      {KIND_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </span>
-                </div>
-                {pendingReviewCount > 0 && (
-                  <button
-                    type="button"
-                    className="sy-btn sy-btn--small sy-decision-shortcut"
-                    onClick={() => {
-                      focusDecisionTabRef.current = true;
-                      selectMode('decisions');
-                    }}
-                  >
-                    Needs decision ({pendingReviewCount})
-                  </button>
-                )}
-              </div>
-
               <div
                 className="table-scroll transaksi-table-scroll"
                 role="region"
