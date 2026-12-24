@@ -165,7 +165,10 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).not.toContain('<span>Reports</span>');
     expect(html).not.toContain('TRANSACTIONS / ALL');
     expect(html).not.toContain('class="sy-count"');
-    expect(html).toContain('Local data only · no upload · no telemetry');
+    expect(html).not.toContain('Local data only');
+    expect(html).not.toContain('Local only');
+    expect(html).not.toContain('sy-local-pill');
+    expect(html).not.toContain('sy-foot');
     expect(html).not.toContain('sy-rail');
     expect(html).not.toContain('sy-avatar');
     expect(html).not.toContain('>RK<');

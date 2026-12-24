@@ -1506,7 +1506,8 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
     expect(ringkasan).toContain('Rp465,500.00');
     expect(ringkasan).toMatch(/Cash in<\/dt><dd[^>]*>Rp6,279,500\.00<\/dd>/);
     expect(ringkasan).toMatch(/Cash out<\/dt><dd[^>]*>Rp605,500\.00<\/dd>/);
-    expect(ringkasan).toContain('Based on 10 reports');
+    expect(ringkasan).not.toContain('Based on 10 verified reports');
+    expect(ringkasan).not.toContain('hp-foot');
     expect(ringkasan).toContain('Provisional totals');
     expect(ringkasan).toContain('View source reports');
     expect(ringkasan).toContain(FILE_NAMES.gopayMismatch);

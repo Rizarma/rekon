@@ -248,6 +248,28 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).toContain('id="home-period"');
     expect(html).toContain('>December 2026</option>');
     expect(html).toContain('>November 2026</option>');
+
+    // Topbar tidak lagi memuat pemilih bulan; navigasi bulan ada di toolbar Home.
+    const header = html.slice(html.indexOf('<header class="sy-top">'), html.indexOf('</header>'));
+    expect(header).not.toContain('home-period');
+    expect(header).not.toContain('Report period');
+    expect(header).not.toContain('Local only');
+    expect(header).not.toContain('sy-local-pill');
+    expect(html).not.toContain('Local data only');
+    expect(html).not.toContain('hp-foot');
+    expect(html).not.toContain('Based on');
+    expect(html).not.toContain('sy-foot');
+    const toolbar = html.slice(
+      html.indexOf('class="hp-toolbar"'),
+      html.indexOf('class="hp-split"'),
+    );
+    expect(toolbar).toContain('aria-label="Report period navigation"');
+    expect(toolbar).toContain('id="home-period"');
+    expect(toolbar).not.toContain('hp-toolbar__period');
+    expect(toolbar).not.toContain('· IDR');
+    expect(toolbar).toContain('aria-label="Previous month: November 2026"');
+    expect(toolbar).not.toContain('aria-label="Previous month: November 2026" disabled');
+    expect(toolbar).toContain('aria-label="Next month" disabled=""');
   });
 
   it('mengganti bulan mengubah label periode dan seluruh angka utama bersama', () => {
@@ -261,6 +283,9 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
 
     expect(december).toContain('December 2026');
     expect(december).toContain('+Rp7,777,500.00');
+    expect(december).toContain('aria-label="Next month" disabled=""');
+    expect(december).toContain('aria-label="Previous month: November 2026"');
+    expect(december).not.toContain('aria-label="Previous month: November 2026" disabled');
     expect(november).toContain('November 2026');
     expect(november).not.toContain('+Rp7,777,500.00');
     expect(november).toContain('+Rp4,970,000.00');
@@ -268,6 +293,9 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(november).toContain('Rp30,000.00');
     expect(november).toContain('Rp30,000.00');
     expect(november).toContain('Food &amp; dining');
+    expect(november).toContain('aria-label="Previous month" disabled=""');
+    expect(november).toContain('aria-label="Next month: December 2026"');
+    expect(november).not.toContain('aria-label="Next month: December 2026" disabled');
   });
 
   it('menghitung pembelian kartu Oktober sebagai Spending dan pelunasan November sebagai Cash out', () => {
@@ -277,14 +305,17 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(october).toContain('Rp500,000.00');
     expect(october).toContain('Food &amp; dining');
     expect(october).toMatch(/Cash out<\/dt><dd[^>]*>Rp0\.00<\/dd>/);
+    expect(october).toContain('No cash flow');
+    expect(october).toContain('0 tx in Oct');
 
     const november = renderHome(buildHomeData(reports, { month: '2026-11' }));
     expect(november).toContain('November 2026');
     expect(november).toContain('-Rp500,000.00');
     expect(november).toMatch(/Cash out<\/dt><dd[^>]*>Rp500,000\.00<\/dd>/);
-    expect(november).toContain('Card principal repayment');
+    expect(november).toMatch(/<span>Card principal<\/span><strong>Rp500,000\.00<\/strong>/);
     expect(november).toContain('Rp500,000.00');
-    expect(november).toMatch(/Spending<\/h2>[\s\S]*?Rp0\.00/);
+    expect(november).toContain('No cash in');
+    expect(november).toContain('No categorized Spending this month.');
   });
 
   it('mengeluarkan Transfer internal dari Cash in/Cash out dan menampilkannya di Outside spending', () => {
@@ -312,13 +343,21 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
       'Net cash flow',
       'Cash in',
       'Cash out',
-      'Savings rate',
-      'Untracked funds',
+      'Daily cash flow',
+      'Value (In / Out)',
+      'Tx count',
       'Spending',
+      'Spending breakdown',
+      'Needs attention',
+      'Untracked funds',
+      'By account',
+      'Click for in/out',
       'Outside spending',
+      'Internal transfers',
+      'Card principal',
       'Interest &amp; fees',
-      'Cash flow by account',
-      'View transactions',
+      'View day',
+      'View interest &amp; fees',
     ]) {
       expect(html, `Home harus memuat ${label}`).toContain(label);
     }
@@ -330,20 +369,22 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
       'Where your money went',
       'Not spending, still tracked',
       'Cash in includes',
+      'Cash flow by account',
+      'Savings rate',
     ]) {
       expect(html).not.toContain(oldLabel);
     }
-    expect(html.match(/Savings rate/g)?.length).toBe(1);
+    expect(html.match(/class="hp-flow__badge home-savings-rate"/g)?.length).toBe(1);
+    expect(html).toContain('97% saved');
     expect(html).toMatch(
-      /<dl class="sy-mini">[\s\S]*Cash in[\s\S]*Cash out[\s\S]*Savings rate[\s\S]*<\/dl>/,
+      /<dl class="hp-eq">[\s\S]*Cash in[\s\S]*Cash out[\s\S]*Spending[\s\S]*<\/dl>/,
     );
-    expect(html).toContain('class="home-savings-rate"');
     expect(html).not.toContain('sy-health');
     expect(html).not.toContain('monthly target');
     expect(html).toContain('href="./"');
     expect(html).toContain('href="cashflow"');
     expect(html).toContain('href="transactions"');
-    expect(html).toContain('href="transactions?mode=sources"');
+    expect(html).not.toContain('href="transactions?mode=sources"');
     expect(html).not.toContain('href="reports"');
     expect(html).toContain('<span>Transactions</span>');
     expect(html).not.toContain('<span>Reports</span>');
@@ -376,6 +417,7 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(html).toContain('Food &amp; dining');
     expect(html).toMatch(/Cash in<\/dt><dd[^>]*>USD 0\.00<\/dd>/);
     expect(html).toMatch(/Cash out<\/dt><dd[^>]*>USD 1,250\.00<\/dd>/);
+    expect(html).toContain('class="hp-yaxis__bottom">−USD 1k</span>');
     expect(html).not.toContain('Rp');
   });
 
@@ -391,12 +433,18 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     const html = renderHome(filtered);
 
     expect(html).toContain('Project tag: Proyek A');
-    expect(html).toMatch(/Total<\/span><strong[^>]*>Rp45,000\.00<\/strong>/);
-    expect(html).toContain('Rp45,000.00');
-    expect(html).not.toContain('Rp25,000.00');
+    expect(html).toMatch(/data-metric="spending"[^>]*>Rp45,000\.00</);
+    const spendingStart = html.indexOf('id="home-spending-title"');
+    const spendingCard = html.slice(spendingStart, html.indexOf('</article>', spendingStart));
+    expect(spendingCard).toContain('Rp45,000.00');
+    expect(spendingCard).not.toContain('Rp25,000.00');
+    expect(spendingCard).toContain('1 transaction');
     expect(html).toContain('Rp8,050,000.00');
     expect(html).toContain('Rp272,500.00');
     expect(html).toContain('Clear project filter');
+    // Cash flow and daily chart stay month-wide; the project tag filters Spending only.
+    expect(html).toContain('+Rp7,777,500.00');
+    expect(html).toMatch(/data-day="7"[^>]*aria-label="[^"]*Cash out Rp25,000\.00/);
   });
 
   it('menempatkan dropdown Currency dan Project tag di luar card tanpa catatan filter', () => {
@@ -404,15 +452,16 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     const rules = projectRules(reports);
     const html = renderHome(buildHomeData(reports, { project: 'Proyek A' }, rules));
 
-    expect(html).toContain('class="sy-home-filters"');
+    expect(html).toContain('class="hp-toolbar"');
+    expect(html.indexOf('class="hp-toolbar"')).toBeLessThan(html.indexOf('class="hp-split"'));
     expect(html).not.toContain('class="sy-filterbar"');
     expect(html).not.toContain('sy-filter-note');
     expect(html).not.toContain('Cash flow covers all transactions');
     expect(html).not.toContain('Project tag filters Spending only');
-    expect(html).toMatch(/id="home-currency"/);
-    expect(html).toMatch(/id="home-project"/);
-    expect(html).toContain('>Currency<');
-    expect(html).toContain('>Project tag<');
+    expect(html).toContain('id="home-currency"');
+    expect(html).toContain('id="home-project"');
+    expect(html).toContain('aria-label="Currency"');
+    expect(html).toContain('aria-label="Project tag"');
     expect(html).toContain('Clear project filter');
   });
 
@@ -544,7 +593,7 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     const html = renderHome({ ...base, summary });
 
     expect(html).toMatch(
-      /<div class="sy-home-filters"[^>]*>[\s\S]*<section class="sy-provisional" data-provisional="true"[\s\S]*<\/section><\/div>/,
+      /<div class="hp-toolbar"[^>]*>[\s\S]*<section class="sy-provisional" data-provisional="true"[\s\S]*<\/section><\/div>/,
     );
     expect(html).toContain('<details class="sy-provisional__details">');
     expect(html).toContain('<summary class="sy-provisional__summary">');
@@ -737,21 +786,86 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     const data = buildHomeData(twoMonthReports());
     const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
     for (const label of [
-      'View transactions',
-      'View spending transactions',
-      'View untracked',
+      'View day',
       'View interest &amp; fees',
-      'View internal transfers',
-      'View card repayments',
+      'Untracked funds',
+      'Internal transfers',
+      'Card principal',
     ]) {
       expect(html).toContain(label);
     }
-    expect(html.match(/class="sy-link" href="transactions"/g)?.length).toBe(6);
-    expect(html).toMatch(
-      /<a class="sy-link" href="transactions\?mode=sources">Based on \d+ reports<\/a>/,
-    );
+    expect(
+      html.match(/class="hp-(?:action|attention|kv__row)[^"]*" href="transactions"/g)?.length,
+    ).toBe(6);
+    // Footer cakupan laporan sudah dihapus dari Home.
+    expect(html).not.toContain('hp-foot');
+    expect(html).not.toContain('Based on');
+    expect(html).not.toContain('transactions?mode=sources');
     expect(html).not.toContain('View reports');
     expect(html).not.toContain('items need');
     expect(html).not.toContain('Nothing needs your review');
+  });
+});
+
+describe('Home Sinyal v2 #21: grafik kalender arus kas harian', () => {
+  it('merender 31 hari Desember dengan tanggal dan nama hari, penanda akhir pekan, serta tick sumbu-Y', () => {
+    const data = buildHomeData(twoMonthReports());
+    const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
+
+    expect(html).toContain('aria-label="Daily cash flow calendar chart"');
+    expect(html.match(/class="hp-day"/g)?.length).toBe(31);
+    expect(html).toMatch(
+      /data-day="1" data-weekend="false" data-we-pos="none" data-selected="true"[^>]*aria-label="Tue, Dec 1: Cash in Rp8,000,000\.00 \(1 transaction\), Cash out Rp0\.00 \(0 transactions\)"/,
+    );
+    expect(html).toContain(
+      '<span class="hp-day__num">1</span><span class="hp-day__dow">tue</span>',
+    );
+    expect(html).toMatch(/data-day="5" data-weekend="true" data-we-pos="sat"/);
+    expect(html).toMatch(/data-day="6" data-weekend="true" data-we-pos="sun"/);
+    expect(html).toMatch(/data-day="12" data-weekend="true" data-we-pos="sat"/);
+    expect(html).toMatch(/data-day="13" data-weekend="true" data-we-pos="sun"/);
+    expect(html).toContain(
+      '<span class="hp-day__num">6</span><span class="hp-day__dow">sun</span>',
+    );
+    // Akhir pekan Desember 2026: 5-6, 12-13, 19-20, 26-27.
+    expect(html.match(/data-weekend="true"/g)?.length).toBe(8);
+    expect(html).toContain(
+      '<span class="hp-yaxis__top">+Rp8M</span><span class="hp-yaxis__zero">0</span><span class="hp-yaxis__bottom">−Rp200k</span>',
+    );
+    expect(html).toContain('6 tx in Dec');
+    expect(html).toContain('Sat–Sun');
+    // Hari dengan arus kas terverifikasi terbesar menjadi pinned day default (1 Des).
+    expect(html).toContain('<span class="hp-pin__day">Tue, Dec 1</span>');
+    expect(html).toContain('class="hp-pin__in">Rp8,000,000.00</strong> (1)');
+    expect(html).toContain('Net <strong>+Rp8,000,000.00</strong>');
+    expect(html).toContain('aria-label="Daily chart metric"');
+    expect(html).toContain('<button type="button" aria-pressed="true">Value (In / Out)</button>');
+    expect(html).toContain('<button type="button" aria-pressed="false">Tx count</button>');
+  });
+
+  it('menyesuaikan jumlah hari, posisi akhir pekan, dan tick untuk November 2026', () => {
+    const html = renderHome(buildHomeData(twoMonthReports(), { month: '2026-11' }));
+
+    expect(html.match(/class="hp-day"/g)?.length).toBe(30);
+    // 1 November 2026 adalah Minggu tanpa Sabtu di bulan yang sama.
+    expect(html).toMatch(/data-day="1" data-weekend="true" data-we-pos="single"/);
+    expect(html).toMatch(/data-day="7" data-weekend="true" data-we-pos="sat"/);
+    expect(html).toMatch(/data-day="8" data-weekend="true" data-we-pos="sun"/);
+    expect(html).toContain(
+      '<span class="hp-day__num">1</span><span class="hp-day__dow">sun</span>',
+    );
+    expect(html.match(/data-weekend="true"/g)?.length).toBe(9);
+    expect(html).toContain('class="hp-yaxis__top">+Rp5M</span>');
+    expect(html).toContain('class="hp-yaxis__bottom">−Rp30k</span>');
+  });
+
+  it('tidak menghitung pembelian kartu sebagai Cash out harian dan menampilkan tick nol bila tidak ada arus', () => {
+    const october = renderHome(buildHomeData(cardReports(), { month: '2026-10' }));
+
+    expect(october.match(/class="hp-day"/g)?.length).toBe(31);
+    expect(october).toContain('class="hp-yaxis__top">+Rp0</span>');
+    expect(october).toContain('class="hp-yaxis__bottom">−Rp0</span>');
+    expect(october).toContain('0 tx in Oct');
+    expect(october).toContain('<span class="hp-pin__day">Thu, Oct 1</span>');
   });
 });

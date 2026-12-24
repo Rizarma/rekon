@@ -76,19 +76,11 @@ export interface SinyalShellProps {
   title: string;
   headingId: string;
   pendingReview: number;
-  topTools?: ReactNode;
   children: ReactNode;
 }
 
-/** Kerangka Sinyal v2 bersama: floating dock navbar desktop, bottom nav ponsel, dan footer. */
-export function SinyalShell({
-  view,
-  title,
-  headingId,
-  pendingReview,
-  topTools,
-  children,
-}: SinyalShellProps) {
+/** Kerangka Sinyal v2 bersama: floating dock navbar desktop dan bottom nav ponsel. */
+export function SinyalShell({ view, title, headingId, pendingReview, children }: SinyalShellProps) {
   const badgeText = pendingReview > 99 ? '99+' : String(pendingReview);
   const navRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
@@ -195,15 +187,6 @@ export function SinyalShell({
                 );
               })}
             </nav>
-
-            <div className="sy-top__tools">
-              {topTools ?? (
-                <span className="sy-local-pill" title="All PDFs stay in this browser">
-                  <span className="sy-local-pill__dot" aria-hidden="true" />
-                  Local only
-                </span>
-              )}
-            </div>
           </div>
         </header>
 
@@ -216,10 +199,6 @@ export function SinyalShell({
             </div>
             {children}
           </main>
-
-          <footer className="sy-foot">
-            <span>Local data only · no upload · no telemetry</span>
-          </footer>
         </div>
       </div>
 
