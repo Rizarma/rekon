@@ -166,13 +166,13 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).not.toContain('TRANSACTIONS / ALL');
     expect(html).not.toContain('class="sy-count"');
     expect(html).toContain('Local data only · no upload · no telemetry');
-    expect(html).not.toContain('sy-rail__foot');
+    expect(html).not.toContain('sy-rail');
     expect(html).not.toContain('sy-avatar');
     expect(html).not.toContain('>RK<');
     expect(html).toContain(
       '<span class="sy-brand__word" aria-hidden="true">rekon<span>.</span></span>',
     );
-    expect(html).toContain('<span class="sy-rail__word" aria-hidden="true">REKON</span>');
+    expect(html).toContain('class="sy-dock-nav"');
     for (const iconClass of ['lucide-house', 'lucide-waypoints', 'lucide-receipt-text']) {
       expect(html).toContain(iconClass);
     }

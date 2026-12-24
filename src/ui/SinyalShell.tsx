@@ -1,7 +1,11 @@
 import { House, ReceiptText, Waypoints } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 export type AppView = 'transaksi' | 'ringkasan' | 'peta';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+let lastDockPill: { left: number; width: number } | null = null;
 
 export function SvgIcon({
   children,
@@ -56,14 +60,14 @@ const NAV_ITEMS = [
 
 function Brand() {
   return (
-    <span className="sy-brand" aria-label="Rekon">
+    <a href="./" className="sy-brand" aria-label="Rekon">
       <span className="sy-brand__mark" aria-hidden="true">
         r
       </span>
-      <span className="sy-brand__word">
+      <span className="sy-brand__word" aria-hidden="true">
         rekon<span>.</span>
       </span>
-    </span>
+    </a>
   );
 }
 
@@ -76,7 +80,7 @@ export interface SinyalShellProps {
   children: ReactNode;
 }
 
-/** Kerangka Sinyal v2 bersama: rail desktop, bottom nav ponsel, topbar, dan footer. */
+/** Kerangka Sinyal v2 bersama: floating dock navbar desktop, bottom nav ponsel, dan footer. */
 export function SinyalShell({
   view,
   title,
@@ -86,38 +90,101 @@ export function SinyalShell({
   children,
 }: SinyalShellProps) {
   const badgeText = pendingReview > 99 ? '99+' : String(pendingReview);
+  const navRef = useRef<HTMLElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+
+  useIsomorphicLayoutEffect(() => {
+    const navEl = navRef.current;
+    const pillEl = pillRef.current;
+    const activeEl = itemRefs.current[view];
+    if (!navEl || !pillEl || !activeEl) return;
+
+    const width = activeEl.offsetWidth;
+    const left = activeEl.offsetLeft;
+    if (width === 0) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const shouldAnimateAcrossMount =
+      !navEl.hasAttribute('data-ready') &&
+      !reducedMotion &&
+      lastDockPill !== null &&
+      (lastDockPill.left !== left || lastDockPill.width !== width);
+
+    if (shouldAnimateAcrossMount && lastDockPill) {
+      pillEl.style.width = `${lastDockPill.width}px`;
+      pillEl.style.transform = `translateX(${lastDockPill.left}px)`;
+      navEl.setAttribute('data-measured', '');
+      pillEl.getBoundingClientRect();
+      navEl.setAttribute('data-ready', '');
+      pillEl.style.width = `${width}px`;
+      pillEl.style.transform = `translateX(${left}px)`;
+    } else {
+      pillEl.style.width = `${width}px`;
+      pillEl.style.transform = `translateX(${left}px)`;
+      navEl.setAttribute('data-measured', '');
+    }
+
+    lastDockPill = { left, width };
+  }, [view, pendingReview]);
+
+  useEffect(() => {
+    const updatePill = () => {
+      const navEl = navRef.current;
+      const pillEl = pillRef.current;
+      const activeEl = itemRefs.current[view];
+      if (!navEl || !pillEl || !activeEl) return;
+      const width = activeEl.offsetWidth;
+      const left = activeEl.offsetLeft;
+      if (width === 0) return;
+      pillEl.style.width = `${width}px`;
+      pillEl.style.transform = `translateX(${left}px)`;
+      navEl.setAttribute('data-measured', '');
+      lastDockPill = { left, width };
+    };
+
+    window.addEventListener('resize', updatePill);
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        navRef.current?.setAttribute('data-ready', '');
+      });
+    });
+    return () => {
+      window.removeEventListener('resize', updatePill);
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [view]);
 
   return (
     <div className="rk rk--sinyal sy-shell" data-view={view}>
       <div className="sy-app">
-        <aside className="sy-rail">
-          <div className="sy-rail__inner">
-            <div className="sy-rail__brand" aria-label="Rekon">
-              <span className="sy-brand__mark" aria-hidden="true">
-                r
-              </span>
-              <span className="sy-brand__word" aria-hidden="true">
-                rekon<span>.</span>
-              </span>
-              <span className="sy-rail__word" aria-hidden="true">
-                REKON
-              </span>
+        <header className="sy-top">
+          <div className="sy-top__inner">
+            <div className="sy-top__lead">
+              <Brand />
             </div>
-            <nav className="sy-rail__nav" aria-label="Primary navigation">
+
+            <nav ref={navRef} className="sy-dock-nav" aria-label="Primary navigation">
+              <span ref={pillRef} className="sy-dock-pill" aria-hidden="true" />
               {NAV_ITEMS.map(({ view: itemView, href, label, icon: Icon }) => {
                 const active = itemView === view;
                 const showBadge = itemView === 'transaksi' && pendingReview > 0;
                 return (
                   <a
                     key={href}
-                    className={`sy-rail__item${active ? ' is-active' : ''}`}
+                    ref={(el) => {
+                      itemRefs.current[itemView] = el;
+                    }}
+                    className={`sy-dock__item${active ? ' is-active' : ''}`}
                     href={href}
                     aria-current={active ? 'page' : undefined}
                     aria-label={
                       showBadge ? `Transactions, ${pendingReview} pending decisions` : undefined
                     }
                   >
-                    <Icon size={20} strokeWidth={2} aria-hidden="true" />
+                    <Icon size={15} strokeWidth={2} aria-hidden="true" />
                     <span>{label}</span>
                     {showBadge && (
                       <span className="sy-nav-badge" aria-hidden="true">
@@ -128,26 +195,27 @@ export function SinyalShell({
                 );
               })}
             </nav>
+
+            <div className="sy-top__tools">
+              {topTools ?? (
+                <span className="sy-local-pill" title="All PDFs stay in this browser">
+                  <span className="sy-local-pill__dot" aria-hidden="true" />
+                  Local only
+                </span>
+              )}
+            </div>
           </div>
-        </aside>
+        </header>
 
         <div className="sy-main">
-          <header className="sy-top">
-            <div className="sy-top__lead">
-              <span className="sy-top-brand">
-                <Brand />
-              </span>
-              <div className="sy-top__copy">
-                <h1 id={headingId} tabIndex={-1} className="sy-top__title">
-                  {title}
-                </h1>
-              </div>
+          <main className="sy-content">
+            <div className="sy-page-head">
+              <h1 id={headingId} tabIndex={-1} className="sy-top__title">
+                {title}
+              </h1>
             </div>
-            <div className="sy-top__tools">{topTools}</div>
-            {view !== 'ringkasan' && <div className="sy-top__mobile-title">{title}</div>}
-          </header>
-
-          <main className="sy-content">{children}</main>
+            {children}
+          </main>
 
           <footer className="sy-foot">
             <span>Local data only · no upload · no telemetry</span>

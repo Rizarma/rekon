@@ -101,10 +101,10 @@ async function waitForHome(page) {
   await page.waitForSelector('#home-heading', { timeout: 15000 });
 }
 
-async function waitForRailTransitions(page) {
+async function waitForNavTransitions(page) {
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll('.sy-rail__item')].every((element) =>
+      [...document.querySelectorAll('.sy-dock__item, .sy-dock-pill')].every((element) =>
         element.getAnimations().every((animation) => animation.playState !== 'running'),
       ),
     null,
@@ -159,7 +159,7 @@ async function assertNoGradients(page, label) {
 }
 
 async function assertContrast(page, label) {
-  await waitForRailTransitions(page);
+  await waitForNavTransitions(page);
   const issues = await page.evaluate(() => {
     const parse = (value) => {
       const match = /rgba?\(([^)]+)\)/.exec(value);
@@ -517,14 +517,14 @@ async function main() {
     assert.equal(await page.getAttribute('html', 'lang'), 'en');
     await waitForHome(page);
     await page.waitForSelector('[data-empty-state="no-reports"]');
-    assert.deepEqual(await textList(page.locator('.sy-rail__item > span:first-of-type')), [
+    assert.deepEqual(await textList(page.locator('.sy-dock__item > span:first-of-type')), [
       'Home',
       'Cashflow',
       'Transactions',
     ]);
-    assert.equal(await page.locator('.sy-rail__item[href="reports"]').count(), 0);
+    assert.equal(await page.locator('.sy-dock__item[href="reports"]').count(), 0);
     assert.equal(
-      await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+      await page.locator('.sy-dock__item[aria-current="page"]').getAttribute('href'),
       './',
     );
     assert.equal(await page.locator('.sy-inbox-btn').count(), 0);
@@ -709,7 +709,7 @@ async function main() {
     // Home and Cashflow routes with stored reports.
     await page.goto(url, { waitUntil: 'networkidle' });
     await waitForHome(page);
-    assert.ok((await page.locator('.sy-rail__item.is-active').innerText()).includes('Home'));
+    assert.ok((await page.locator('.sy-dock__item.is-active').innerText()).includes('Home'));
     await assertNoHorizontalOverflow(page, 'Desktop Home with data');
     await assertNoGradients(page, 'Desktop Home with data');
     await page.goto(new URL('cashflow', url).href, { waitUntil: 'networkidle' });
@@ -799,10 +799,8 @@ async function main() {
     const tabletPage = tablet.page;
     await tabletPage.goto(url, { waitUntil: 'networkidle' });
     await waitForHome(tabletPage);
-    const tabletRailWidth = await tabletPage.evaluate(
-      () => document.querySelector('.sy-rail')?.getBoundingClientRect().width ?? 0,
-    );
-    assert.equal(Math.round(tabletRailWidth), 86, 'Slim rail stays 86px at 1024px.');
+    const tabletDockVisible = await tabletPage.locator('.sy-dock-nav').isVisible();
+    assert.equal(tabletDockVisible, true, 'Floating dock navbar stays visible at 1024px.');
     await tabletPage.goto(new URL('transactions?mode=sources', url).href, {
       waitUntil: 'networkidle',
     });
