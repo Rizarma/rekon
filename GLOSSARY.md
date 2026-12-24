@@ -68,3 +68,8 @@ _Avoid_: Tinjauan sebagai halaman terpisah, Menghapus transaksi duplikat secara 
 Pengenalan satu transaksi yang tercantum di beberapa laporan tumpang tindih agar dihitung sekali tanpa kehilangan rujukan sumber. Kesamaan tanggal dan nominal saja belum cukup untuk memastikan duplikasi.
 _Label_: Deduplication
 _Avoid_: Hapus transaksi serupa
+
+**Laporan sumber**:
+Berkas PDF laporan rekening bank, kartu kredit, dompet digital, atau riwayat pesanan yang diimpor pengguna ke browser sebagai bukti asal transaksi.
+_Label_: Source report (mode Sources di Transactions)
+_Avoid_: Halaman Reports, Laporan analitik

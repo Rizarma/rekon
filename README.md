@@ -29,14 +29,14 @@ pnpm run preview
 
 Build tersedia di folder `dist/`. Buka alamat pratinjau yang muncul di terminal.
 
-Rute memakai path bersih tanpa `#` dalam bahasa Inggris: `/`, `/reports`, `/transactions`, `/cashflow`, dan `/reviews`. Tautan lama seperti `/laporan`, `/transaksi`, dan `/money-flow` otomatis diarahkan ke rute saat ini. Saat membuka atau me-reload tautan langsung di hosting statis, `public/_redirects` (disalin ke `dist/_redirects`) mengembalikan `index.html` untuk hosting yang membaca aturan fallback tersebut.
+Rute utama memakai path bersih tanpa `#` dalam bahasa Inggris: `/` (**Home**), `/cashflow` (**Cashflow**), dan `/transactions` (**Transactions**, dengan mode `All transactions`, `Needs decision`, dan `Sources`). Tautan lama seperti `/reports`, `/laporan`, `/reviews`, `/tinjauan`, `/transaksi`, dan `/money-flow` otomatis diarahkan ke rute dan mode saat ini. Saat membuka atau me-reload tautan langsung di hosting statis, `public/_redirects` (disalin ke `dist/_redirects`) mengembalikan `index.html` untuk hosting yang membaca aturan fallback tersebut.
 
 ## Baca laporan
 
-1. Buka **Laporan & data**, lalu klik **Pilih berkas PDF**. Periksa periode dan peringatan pada setiap laporan.
-2. Buka **Ringkasan bulanan** untuk melihat **Pengeluaran** dan **Arus kas**. **Pengeluaran** mengikuti **Tanggal belanja** dan dihitung sekali untuk setiap pembelian. **Arus kas** mengikuti tanggal uang berpindah. Pelunasan pokok kartu mengurangi kas tanpa menambah **Pengeluaran**.
-3. Buka **Peta aliran dana**, lalu pilih jalur untuk melihat transaksi serta rujukan berkas dan halaman sumber. Jika dana bercampur, asal uang untuk satu pembelian hanya bisa ditelusuri sejauh bukti yang tersedia. Uang yang berpindah ke tunai atau dompet sendiri tanpa rincian penggunaan lanjutan ditampilkan sebagai **Dana belum terlacak**.
-4. Buka **Tinjauan** jika ada **Pencocokan** yang perlu diperiksa. Di **Transaksi**, kamu bisa mengoreksi **Kategori** atau menambahkan **Penanda proyek**.
+1. Buka **Transactions** → **Sources** (atau klik **Import PDF** di baris tab **Transactions**), lalu pilih atau jatuhkan berkas **Laporan sumber** PDF. Berkas dikelompokkan berdasarkan penyedia dan jenis produk; periksa periode, saldo, dan peringatan pada setiap berkas.
+2. Buka **Home** untuk melihat ringkasan **Pengeluaran** dan **Arus kas** bulanan. **Pengeluaran** mengikuti **Tanggal belanja** dan dihitung sekali untuk setiap pembelian. **Arus kas** mengikuti tanggal uang berpindah. Pelunasan pokok kartu mengurangi kas tanpa menambah **Pengeluaran**.
+3. Buka **Cashflow**, lalu pilih jalur untuk melihat transaksi serta rujukan berkas dan halaman sumber. Jika dana bercampur, asal uang untuk satu pembelian hanya bisa ditelusuri sejauh bukti yang tersedia. Uang yang berpindah ke tunai atau dompet sendiri tanpa rincian penggunaan lanjutan ditampilkan sebagai **Dana belum terlacak**.
+4. Di **Transactions**, buka mode **Needs decision** jika ada duplikat, **Pencocokan** GoPay–Gojek, atau transfer yang perlu diputuskan. Di mode **All transactions**, kamu bisa mengoreksi **Kategori** atau menambahkan **Penanda proyek**.
 
 ## Privasi dan penyimpanan
 
@@ -48,8 +48,8 @@ Penyimpanan terpisah menurut protokol, nama host, dan port. Alamat `http://local
 
 ### Hapus data
 
-- **Satu laporan.** Di **Laporan & data**, pilih **Hapus laporan** pada laporan yang dimaksud, lalu konfirmasi. Transaksi yang masih punya bukti dari laporan lain tetap ada. Rekon menghitung ulang ringkasan dan peta dari bukti yang tersisa.
-- **Semua data.** Di **Laporan & data**, pilih **Hapus semua data**, lalu konfirmasi. Tindakan ini menghapus laporan, aturan, dan koreksi Rekon pada alamat situs yang sedang dibuka.
+- **Satu laporan.** Di **Transactions** → **Sources**, pilih **Delete report** (Hapus laporan) pada **Laporan sumber** yang dimaksud, lalu konfirmasi. Transaksi yang masih punya bukti dari laporan lain tetap ada. Rekon menghitung ulang ringkasan dan peta dari bukti yang tersisa.
+- **Semua data.** Di **Transactions** → **Sources** (panel **Stored in this browser**), pilih **Clear all data** (Hapus semua data), lalu konfirmasi. Tindakan ini menghapus laporan, aturan, dan koreksi Rekon pada alamat situs yang sedang dibuka.
 
 ## Pengujian sintetis dan validasi privat
 
