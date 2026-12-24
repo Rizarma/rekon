@@ -1,5 +1,5 @@
 import { accountChipLabel } from '../accountLabel';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import {
   allProjectTagNames,
@@ -20,6 +20,11 @@ import { EvidenceList } from '../ui/Evidence';
 import { FilterBar } from '../ui/FilterBar';
 import type { FilterOptions, FilterState } from '../ui/filters';
 import { formatDisplayDate } from '../ui/format';
+import { DecisionQueue, type DecisionQueueProps } from './DecisionQueue';
+
+export type TxMode = 'table' | 'decisions';
+export type DecisionQueueInput = Pick<DecisionQueueProps, 'hasReports' | 'eventsAnalysis'> &
+  Partial<Omit<DecisionQueueProps, 'hasReports' | 'eventsAnalysis'>>;
 
 export type KindFilter =
   | 'semua'
@@ -39,7 +44,6 @@ const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
   { value: 'pelunasan-pokok', label: 'Card principal repayments' },
   { value: 'bunga-biaya', label: 'Interest & fees' },
   { value: 'dana-belum-terlacak', label: 'Untracked funds' },
-  { value: 'perlu-ditinjau', label: 'Needs review' },
 ];
 
 export interface TransaksiViewProps {
@@ -48,6 +52,10 @@ export interface TransaksiViewProps {
   ownershipAnalysis: OwnershipAnalysis;
   filters: FilterState;
   filterOptions: FilterOptions;
+  mode?: TxMode;
+  onModeChange?: (next: TxMode) => void;
+  pendingReviewCount?: number;
+  decision?: DecisionQueueInput;
   locked?: boolean;
   kindFilter?: KindFilter;
   onKindFilterChange?: (next: KindFilter) => void;
@@ -108,6 +116,10 @@ export function TransaksiView({
   ownershipAnalysis,
   filters,
   filterOptions,
+  mode = 'table',
+  onModeChange,
+  pendingReviewCount = 0,
+  decision,
   locked = false,
   kindFilter: controlledKindFilter,
   onKindFilterChange,
@@ -133,7 +145,53 @@ export function TransaksiView({
   );
   const [dialogError, setDialogError] = useState<string | null>(null);
   const doneRef = useRef<HTMLParagraphElement | null>(null);
+  const tableTabRef = useRef<HTMLButtonElement | null>(null);
+  const decisionTabRef = useRef<HTMLButtonElement | null>(null);
+  const focusDecisionTabRef = useRef(false);
   const repaymentIds = cardRepaymentEventIds(events);
+
+  // Kode lama yang masih memilih Needs review diarahkan ke mode keputusan.
+  useEffect(() => {
+    if (mode !== 'table' || kindFilter !== 'perlu-ditinjau') return;
+    setLocalKindFilter('semua');
+    onKindFilterChange?.('semua');
+    onModeChange?.('decisions');
+  }, [kindFilter, mode, onKindFilterChange, onModeChange]);
+
+  useEffect(() => {
+    if (mode !== 'decisions' || !focusDecisionTabRef.current) return;
+    focusDecisionTabRef.current = false;
+    decisionTabRef.current?.focus();
+  }, [mode]);
+
+  const selectMode = (next: TxMode, focusTab = false): void => {
+    if (next === mode) {
+      if (focusTab) {
+        if (next === 'table') tableTabRef.current?.focus();
+        else decisionTabRef.current?.focus();
+      }
+      return;
+    }
+    onModeChange?.(next);
+    if (focusTab) {
+      if (next === 'table') tableTabRef.current?.focus();
+      else decisionTabRef.current?.focus();
+    }
+  };
+
+  const onModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    let next: TxMode | null = null;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      next = mode === 'table' ? 'decisions' : 'table';
+    } else if (event.key === 'Home') {
+      next = 'table';
+    } else if (event.key === 'End') {
+      next = 'decisions';
+    }
+    if (!next) return;
+    event.preventDefault();
+    selectMode(next, true);
+  };
 
   const matchesFilters = (event: CanonicalEvent): boolean => {
     if (filters.month && event.date.slice(0, 7) !== filters.month) return false;
@@ -202,233 +260,325 @@ export function TransaksiView({
   return (
     <section className="transaksi-view sy-view" aria-labelledby="transaksi-heading">
       <p className="view-lead sy-page-lead">
-        Every transaction Rekon counts, with source evidence you can open.
+        Every transaction Rekon counts, with source evidence and pending decisions you can resolve.
       </p>
 
-      {events.length > 0 && (
-        <FilterBar
-          filters={filters}
-          options={filterOptions}
-          disabled={locked}
-          onChange={(next) => {
-            setVisibleCount(50);
-            onFiltersChange(next);
-          }}
-          onClearProject={onClearProjectFilter}
-        />
-      )}
+      <div className="sy-tabs sy-tx-tabs" role="tablist" aria-label="Transaction views">
+        <button
+          ref={tableTabRef}
+          type="button"
+          role="tab"
+          id="transactions-mode-table"
+          className={`sy-tab${mode === 'table' ? ' is-active' : ''}`}
+          aria-selected={mode === 'table'}
+          aria-controls="transactions-panel-table"
+          tabIndex={mode === 'table' ? 0 : -1}
+          onClick={() => selectMode('table')}
+          onKeyDown={onModeKeyDown}
+        >
+          All transactions
+        </button>
+        <button
+          ref={decisionTabRef}
+          type="button"
+          role="tab"
+          id="transactions-mode-decision"
+          className={`sy-tab${mode === 'decisions' ? ' is-active' : ''}`}
+          aria-selected={mode === 'decisions'}
+          aria-controls="transactions-panel-decision"
+          tabIndex={mode === 'decisions' ? 0 : -1}
+          onClick={() => selectMode('decisions')}
+          onKeyDown={onModeKeyDown}
+        >
+          Needs decision ({pendingReviewCount})
+        </button>
+      </div>
 
-      {events.length === 0 ? (
-        <section
-          className="sy-panel sy-empty-state"
-          data-empty-state="no-transactions"
-          aria-labelledby="transactions-empty-title"
+      {mode === 'decisions' ? (
+        <div
+          className="sy-tx-panel sy-tabpanel"
+          id="transactions-panel-decision"
+          role="tabpanel"
+          aria-labelledby="transactions-mode-decision"
+          tabIndex={-1}
         >
-          <h2 id="transactions-empty-title">No transactions yet.</h2>
-          <p>Import a report first.</p>
-          <a className="sy-btn sy-btn--primary" href="reports">
-            Add a report
-          </a>
-        </section>
-      ) : filtered.length === 0 ? (
-        <section
-          className="sy-panel sy-empty-state"
-          data-empty-state="no-filter-results"
-          aria-labelledby="transactions-filter-empty-title"
-        >
-          <h2 id="transactions-filter-empty-title">No transactions for this filter.</h2>
-          <p>Change the month, currency, or project tag.</p>
-          {filters.project !== 'semua' && (
-            <button type="button" className="sy-btn sy-btn--ghost" onClick={onClearProjectFilter}>
-              Clear project filter
-            </button>
-          )}
-        </section>
+          <FilterBar
+            filters={filters}
+            options={filterOptions}
+            disabled
+            onChange={onFiltersChange}
+            onClearProject={onClearProjectFilter}
+          />
+          <p className="sy-decision-note">
+            Decisions apply to all loaded reports, not only the selected month.
+          </p>
+          <DecisionQueue
+            hasReports={false}
+            eventsAnalysis={{
+              events: [],
+              candidates: [],
+              resolved: [],
+              orphanDecisionKeys: [],
+            }}
+            {...decision}
+            locked={locked}
+            onViewTransactions={() => selectMode('table')}
+          />
+        </div>
       ) : (
-        <>
-          <div className="transaksi-controls sy-tx-controls">
-            <p className="transaksi-range sy-tx-range" aria-live="polite">
-              {filtered.length === 0
-                ? 'No transactions'
-                : `Showing 1-${visible.length} of ${filtered.length} transactions`}
-            </p>
-            <div className="sy-kind-control">
-              <label className="kind-filter-label sy-filter-label" htmlFor="filter-kind">
-                Show
-              </label>
-              <span className="sy-select-wrap">
-                <select
-                  id="filter-kind"
-                  className="kind-filter sy-select"
-                  aria-label="Transaction type"
-                  value={kindFilter}
-                  disabled={locked}
-                  onChange={(event) => {
-                    setKindFilter(event.target.value as KindFilter);
-                    setVisibleCount(50);
-                  }}
-                >
-                  {KIND_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </span>
-            </div>
-          </div>
+        <div
+          className="sy-tx-panel sy-tabpanel"
+          id="transactions-panel-table"
+          role="tabpanel"
+          aria-labelledby="transactions-mode-table"
+        >
+          <FilterBar
+            filters={filters}
+            options={filterOptions}
+            disabled={locked}
+            onChange={(next) => {
+              setVisibleCount(50);
+              onFiltersChange(next);
+            }}
+            onClearProject={onClearProjectFilter}
+          />
 
-          <div
-            className="table-scroll transaksi-table-scroll"
-            role="region"
-            aria-label="Transactions table"
-            tabIndex={0}
-          >
-            <table className="transaksi-table sy-tx-table">
-              <caption className="sr-only">
-                Transaction list. Spending date for Spending rows; transaction date for other rows.
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Date</th>
-                  <th scope="col">Description</th>
-                  <th scope="col">Category</th>
-                  <th scope="col">Project tag</th>
-                  <th scope="col" className="num">
-                    Amount
-                  </th>
-                  <th scope="col">Evidence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((event) => {
-                  const classification = ownershipAnalysis.classifications[event.id];
-                  const display = displayKind(event, classification, repaymentIds);
-                  const expense = classification === 'expense' && !repaymentIds.has(event.id);
-                  const resolution = expense ? resolveCategory(event, rules) : undefined;
-                  const tag = expense ? projectTagFor(rules, event.id) : undefined;
-                  const isExpanded = Boolean(expanded[event.id]);
-                  const accountLabel = accountChipLabel(event);
-                  return (
-                    <Fragment key={event.id}>
-                      <tr className="tx-row" data-transaction-id={event.id}>
-                        <td className="tx-date" data-label="Date">
-                          <span className="cell-date">{formatDisplayDate(event.date)}</span>
-                          {event.row.time && <span className="cell-time">{event.row.time}</span>}
-                          {event.row.postedDate && event.row.postedDate !== event.date && (
-                            <span className="cell-posted">
-                              Posted {formatDisplayDate(event.row.postedDate)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="tx-description" data-label="Description">
-                          <div className="tx-desc-main">{event.description || 'Transaction'}</div>
-                          <div className="tx-tags">
-                            <span className={`entry-tag entry-tag-${display.kind}`}>
-                              {display.label}
-                            </span>
-                            {event.matchedOrder && (
-                              <span className="match-chip">Matches Gojek order</span>
-                            )}
-                            <span className="tx-account">{accountLabel}</span>
-                          </div>
-                        </td>
-                        <td className="tx-category" data-label="Category">
-                          {expense && resolution ? (
-                            <>
+          {events.length === 0 ? (
+            <section
+              className="sy-panel sy-empty-state"
+              data-empty-state="no-transactions"
+              aria-labelledby="transactions-empty-title"
+            >
+              <h2 id="transactions-empty-title">No transactions yet.</h2>
+              <p>Import a report first.</p>
+              <a className="sy-btn sy-btn--primary" href="reports">
+                Add a report
+              </a>
+            </section>
+          ) : filtered.length === 0 ? (
+            <section
+              className="sy-panel sy-empty-state"
+              data-empty-state="no-filter-results"
+              aria-labelledby="transactions-filter-empty-title"
+            >
+              <h2 id="transactions-filter-empty-title">No transactions for this filter.</h2>
+              <p>Change the month, currency, or project tag.</p>
+              {filters.project !== 'semua' && (
+                <button
+                  type="button"
+                  className="sy-btn sy-btn--ghost"
+                  onClick={onClearProjectFilter}
+                >
+                  Clear project filter
+                </button>
+              )}
+            </section>
+          ) : (
+            <>
+              <div className="transaksi-controls sy-tx-controls">
+                <p className="transaksi-range sy-tx-range" aria-live="polite">
+                  {filtered.length === 0
+                    ? 'No transactions'
+                    : `Showing 1-${visible.length} of ${filtered.length} transactions`}
+                </p>
+                <div className="sy-kind-control">
+                  <label className="kind-filter-label sy-filter-label" htmlFor="filter-kind">
+                    Show
+                  </label>
+                  <span className="sy-select-wrap">
+                    <select
+                      id="filter-kind"
+                      className="kind-filter sy-select"
+                      aria-label="Transaction type"
+                      value={kindFilter}
+                      disabled={locked}
+                      onChange={(event) => {
+                        setKindFilter(event.target.value as KindFilter);
+                        setVisibleCount(50);
+                      }}
+                    >
+                      {KIND_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                </div>
+                {pendingReviewCount > 0 && (
+                  <button
+                    type="button"
+                    className="sy-btn sy-btn--small sy-decision-shortcut"
+                    onClick={() => {
+                      focusDecisionTabRef.current = true;
+                      selectMode('decisions');
+                    }}
+                  >
+                    Needs decision ({pendingReviewCount})
+                  </button>
+                )}
+              </div>
+
+              <div
+                className="table-scroll transaksi-table-scroll"
+                role="region"
+                aria-label="Transactions table"
+                tabIndex={0}
+              >
+                <table className="transaksi-table sy-tx-table">
+                  <caption className="sr-only">
+                    Transaction list. Spending date for Spending rows; transaction date for other
+                    rows.
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Description</th>
+                      <th scope="col">Category</th>
+                      <th scope="col">Project tag</th>
+                      <th scope="col" className="num">
+                        Amount
+                      </th>
+                      <th scope="col">Evidence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((event) => {
+                      const classification = ownershipAnalysis.classifications[event.id];
+                      const display = displayKind(event, classification, repaymentIds);
+                      const expense = classification === 'expense' && !repaymentIds.has(event.id);
+                      const resolution = expense ? resolveCategory(event, rules) : undefined;
+                      const tag = expense ? projectTagFor(rules, event.id) : undefined;
+                      const isExpanded = Boolean(expanded[event.id]);
+                      const accountLabel = accountChipLabel(event);
+                      return (
+                        <Fragment key={event.id}>
+                          <tr className="tx-row" data-transaction-id={event.id}>
+                            <td className="tx-date" data-label="Date">
+                              <span className="cell-date">{formatDisplayDate(event.date)}</span>
+                              {event.row.time && (
+                                <span className="cell-time">{event.row.time}</span>
+                              )}
+                              {event.row.postedDate && event.row.postedDate !== event.date && (
+                                <span className="cell-posted">
+                                  Posted {formatDisplayDate(event.row.postedDate)}
+                                </span>
+                              )}
+                            </td>
+                            <td className="tx-description" data-label="Description">
+                              <div className="tx-desc-main">
+                                {event.description || 'Transaction'}
+                              </div>
+                              <div className="tx-tags">
+                                <span className={`entry-tag entry-tag-${display.kind}`}>
+                                  {display.label}
+                                </span>
+                                {event.matchedOrder && (
+                                  <span className="match-chip">Matches Gojek order</span>
+                                )}
+                                <span className="tx-account">{accountLabel}</span>
+                              </div>
+                            </td>
+                            <td className="tx-category" data-label="Category">
+                              {expense && resolution ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="category-trigger sy-chip-btn"
+                                    disabled={locked}
+                                    onClick={() => openDialog('category', event.id)}
+                                  >
+                                    {categoryLabel(resolution.categoryId, resolution.categoryName)}
+                                    <span aria-hidden="true"> ▾</span>
+                                  </button>
+                                  <span className="category-source">
+                                    Category source: {categorySourceLabel(resolution.source)}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="missing">Not applicable</span>
+                              )}
+                            </td>
+                            <td className="tx-project" data-label="Project tag">
+                              {expense ? (
+                                <button
+                                  type="button"
+                                  className={`project-trigger sy-chip-btn${tag ? '' : ' project-trigger-empty'}`}
+                                  disabled={locked}
+                                  onClick={() => openDialog('tag', event.id)}
+                                  title={tag}
+                                >
+                                  {tag ?? '+ Project tag'}
+                                  {tag && <span aria-hidden="true"> ▾</span>}
+                                </button>
+                              ) : (
+                                <span className="missing">Not applicable</span>
+                              )}
+                            </td>
+                            <td className="num tx-nominal" data-label="Amount">
+                              <span
+                                className={
+                                  event.amount.minor < 0 ? 'nominal-debit' : 'nominal-credit'
+                                }
+                              >
+                                {formatSignedMoney(event.amount)}
+                              </span>
+                            </td>
+                            <td className="tx-evidence" data-label="Evidence">
                               <button
                                 type="button"
-                                className="category-trigger sy-chip-btn"
-                                disabled={locked}
-                                onClick={() => openDialog('category', event.id)}
+                                className="evidence-toggle sy-chip-btn"
+                                aria-expanded={isExpanded}
+                                onClick={() => toggleExpanded(event.id)}
                               >
-                                {categoryLabel(resolution.categoryId, resolution.categoryName)}
-                                <span aria-hidden="true"> ▾</span>
+                                {event.evidence.length} evidence
+                                <span aria-hidden="true"> {isExpanded ? '▴' : '▾'}</span>
                               </button>
-                              <span className="category-source">
-                                Category source: {categorySourceLabel(resolution.source)}
-                              </span>
-                            </>
-                          ) : (
-                            <span className="missing">Not applicable</span>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr className="tx-evidence-row">
+                              <td colSpan={6}>
+                                <EvidenceList
+                                  items={event.evidence.map((evidence, index) => ({
+                                    label: `Evidence ${index + 1}`,
+                                    evidence,
+                                  }))}
+                                  locked={locked}
+                                  {...(onOpenPage ? { onOpenPage } : {})}
+                                />
+                              </td>
+                            </tr>
                           )}
-                        </td>
-                        <td className="tx-project" data-label="Project tag">
-                          {expense ? (
-                            <button
-                              type="button"
-                              className={`project-trigger sy-chip-btn${tag ? '' : ' project-trigger-empty'}`}
-                              disabled={locked}
-                              onClick={() => openDialog('tag', event.id)}
-                              title={tag}
-                            >
-                              {tag ?? '+ Project tag'}
-                              {tag && <span aria-hidden="true"> ▾</span>}
-                            </button>
-                          ) : (
-                            <span className="missing">Not applicable</span>
-                          )}
-                        </td>
-                        <td className="num tx-nominal" data-label="Amount">
-                          <span
-                            className={event.amount.minor < 0 ? 'nominal-debit' : 'nominal-credit'}
-                          >
-                            {formatSignedMoney(event.amount)}
-                          </span>
-                        </td>
-                        <td className="tx-evidence" data-label="Evidence">
-                          <button
-                            type="button"
-                            className="evidence-toggle sy-chip-btn"
-                            aria-expanded={isExpanded}
-                            onClick={() => toggleExpanded(event.id)}
-                          >
-                            {event.evidence.length} evidence
-                            <span aria-hidden="true"> {isExpanded ? '▴' : '▾'}</span>
-                          </button>
-                        </td>
-                      </tr>
-                      {isExpanded && (
-                        <tr className="tx-evidence-row">
-                          <td colSpan={6}>
-                            <EvidenceList
-                              items={event.evidence.map((evidence, index) => ({
-                                label: `Evidence ${index + 1}`,
-                                evidence,
-                              }))}
-                              locked={locked}
-                              {...(onOpenPage ? { onOpenPage } : {})}
-                            />
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
-          {remaining > 0 ? (
-            <button
-              type="button"
-              className="sy-btn sy-btn--ghost show-more"
-              onClick={() => {
-                const next = visibleCount + 50;
-                setVisibleCount(next);
-                if (next >= filtered.length) {
-                  window.setTimeout(() => doneRef.current?.focus(), 0);
-                }
-              }}
-            >
-              Show 50 more transactions ({remaining})
-            </button>
-          ) : (
-            <p className="transaksi-done" tabIndex={-1} ref={doneRef}>
-              All transactions shown.
-            </p>
+              {remaining > 0 ? (
+                <button
+                  type="button"
+                  className="sy-btn sy-btn--ghost show-more"
+                  onClick={() => {
+                    const next = visibleCount + 50;
+                    setVisibleCount(next);
+                    if (next >= filtered.length) {
+                      window.setTimeout(() => doneRef.current?.focus(), 0);
+                    }
+                  }}
+                >
+                  Show 50 more transactions ({remaining})
+                </button>
+              ) : (
+                <p className="transaksi-done" tabIndex={-1} ref={doneRef}>
+                  All transactions shown.
+                </p>
+              )}
+            </>
           )}
-        </>
+        </div>
       )}
 
       {dialog?.type === 'category' && dialogEvent && (

@@ -108,7 +108,7 @@ import { HomeView, type HomeTransactionKind } from './views/HomeView';
 import { PetaView } from './views/PetaView';
 import { StoredRulesPanel } from './views/StoredRulesPanel';
 import { TinjauanView } from './views/TinjauanView';
-import { TransaksiView, type KindFilter } from './views/TransaksiView';
+import { TransaksiView, type KindFilter, type TxMode } from './views/TransaksiView';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
 type DecisionBusy = {
@@ -133,6 +133,9 @@ const ROUTE_HREFS: Record<AppView, string> = {
   laporan: 'reports',
   tinjauan: 'reviews',
 };
+
+const TX_TABLE_HREF = 'transactions';
+const TX_DECISION_HREF = 'transactions?mode=decisions';
 
 const PATH_VIEWS: Record<string, AppView> = {
   cashflow: 'peta',
@@ -183,6 +186,13 @@ function readPathRoute(): { view: AppView; canonical: boolean } {
 
 function readViewFromPath(): AppView {
   return readPathRoute().view;
+}
+
+function readTxModeFromSearch(): TxMode {
+  if (typeof window === 'undefined') return 'table';
+  return new URLSearchParams(window.location.search).get('mode') === 'decisions'
+    ? 'decisions'
+    : 'table';
 }
 
 function readInitialView(): AppView | null {
@@ -1404,6 +1414,11 @@ export default function App() {
   const [rules, setRules] = useState<Rules>(emptyRules);
   const rulesRef = useRef<Rules>(emptyRules());
   const [view, setView] = useState<AppView>(() => readInitialView() ?? 'laporan');
+  const [txMode, setTxMode] = useState<TxMode>(() =>
+    typeof window !== 'undefined' && readViewFromPath() === 'transaksi'
+      ? readTxModeFromSearch()
+      : 'table',
+  );
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [txKindFilter, setTxKindFilter] = useState<KindFilter>('semua');
   const [selectedFlowLinkId, setSelectedFlowLinkId] = useState<string | null>(null);
@@ -1508,7 +1523,9 @@ export default function App() {
   useEffect(() => {
     const applyLocationView = (): void => {
       const next = readViewFromPath();
+      const nextTxMode = next === 'transaksi' ? readTxModeFromSearch() : 'table';
       setView(next);
+      setTxMode(nextTxMode);
       if (next === 'transaksi' && !keepTxKindRef.current) setTxKindFilter('semua');
       if (next !== 'tinjauan') setReviewFocusRequest(null);
       keepTxKindRef.current = false;
@@ -1601,15 +1618,32 @@ export default function App() {
   }, [view, storageStatus]);
 
   useEffect(() => {
-    if (view !== 'tinjauan' || !pendingReviewFocusRef.current || locked || busyDecision !== null) {
+    if (view === 'tinjauan') {
+      if (!pendingReviewFocusRef.current || locked || busyDecision !== null) return;
+      pendingReviewFocusRef.current = false;
+      const selector =
+        '.tinjauan-view .review-card .review-primary:not([disabled]), .tinjauan-view .sy-empty-state .sy-btn--primary';
+      document.querySelector<HTMLElement>(selector)?.focus();
       return;
     }
+    if (view !== 'transaksi' || txMode !== 'decisions') {
+      pendingReviewFocusRef.current = false;
+      return;
+    }
+    if (!pendingReviewFocusRef.current || locked || busyDecision !== null) return;
     pendingReviewFocusRef.current = false;
-    const selector =
-      '.tinjauan-view .review-card .review-primary:not([disabled]), .tinjauan-view .sy-empty-state .sy-btn--primary';
-    document.querySelector<HTMLElement>(selector)?.focus();
+    const panel = document.querySelector<HTMLElement>('#transactions-panel-decision .review-panel');
+    const target =
+      panel?.querySelector<HTMLElement>(
+        '.review-card .review-primary:not([disabled]), .sy-empty-state .sy-btn--primary, .resolved-undo:not([disabled])',
+      ) ??
+      document.querySelector<HTMLElement>(
+        '#transactions-panel-decision [role="tab"][aria-selected="true"]',
+      );
+    target?.focus();
   }, [
     view,
+    txMode,
     locked,
     busyDecision,
     eventsAnalysis.candidates.length,
@@ -1658,7 +1692,7 @@ export default function App() {
     const saved = await saveRulesChange(withoutDedupeDecision(rulesRef.current, key), key, 'undo');
     if (!saved) return;
     setToast(null);
-    setLiveMessage('Decision undone. The item is back in Reviews.');
+    setLiveMessage('Decision undone. The item is back in Needs decision.');
     pendingReviewFocusRef.current = true;
   };
 
@@ -1688,7 +1722,7 @@ export default function App() {
     const saved = await saveRulesChange(withoutMatchDecision(rulesRef.current, key), key, 'undo');
     if (!saved) return;
     setToast(null);
-    setLiveMessage('Decision undone. The item is back in Reviews.');
+    setLiveMessage('Decision undone. The item is back in Needs decision.');
     pendingReviewFocusRef.current = true;
   };
 
@@ -1723,7 +1757,7 @@ export default function App() {
     );
     if (!saved) return false;
     setToast(null);
-    setLiveMessage('Decision undone. The item is back in Reviews.');
+    setLiveMessage('Decision undone. The item is back in Needs decision.');
     pendingReviewFocusRef.current = true;
     return true;
   };
@@ -2327,6 +2361,18 @@ export default function App() {
     keepTxKindRef.current = true;
     setTxKindFilter(kind);
   };
+  const goToTxMode = (next: TxMode): void => {
+    setTxMode(next);
+    setReviewFocusRequest(null);
+    pendingReviewFocusRef.current = false;
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(
+        null,
+        '',
+        next === 'decisions' ? TX_DECISION_HREF : TX_TABLE_HREF,
+      );
+    }
+  };
   const goToReviewTransfers = (): void => {
     setSelectedFlowLinkId(null);
     setReviewFocusRequest('transfer');
@@ -2454,6 +2500,30 @@ export default function App() {
             ownershipAnalysis={ownershipAnalysis}
             filters={effectiveFilters}
             filterOptions={filterOptions}
+            mode={txMode}
+            onModeChange={goToTxMode}
+            pendingReviewCount={pendingReviewCount}
+            decision={{
+              hasReports: hasData,
+              eventsAnalysis,
+              matchingAnalysis,
+              ownershipAnalysis,
+              storageStatus,
+              busyKey: busyDecision?.key ?? null,
+              ...(reviewBusyAction ? { busyAction: reviewBusyAction } : {}),
+              errors: decisionErrors,
+              onDedupeDecision: (key, decision) => void decideDedupe(key, decision),
+              onUndoDedupe: (key) => void undoDedupe(key),
+              onMatchDecision: (key, decision) => void decideMatch(key, decision),
+              onUndoMatch: (key) => void undoMatch(key),
+              onTransferDecision: decideTransfer,
+              onUndoTransfer: undoTransfer,
+              onRememberTransfer: rememberTransfer,
+              onOpenPage: (entryKey, page) => {
+                if (lockedRef.current) return;
+                setSourceRequest({ entryKey, page });
+              },
+            }}
             locked={locked || busyDecision !== null}
             kindFilter={txKindFilter}
             onKindFilterChange={setTxKindFilter}

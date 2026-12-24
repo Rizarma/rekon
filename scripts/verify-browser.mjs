@@ -1011,7 +1011,7 @@ async function main() {
     assert.equal(normalize(await page.locator('#transaksi-heading').innerText()), 'Transactions');
     assert.match(
       normalize(await page.locator('.sy-page-lead').innerText()),
-      /Every transaction Rekon counts, with source evidence you can open\./,
+      /Every transaction Rekon counts, with source evidence and pending decisions you can resolve\./,
     );
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
@@ -1046,7 +1046,6 @@ async function main() {
       'Card principal repayments',
       'Interest & fees',
       'Untracked funds',
-      'Needs review',
     ]);
     assert.match(
       normalize(await page.locator('.sy-tx-range').innerText()),

@@ -210,8 +210,12 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
   it('menampilkan tabel transaksi dengan prioritas Kategori, sumber, Penanda proyek, bukti, dan baris non-Pengeluaran', () => {
     const html = renderTransaksi();
 
-    expect(html).toContain('Every transaction Rekon counts, with source evidence you can open.');
+    expect(html).toContain(
+      'Every transaction Rekon counts, with source evidence and pending decisions you can resolve.',
+    );
     expect(html).toContain('Transactions table');
+    expect(html).not.toContain('<option value="perlu-ditinjau"');
+    expect(html).toContain('aria-label="Transaction views"');
     expect(html).toContain('Showing 1-5 of 5 transactions');
     expect(html).not.toContain('PEMBELIAN NOVEMBER');
     expect(html).not.toContain('No transactions for this filter.');
