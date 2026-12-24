@@ -2578,10 +2578,6 @@ input:focus-visible,
   visibility: hidden;
 }
 
-.tinjauan-view {
-  padding: 28px 0 36px;
-}
-
 .view-head {
   max-width: 44rem;
   margin-bottom: 20px;

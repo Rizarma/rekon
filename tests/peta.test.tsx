@@ -133,7 +133,7 @@ function renderPeta(overrides: Partial<Parameters<typeof PetaView>[0]> = {}) {
 }
 
 describe('Cashflow #14/#24: navigation, display, and drawer', () => {
-  it('menampilkan empat tujuan utama dan tombol Reviews di shell Sinyal dengan Cashflow aktif', () => {
+  it('menampilkan empat tujuan utama dan badge keputusan di item Transactions dengan Cashflow aktif', () => {
     const html = renderToStaticMarkup(
       <SinyalShell view="peta" title="Cashflow" headingId="peta-heading" pendingReview={1}>
         <p>Content</p>
@@ -141,8 +141,10 @@ describe('Cashflow #14/#24: navigation, display, and drawer', () => {
     );
     expect(html).toContain('href="cashflow"');
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain('aria-label="Reviews, 1 pending"');
-    expect(html).toContain('href="reviews"');
+    expect(html).toContain('aria-label="Transactions, 1 pending decisions"');
+    expect(html).toContain('class="sy-nav-badge" aria-hidden="true">1</span>');
+    expect(html).not.toContain('href="reviews"');
+    expect(html).not.toContain('sy-inbox-btn');
     const labels = ['Home', 'Cashflow', 'Transactions', 'Reports'];
     const positions = labels.map((label) => html.indexOf(`<span>${label}</span>`));
     expect(positions.every((pos) => pos >= 0)).toBe(true);
@@ -315,7 +317,7 @@ describe('Cashflow #14/#24: navigation, display, and drawer', () => {
     expect(html).toContain('Clear project filter');
   });
 
-  it('menandai jalur perlu ditinjau dengan catatan ketidakpastian dan tombol Open transfer in Reviews', () => {
+  it('menandai jalur perlu ditinjau dengan catatan ketidakpastian dan tombol Open transfer in Transactions', () => {
     const reports = [
       report('bank', 'bank-desember', [
         statement([
@@ -338,7 +340,7 @@ describe('Cashflow #14/#24: navigation, display, and drawer', () => {
       />,
     );
     expect(html).toContain('Needs review');
-    expect(html).toContain('Open transfer in Reviews');
-    expect(html).toContain('Needs review');
+    expect(html).toContain('Open transfer in Transactions');
+    expect(html).not.toContain('Open transfer in Reviews');
   });
 });

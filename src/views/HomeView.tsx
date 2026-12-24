@@ -137,8 +137,8 @@ function provisionalCopy(reason: ProvisionalReason, summary: MonthlySummaryVM): 
     case 'pending-transfers': {
       const count = reasonCount(reason, summary.coverage.pendingTransferCount);
       return count === 1
-        ? '1 outgoing transfer is not marked yet and appears as Needs review in cash flow.'
-        : `${count} outgoing transfers are not marked yet and appear as Needs review in cash flow.`;
+        ? '1 outgoing transfer is still unmarked; open Needs decision to classify it.'
+        : `${count} outgoing transfers are still unmarked; open Needs decision to classify them.`;
     }
     default:
       return reason.message;
@@ -245,8 +245,8 @@ function ProvisionalDetails({
                 </a>
               )}
               {actions.review && (
-                <a className="sy-btn sy-btn--small" href="reviews">
-                  Open Review
+                <a className="sy-btn sy-btn--small" href="transactions?mode=decisions">
+                  Open decisions
                 </a>
               )}
             </div>

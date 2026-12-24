@@ -178,10 +178,12 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
       'lucide-waypoints',
       'lucide-receipt-text',
       'lucide-chart-column',
-      'lucide-inbox',
     ]) {
       expect(html).toContain(iconClass);
     }
+    expect(html).not.toContain('lucide-inbox');
+    expect(html).not.toContain('sy-inbox-btn');
+    expect(html).not.toContain('href="reviews"');
   });
 
   it('merender filter bersama dengan IDR default, kontrol bulan, dan opsi Penanda proyek', () => {

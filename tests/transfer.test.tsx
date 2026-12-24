@@ -19,8 +19,8 @@ import {
 } from '../src/model';
 import { TransferReviewCard } from '../src/review/TransferReviewCard';
 import { emptyRules } from '../src/store';
-import { TinjauanView } from '../src/views/TinjauanView';
 import { StoredRulesPanel } from '../src/views/StoredRulesPanel';
+import { TransaksiView } from '../src/views/TransaksiView';
 
 function row(date: string, minor: number, description: string, entryType: MutationEntryType): Row {
   return {
@@ -68,6 +68,44 @@ function canonical(reports: AnalysisReport[]) {
   return applyMatchesToEvents(
     analyzeEvents(reports, emptyRules()).events,
     analyzeMatching(reports, emptyRules()),
+  );
+}
+
+function renderTransferDecisions(
+  reports: AnalysisReport[],
+  ownership: ReturnType<typeof analyzeOwnership>,
+  initialTab?: 'pending' | 'resolved',
+) {
+  const rules = emptyRules();
+  const eventsAnalysis = analyzeEvents(reports, rules);
+  const matchingAnalysis = analyzeMatching(reports, rules);
+  return renderToStaticMarkup(
+    <TransaksiView
+      events={eventsAnalysis.events}
+      rules={rules}
+      ownershipAnalysis={ownership}
+      filters={{ month: null, currency: 'IDR', project: 'semua' }}
+      filterOptions={{ months: [], currencies: ['IDR'], projectTags: [] }}
+      mode="decisions"
+      pendingReviewCount={
+        eventsAnalysis.candidates.length +
+        matchingAnalysis.candidates.length +
+        ownership.candidates.length
+      }
+      decision={{
+        hasReports: true,
+        eventsAnalysis,
+        matchingAnalysis,
+        ownershipAnalysis: ownership,
+        ...(initialTab ? { initialTab } : {}),
+      }}
+      onFiltersChange={() => undefined}
+      onClearProjectFilter={() => undefined}
+      onSaveCategoryCorrection={async () => true}
+      onRemoveCategoryCorrection={async () => true}
+      onSaveMerchantRule={async () => true}
+      onSaveProjectTag={async () => true}
+    />,
   );
 }
 
@@ -205,19 +243,12 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
     );
   });
 
-  it('menampilkan seksi Transfer dan riwayat Ubah penandaan/Urungkan di Tinjauan', () => {
+  it('menampilkan seksi Transfer dan riwayat Ubah penandaan/Urungkan di Needs decision', () => {
     const reports = transferReports();
     const events = canonical(reports);
     const ownership = analyzeOwnership(events, emptyRules());
-    const pendingHtml = renderToStaticMarkup(
-      <TinjauanView
-        hasReports
-        eventsAnalysis={analyzeEvents(reports, emptyRules())}
-        matchingAnalysis={analyzeMatching(reports, emptyRules())}
-        ownershipAnalysis={ownership}
-      />,
-    );
-    expect(pendingHtml).toContain('Needs review (1)');
+    const pendingHtml = renderTransferDecisions(reports, ownership);
+    expect(pendingHtml).toContain('Pending (1)');
     expect(pendingHtml).toContain('Transfers to review');
     expect(pendingHtml).toContain('Transfer to your own account?');
 
@@ -229,15 +260,7 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
       '2026-12-22T07:00:00.000Z',
     );
     const decidedOwnership = analyzeOwnership(events, rules);
-    const resolvedHtml = renderToStaticMarkup(
-      <TinjauanView
-        hasReports
-        eventsAnalysis={analyzeEvents(reports, emptyRules())}
-        matchingAnalysis={analyzeMatching(reports, emptyRules())}
-        ownershipAnalysis={decidedOwnership}
-        initialTab="resolved"
-      />,
-    );
+    const resolvedHtml = renderTransferDecisions(reports, decidedOwnership, 'resolved');
     expect(resolvedHtml).toContain('Decided (1)');
     expect(resolvedHtml).toContain('Internal transfer');
     expect(resolvedHtml).toContain('Internal transfer once');
@@ -275,15 +298,7 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
     );
     expect(emptyPanel).toContain('No remembered destination accounts yet.');
 
-    const resolvedHtml = renderToStaticMarkup(
-      <TinjauanView
-        hasReports
-        eventsAnalysis={analyzeEvents(reports, emptyRules())}
-        matchingAnalysis={analyzeMatching(reports, emptyRules())}
-        ownershipAnalysis={ownership}
-        initialTab="resolved"
-      />,
-    );
+    const resolvedHtml = renderTransferDecisions(reports, ownership, 'resolved');
     expect(resolvedHtml).toContain('Internal transfer · account remembered');
     expect(resolvedHtml).toContain('>Change marking</button>');
   });

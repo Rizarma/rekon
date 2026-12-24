@@ -2,14 +2,25 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { EstimatesSection, type ReportEntry } from '../src/App';
-import { analyzeEvents, withDedupeDecision, type AnalysisReport } from '../src/analysis/events';
-import { analyzeMatching, withMatchDecision } from '../src/analysis/matching';
+import {
+  analyzeEvents,
+  withDedupeDecision,
+  type AnalysisReport,
+  type EventsAnalysis,
+} from '../src/analysis/events';
+import {
+  analyzeMatching,
+  withMatchDecision,
+  type MatchingAnalysis,
+} from '../src/analysis/matching';
+import { analyzeOwnership } from '../src/analysis/ownership';
+import type { StorageStatus } from '../src/Data';
 import { money, type ImportResult, type Row, type Statement } from '../src/model';
 import { DuplicateReviewCard } from '../src/review/DuplicateReviewCard';
 import { GoPayGojekReviewCard } from '../src/review/GoPayGojekReviewCard';
 import { emptyRules } from '../src/store';
 import { SinyalShell } from '../src/ui/SinyalShell';
-import { TinjauanView } from '../src/views/TinjauanView';
+import { TransaksiView } from '../src/views/TransaksiView';
 
 function row(date: string, minor: number, description: string, pages = [1]): Row {
   return {
@@ -145,40 +156,129 @@ function entryFor(reportData: AnalysisReport): ReportEntry {
   };
 }
 
+function renderDecisions({
+  hasReports,
+  eventsAnalysis,
+  matchingAnalysis,
+  initialTab,
+  errors,
+  storageStatus,
+  onOpenPage,
+}: {
+  hasReports: boolean;
+  eventsAnalysis: EventsAnalysis;
+  matchingAnalysis?: MatchingAnalysis;
+  initialTab?: 'pending' | 'resolved';
+  errors?: Record<string, string | undefined>;
+  storageStatus?: StorageStatus;
+  onOpenPage?: (reportKey: string, page: number) => void;
+}) {
+  const rules = emptyRules();
+  const events = eventsAnalysis.events;
+  return renderToStaticMarkup(
+    <TransaksiView
+      events={events}
+      rules={rules}
+      ownershipAnalysis={analyzeOwnership(events, rules)}
+      filters={{ month: null, currency: 'IDR', project: 'semua' }}
+      filterOptions={{ months: [], currencies: ['IDR'], projectTags: [] }}
+      mode="decisions"
+      pendingReviewCount={
+        eventsAnalysis.candidates.length + (matchingAnalysis?.candidates.length ?? 0)
+      }
+      decision={{
+        hasReports,
+        eventsAnalysis,
+        ...(matchingAnalysis ? { matchingAnalysis } : {}),
+        ...(initialTab ? { initialTab } : {}),
+        ...(errors ? { errors } : {}),
+        ...(storageStatus ? { storageStatus } : {}),
+        ...(onOpenPage ? { onOpenPage } : {}),
+      }}
+      onFiltersChange={() => undefined}
+      onClearProjectFilter={() => undefined}
+      onSaveCategoryCorrection={async () => true}
+      onRemoveCategoryCorrection={async () => true}
+      onSaveMerchantRule={async () => true}
+      onSaveProjectTag={async () => true}
+    />,
+  );
+}
+
 describe('Navigasi Wave 2 dan Tinjauan #9', () => {
-  it('menampilkan tombol Reviews dengan badge tertunda yang bisa diakses di shell Sinyal', () => {
+  it('menampilkan badge tertunda di item Transactions pada shell Sinyal', () => {
     const html = renderToStaticMarkup(
-      <SinyalShell view="tinjauan" title="Reviews" headingId="tinjauan-heading" pendingReview={2}>
+      <SinyalShell
+        view="transaksi"
+        title="Transactions"
+        headingId="transaksi-heading"
+        pendingReview={2}
+      >
         <p>Content</p>
       </SinyalShell>,
     );
 
     expect(html).toContain('aria-label="Primary navigation"');
     expect(html).toContain('href="reports"');
-    expect(html).toContain('href="reviews"');
+    expect(html).toContain('href="transactions"');
     expect(html).toContain('Reports');
-    expect(html).toContain('class="sy-inbox-btn"');
-    expect(html).toContain('aria-label="Reviews, 2 pending"');
-    expect(html).toContain('class="sy-count"');
+    expect(html).not.toContain('class="sy-inbox-btn"');
+    expect(html).toContain('aria-label="Transactions, 2 pending decisions"');
+    expect(html).toContain('class="sy-nav-badge" aria-hidden="true">2</span>');
+    expect(html).not.toContain('href="reviews"');
     expect(html).toContain('href="./"');
     expect(html).toContain('Home');
     expect(html).toContain('href="cashflow"');
     expect(html).toContain('Cashflow');
-    expect(html).toContain('href="transactions"');
     expect(html).toContain('Transactions');
+    const activeLinks = html.match(/aria-current="page"/g) ?? [];
+    expect(activeLinks.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('menampilkan empty state Tinjauan tanpa laporan dan tetap menyediakan tautan impor', () => {
-    const events = analyzeEvents([], emptyRules());
-    const html = renderToStaticMarkup(<TinjauanView hasReports={false} eventsAnalysis={events} />);
+  it('menyembunyikan badge pada nol dan memakai 99+ dengan nama aksesibel jumlah sebenarnya', () => {
+    const zero = renderToStaticMarkup(
+      <SinyalShell
+        view="transaksi"
+        title="Transactions"
+        headingId="transaksi-heading"
+        pendingReview={0}
+      >
+        <p>Content</p>
+      </SinyalShell>,
+    );
+    expect(zero).not.toContain('sy-nav-badge');
+    expect(zero).not.toContain('pending decisions');
+    expect(zero).toContain('aria-current="page"');
 
-    expect(html).toContain('Check the evidence before merging, matching, or marking transfers.');
+    const many = renderToStaticMarkup(
+      <SinyalShell
+        view="transaksi"
+        title="Transactions"
+        headingId="transaksi-heading"
+        pendingReview={120}
+      >
+        <p>Content</p>
+      </SinyalShell>,
+    );
+    expect(many.match(/class="sy-nav-badge" aria-hidden="true">99\+<\/span>/g)?.length).toBe(2);
+    expect(many.match(/aria-label="Transactions, 120 pending decisions"/g)?.length).toBe(2);
+    expect(many).toContain('aria-current="page"');
+  });
+
+  it('menampilkan empty state Needs decision tanpa laporan dan tetap menyediakan tautan impor', () => {
+    const events = analyzeEvents([], emptyRules());
+    const html = renderDecisions({ hasReports: false, eventsAnalysis: events });
+
+    expect(html).toContain(
+      'Every transaction Rekon counts, with source evidence and pending decisions you can resolve.',
+    );
     expect(html).toContain('No reports to review yet');
     expect(html).toContain(
       'Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.',
     );
     expect(html).toContain('href="reports"');
     expect(html).toContain('Add a report');
+    expect(html).toContain('role="tablist" aria-label="Decision views"');
   });
 
   it('merender kartu kandidat duplikat lengkap dengan perbandingan bukti dan tombol aksi', () => {
@@ -217,11 +317,13 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     const reports = duplicateReports();
     const initial = analyzeEvents(reports, emptyRules());
     const candidate = initial.candidates[0]!;
-    const pendingHtml = renderToStaticMarkup(
-      <TinjauanView hasReports eventsAnalysis={initial} onOpenPage={() => undefined} />,
-    );
+    const pendingHtml = renderDecisions({
+      hasReports: true,
+      eventsAnalysis: initial,
+      onOpenPage: () => undefined,
+    });
 
-    expect(pendingHtml).toContain('Needs review (1)');
+    expect(pendingHtml).toContain('Pending (1)');
     expect(pendingHtml).toContain('Decided (0)');
     expect(pendingHtml).toContain('Possible duplicate transactions');
     expect(pendingHtml).toContain('Is this the same transaction?');
@@ -233,9 +335,11 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
       '2026-12-22T03:00:00.000Z',
     );
     const merged = analyzeEvents(reports, rules);
-    const resolvedHtml = renderToStaticMarkup(
-      <TinjauanView hasReports eventsAnalysis={merged} initialTab="resolved" />,
-    );
+    const resolvedHtml = renderDecisions({
+      hasReports: true,
+      eventsAnalysis: merged,
+      initialTab: 'resolved',
+    });
     expect(resolvedHtml).toContain('Decided (1)');
     expect(resolvedHtml).toContain('Duplicate');
     expect(resolvedHtml).toContain('Transactions merged. All source evidence is available.');
@@ -243,9 +347,11 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     expect(resolvedHtml).not.toContain('Apakah ini transaksi yang sama?');
 
     const afterDelete = analyzeEvents([reports[1]!], rules);
-    const staleHtml = renderToStaticMarkup(
-      <TinjauanView hasReports eventsAnalysis={afterDelete} initialTab="resolved" />,
-    );
+    const staleHtml = renderDecisions({
+      hasReports: true,
+      eventsAnalysis: afterDelete,
+      initialTab: 'resolved',
+    });
     expect(staleHtml).toContain('1 evidence remaining');
     expect(staleHtml).toMatch(/<button[^>]*disabled[^>]*>Undo<\/button>/);
     expect(staleHtml).toContain('Comparison evidence is no longer available.');
@@ -261,9 +367,7 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
       '2026-12-22T03:00:00.000Z',
     );
     const orphaned = analyzeEvents([], rules);
-    const html = renderToStaticMarkup(
-      <TinjauanView hasReports={false} eventsAnalysis={orphaned} />,
-    );
+    const html = renderDecisions({ hasReports: false, eventsAnalysis: orphaned });
     expect(html).not.toContain('Decided (1)');
     expect(html).toContain('No reports to review yet');
   });
@@ -271,16 +375,14 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
   it('menampilkan pesan error simpan di kartu tanpa menghilangkan tombol aksi', () => {
     const reports = duplicateReports();
     const analysis = analyzeEvents(reports, emptyRules());
-    const html = renderToStaticMarkup(
-      <TinjauanView
-        hasReports
-        eventsAnalysis={analysis}
-        errors={{
-          [analysis.candidates[0]?.id ?? '']:
-            'Decision not saved. Previous data is still in use. Try again.',
-        }}
-      />,
-    );
+    const html = renderDecisions({
+      hasReports: true,
+      eventsAnalysis: analysis,
+      errors: {
+        [analysis.candidates[0]?.id ?? '']:
+          'Decision not saved. Previous data is still in use. Try again.',
+      },
+    });
     expect(html).toContain('role="alert"');
     expect(html).toContain('Decision not saved. Previous data is still in use. Try again.');
     expect(html).toContain('>Merge</button>');
@@ -347,17 +449,15 @@ describe('Pencocokan GoPay-Gojek #10', () => {
     expect(html).toContain('Time not available');
   });
 
-  it('menampilkan seksi Pencocokan GoPay dan Gojek di Tinjauan serta riwayat keputusan yang bisa diurungkan', () => {
+  it('menampilkan seksi Pencocokan GoPay dan Gojek di Needs decision serta riwayat keputusan yang bisa diurungkan', () => {
     const { reports } = matchingScenario();
     const candidate = analyzeMatching(reports, emptyRules()).candidates[0]!;
-    const pendingHtml = renderToStaticMarkup(
-      <TinjauanView
-        hasReports
-        eventsAnalysis={analyzeEvents(reports, emptyRules())}
-        matchingAnalysis={analyzeMatching(reports, emptyRules())}
-      />,
-    );
-    expect(pendingHtml).toContain('Needs review (1)');
+    const pendingHtml = renderDecisions({
+      hasReports: true,
+      eventsAnalysis: analyzeEvents(reports, emptyRules()),
+      matchingAnalysis: analyzeMatching(reports, emptyRules()),
+    });
+    expect(pendingHtml).toContain('Pending (1)');
     expect(pendingHtml).toContain('GoPay and Gojek matches');
     expect(pendingHtml).toContain('Is this payment for this order?');
     expect(pendingHtml).not.toContain('Possible duplicate transactions');
@@ -369,14 +469,12 @@ describe('Pencocokan GoPay-Gojek #10', () => {
       '2026-12-22T04:00:00.000Z',
     );
     const confirmed = analyzeMatching(reports, confirmedRules);
-    const confirmedHtml = renderToStaticMarkup(
-      <TinjauanView
-        hasReports
-        eventsAnalysis={analyzeEvents(reports, confirmedRules)}
-        matchingAnalysis={confirmed}
-        initialTab="resolved"
-      />,
-    );
+    const confirmedHtml = renderDecisions({
+      hasReports: true,
+      eventsAnalysis: analyzeEvents(reports, confirmedRules),
+      matchingAnalysis: confirmed,
+      initialTab: 'resolved',
+    });
     expect(confirmedHtml).toContain('Decided (1)');
     expect(confirmedHtml).toContain('GoPay-Gojek');
     expect(confirmedHtml).toContain('GoFood · Toko Contoh · Rp78.500,00');
@@ -391,14 +489,12 @@ describe('Pencocokan GoPay-Gojek #10', () => {
       '2026-12-22T04:01:00.000Z',
     );
     const separated = analyzeMatching(reports, separatedRules);
-    const separatedHtml = renderToStaticMarkup(
-      <TinjauanView
-        hasReports
-        eventsAnalysis={analyzeEvents(reports, separatedRules)}
-        matchingAnalysis={separated}
-        initialTab="resolved"
-      />,
-    );
+    const separatedHtml = renderDecisions({
+      hasReports: true,
+      eventsAnalysis: analyzeEvents(reports, separatedRules),
+      matchingAnalysis: separated,
+      initialTab: 'resolved',
+    });
     expect(separatedHtml).toContain('Payment and order separated.');
   });
 

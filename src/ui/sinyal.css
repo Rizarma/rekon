@@ -324,6 +324,11 @@ body.sinyal-mode {
   .sy-rail__item span {
     max-width: none;
   }
+
+  .sy-rail__item .sy-nav-badge {
+    margin-top: 0;
+    margin-left: auto;
+  }
 }
 
 /* Topbar ------------------------------------------------------------- */
@@ -411,50 +416,26 @@ body.sinyal-mode {
   width: 176px;
 }
 
-.sy-inbox-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 10px 0 12px;
-  border: 1px solid var(--sy-line);
-  border-radius: 8px;
-  background-color: rgba(255, 255, 255, 0.035);
-  color: var(--sy-text);
-  font-family: var(--sy-font);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  transition:
-    border-color 0.16s ease,
-    background-color 0.16s ease;
-}
-
-@media (hover: hover) {
-  .sy-inbox-btn:hover {
-    border-color: var(--sy-line-strong);
-    background-color: rgba(255, 255, 255, 0.06);
-  }
-}
-
-.sy-inbox-btn svg {
-  color: #a6b0bb;
-}
-
-.sy-count {
+.sy-rail__item .sy-nav-badge {
   display: inline-grid;
   place-items: center;
   min-width: 20px;
-  height: 20px;
+  max-width: none;
+  height: 18px;
+  margin-top: 4px;
   padding: 0 5px;
-  border-radius: 6px;
+  border-radius: 99px;
   background-color: var(--sy-accent);
   color: var(--sy-accent-ink);
   font-family: var(--sy-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 18px;
+}
+
+.sy-rail__item.is-active .sy-nav-badge {
+  background-color: var(--sy-accent-ink);
+  color: var(--sy-accent);
 }
 
 /* Content & shared panels ------------------------------------------- */
@@ -1590,15 +1571,6 @@ body.sinyal-mode {
     height: 36px;
   }
 
-  .sy-top .sy-inbox-btn {
-    grid-column: 2;
-    grid-row: 1;
-    gap: 6px;
-    height: 36px;
-    padding: 0 9px 0 10px;
-    font-size: 12px;
-  }
-
   .sy-content {
     gap: 12px;
     padding: 13px 13px 18px;
@@ -1768,6 +1740,7 @@ body.sinyal-mode {
   }
 
   .sy-bottomnav__item {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1789,6 +1762,24 @@ body.sinyal-mode {
   .sy-bottomnav__item:focus-visible {
     outline: 2px solid var(--sy-accent);
     outline-offset: -2px;
+  }
+
+  .sy-bottomnav__item .sy-nav-badge {
+    position: absolute;
+    top: 5px;
+    right: calc(50% - 26px);
+    display: inline-grid;
+    place-items: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 99px;
+    background-color: var(--sy-accent);
+    color: var(--sy-accent-ink);
+    font-family: var(--sy-mono);
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 16px;
   }
 }
 

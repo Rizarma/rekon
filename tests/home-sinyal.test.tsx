@@ -301,7 +301,7 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).toContain('internal transfers are excluded from cash flow');
   });
 
-  it('memakai label Inggris, tautan ke laporan/transaksi/Review, dan CSS tanpa gradient', () => {
+  it('memakai label Inggris, tautan ke laporan/transaksi/keputusan, dan CSS tanpa gradient', () => {
     const data = buildHomeData(twoMonthReports());
     const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
 
@@ -310,7 +310,6 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
       'Cashflow',
       'Transactions',
       'Reports',
-      'Reviews',
       'Net cash flow',
       'Cash in',
       'Cash out',
@@ -346,7 +345,8 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).toContain('href="cashflow"');
     expect(html).toContain('href="transactions"');
     expect(html).toContain('href="reports"');
-    expect(html).toContain('href="reviews"');
+    expect(html).not.toContain('href="reviews"');
+    expect(html).not.toContain('sy-inbox-btn');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('aria-label="Primary navigation"');
 
@@ -556,7 +556,8 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     expect(html).toContain('Affected files: kartu-contoh.pdf');
     expect(html).toContain('Add a report');
     expect(html).toContain('View source reports');
-    expect(html).toContain('Open Review');
+    expect(html).toContain('Open decisions');
+    expect(html).toContain('href="transactions?mode=decisions"');
 
     const css = readFileSync(new URL('../src/ui/sinyal.css', import.meta.url), 'utf8');
     expect(css).toMatch(/\.rk--sinyal \.sy-provisional \{[\s\S]*?margin-left: auto;/);
@@ -606,7 +607,7 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     expect(emptyHtml).toContain('Some days in this period have no statement data yet.');
     expect(emptyHtml).toContain('Add a report');
     expect(emptyHtml).not.toContain('View source reports');
-    expect(emptyHtml).not.toContain('Open Review');
+    expect(emptyHtml).not.toContain('Open decisions');
 
     const cardReportsData = cardReports();
     const cardEvents = analyzeEvents(cardReportsData, emptyRules()).events;
@@ -650,7 +651,7 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
       octoberHtml.indexOf('</section>', octoberHtml.indexOf('data-provisional')),
     );
     expect(octoberProvisional).not.toContain('Add a report');
-    expect(octoberProvisional).not.toContain('Open Review');
+    expect(octoberProvisional).not.toContain('Open decisions');
   });
 
   it('menerjemahkan semua jenis alasan dan menampilkan aksi tinjauan untuk keputusan tertunda', () => {
@@ -690,23 +691,25 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
       'A card repayment is recorded in Cash out, but the card purchase details aren&#x27;t available yet',
       '2 possible duplicates still need review. Each is counted separately for now.',
       '1 GoPay-Gojek match still needs review.',
-      '2 outgoing transfers are not marked yet and appear as Needs review in cash flow.',
+      '2 outgoing transfers are still unmarked; open Needs decision to classify them.',
       'Affected files: contoh-selisih.pdf',
       'Add a report',
       'View source reports',
-      'Open Review',
-      'href="reviews"',
+      'Open decisions',
+      'href="transactions?mode=decisions"',
       'href="reports"',
     ]) {
       expect(html).toContain(text);
     }
-    expect(html).toContain('aria-label="Reviews, 3 pending"');
+    expect(html).toContain('aria-label="Transactions, 3 pending decisions"');
+    expect(html).toContain('class="sy-nav-badge" aria-hidden="true">3</span>');
+    expect(html).not.toContain('href="reviews"');
     expect(html).not.toContain('Hasil sementara');
     expect(html).not.toContain('Pelunasan kartu tercatat');
     expect(html).not.toContain('kandidat duplikat');
   });
 
-  it('mengaitkan transfer keluar yang belum ditandai dengan tautan ke Review', () => {
+  it('mengaitkan transfer keluar yang belum ditandai dengan tautan ke Needs decision', () => {
     const reports = [
       report('bank-des', 'bank-desember.pdf', [
         statement([row('2026-12-10', -rp(100_000), 'TRANSFER KE REK-CONTOH-99', 'transfer')]),
@@ -720,9 +723,12 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
     );
     const html = renderHome(data);
     expect(html).toContain('data-provisional="true"');
-    expect(html).toContain('1 outgoing transfer is not marked yet');
-    expect(html).toContain('Open Review');
-    expect(html).toContain('href="reviews"');
+    expect(html).toContain(
+      '1 outgoing transfer is still unmarked; open Needs decision to classify it.',
+    );
+    expect(html).toContain('Open decisions');
+    expect(html).toContain('href="transactions?mode=decisions"');
+    expect(html).not.toContain('href="reviews"');
   });
 
   it('menyediakan tautan transaksi dengan konteks yang didukung Rekon', () => {

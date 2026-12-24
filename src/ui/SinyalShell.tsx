@@ -1,7 +1,7 @@
-import { ChartColumn, House, Inbox, ReceiptText, Waypoints } from 'lucide-react';
+import { ChartColumn, House, ReceiptText, Waypoints } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-export type AppView = 'laporan' | 'tinjauan' | 'transaksi' | 'ringkasan' | 'peta';
+export type AppView = 'laporan' | 'transaksi' | 'ringkasan' | 'peta';
 
 export function SvgIcon({
   children,
@@ -112,15 +112,24 @@ export function SinyalShell({
             <nav className="sy-rail__nav" aria-label="Primary navigation">
               {NAV_ITEMS.map(({ view: itemView, href, label, icon: Icon }) => {
                 const active = itemView === view;
+                const showBadge = itemView === 'transaksi' && pendingReview > 0;
                 return (
                   <a
                     key={href}
                     className={`sy-rail__item${active ? ' is-active' : ''}`}
                     href={href}
                     aria-current={active ? 'page' : undefined}
+                    aria-label={
+                      showBadge ? `Transactions, ${pendingReview} pending decisions` : undefined
+                    }
                   >
                     <Icon size={20} strokeWidth={2} aria-hidden="true" />
                     <span>{label}</span>
+                    {showBadge && (
+                      <span className="sy-nav-badge" aria-hidden="true">
+                        {badgeText}
+                      </span>
+                    )}
                   </a>
                 );
               })}
@@ -140,22 +149,7 @@ export function SinyalShell({
                 </h1>
               </div>
             </div>
-            <div className="sy-top__tools">
-              {topTools}
-              <a
-                className="sy-inbox-btn"
-                href="reviews"
-                aria-label={pendingReview > 0 ? `Reviews, ${pendingReview} pending` : 'Reviews'}
-              >
-                <Inbox size={16} strokeWidth={2} aria-hidden="true" />
-                <span>Reviews</span>
-                {pendingReview > 0 && (
-                  <span className="sy-count" aria-hidden="true">
-                    {badgeText}
-                  </span>
-                )}
-              </a>
-            </div>
+            <div className="sy-top__tools">{topTools}</div>
             {view !== 'ringkasan' && <div className="sy-top__mobile-title">{title}</div>}
           </header>
 
@@ -170,15 +164,24 @@ export function SinyalShell({
       <nav className="sy-bottomnav" aria-label="Primary navigation">
         {NAV_ITEMS.map(({ view: itemView, href, label, icon: Icon }) => {
           const active = itemView === view;
+          const showBadge = itemView === 'transaksi' && pendingReview > 0;
           return (
             <a
               key={href}
               className={`sy-bottomnav__item${active ? ' is-active' : ''}`}
               href={href}
               aria-current={active ? 'page' : undefined}
+              aria-label={
+                showBadge ? `Transactions, ${pendingReview} pending decisions` : undefined
+              }
             >
               <Icon size={19} strokeWidth={2} aria-hidden="true" />
               <span>{label}</span>
+              {showBadge && (
+                <span className="sy-nav-badge" aria-hidden="true">
+                  {badgeText}
+                </span>
+              )}
             </a>
           );
         })}

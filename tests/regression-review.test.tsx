@@ -945,7 +945,9 @@ describe('Regresi review: standar dan polish', () => {
     );
     expect(html).toContain('Home');
     expect(html).toContain('Cashflow');
+    expect(html).toContain('Transactions');
     expect(html).toContain('Reports');
-    expect(html).toContain('Reviews');
+    expect(html).not.toContain('Reviews');
+    expect(html).not.toContain('sy-inbox-btn');
   });
 });

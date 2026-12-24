@@ -234,7 +234,7 @@ export function FlowDrawer({
         <div className="flow-drawer-actions">
           {link.kind === 'needs-review' && onOpenReview ? (
             <button type="button" className="sy-btn sy-btn--primary" onClick={onOpenReview}>
-              Open transfer in Reviews
+              Open transfer in Transactions
             </button>
           ) : (
             <button type="button" className="sy-btn" onClick={onClose}>

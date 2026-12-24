@@ -624,13 +624,18 @@ async function main() {
     assert.equal(await page.evaluate(() => window.location.hash), '');
     await page.waitForSelector('[data-empty-state="no-reports"]');
     assert.equal(await page.locator('.sy-top__copy .sy-eyebrow').count(), 0);
-    const railLabels = await textList(page.locator('.sy-rail__item span'));
+    const railLabels = await textList(page.locator('.sy-rail__item > span:first-of-type'));
     assert.deepEqual(railLabels, ['Home', 'Cashflow', 'Transactions', 'Reports']);
     assert.equal(
       await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
       './',
     );
-    assert.equal(normalize(await page.locator('.sy-inbox-btn').innerText()), 'Reviews');
+    assert.equal(await page.locator('.sy-inbox-btn').count(), 0);
+    assert.equal(await page.locator('.sy-nav-badge').count(), 0);
+    assert.equal(
+      await page.locator('.sy-rail__item[href="transactions"]').getAttribute('aria-label'),
+      null,
+    );
     assert.equal(await page.locator('.sy-bottomnav').isVisible(), false);
 
     await page.locator('[data-empty-state="no-reports"] a.sy-btn--primary').click();
@@ -692,6 +697,117 @@ async function main() {
       await page.waitForSelector('#laporan-heading');
       await waitForIdle(page);
     }
+
+    // Transactions default, tab URL replacement, and Back/Forward across pages.
+    await page.goto(reportsUrl, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#laporan-heading');
+    await waitForIdle(page);
+    await page.locator('.sy-rail__item[href="transactions"]').click();
+    await page.waitForSelector('#transaksi-heading');
+    assert.equal(await page.evaluate(() => window.location.pathname), '/transactions');
+    assert.equal(await page.evaluate(() => window.location.search), '');
+    assert.equal(
+      await page.locator('#transactions-mode-table').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(await page.locator('#transactions-panel-table').count(), 1);
+    const tabHistoryLength = await page.evaluate(() => window.history.length);
+    await page.locator('#transactions-mode-decision').click();
+    await page.waitForSelector('#transactions-panel-decision');
+    assert.equal(await page.evaluate(() => window.location.search), '?mode=decisions');
+    assert.equal(
+      await page.locator('#transactions-mode-decision').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(await page.locator('#review-tab-pending').getAttribute('aria-selected'), 'true');
+    assert.equal(await page.evaluate(() => window.history.length), tabHistoryLength);
+    await page.locator('#transactions-mode-table').click();
+    await page.waitForSelector('#transactions-panel-table');
+    assert.equal(await page.evaluate(() => window.location.search), '');
+    assert.equal(await page.evaluate(() => window.history.length), tabHistoryLength);
+    await page.evaluate(() => window.history.back());
+    await page.waitForSelector('#laporan-heading');
+    assert.equal(await page.evaluate(() => window.location.pathname), '/reports');
+    await page.evaluate(() => window.history.forward());
+    await page.waitForSelector('#transaksi-heading');
+    assert.equal(await page.evaluate(() => window.location.pathname), '/transactions');
+    assert.equal(
+      await page.locator('#transactions-mode-table').getAttribute('aria-selected'),
+      'true',
+    );
+
+    for (const legacyPath of ['reviews', 'tinjauan', '#/reviews', '#/tinjauan']) {
+      await page.goto(new URL(legacyPath, url).href, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#transaksi-heading');
+      assert.equal(
+        await page.evaluate(() => window.location.pathname),
+        '/transactions',
+        legacyPath,
+      );
+      assert.equal(
+        await page.evaluate(() => window.location.search),
+        '?mode=decisions',
+        legacyPath,
+      );
+      assert.equal(await page.evaluate(() => window.location.hash), '', legacyPath);
+      assert.equal(normalize(await page.locator('#transaksi-heading').innerText()), 'Transactions');
+      assert.equal(await page.locator('#tinjauan-heading').count(), 0);
+      assert.equal(await page.locator('.sy-inbox-btn').count(), 0);
+      assert.equal(
+        await page.locator('#transactions-mode-decision').getAttribute('aria-selected'),
+        'true',
+      );
+      assert.equal(await page.locator('#review-tab-pending').getAttribute('aria-selected'), 'true');
+      assert.equal(
+        await page.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+        'transactions',
+      );
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('#transactions-panel-decision');
+      assert.equal(await page.evaluate(() => window.location.search), '?mode=decisions');
+      assert.equal(
+        await page.locator('#transactions-mode-decision').getAttribute('aria-selected'),
+        'true',
+      );
+    }
+
+    // A legacy Reviews navigation is replaced in history, so Back returns to Reports.
+    await page.goto(reportsUrl, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#laporan-heading');
+    await waitForIdle(page);
+    await page.goto(new URL('reviews', url).href, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#transactions-panel-decision');
+    await page.evaluate(() => window.history.back());
+    await page.waitForSelector('#laporan-heading');
+    assert.equal(await page.evaluate(() => window.location.pathname), '/reports');
+
+    // Reports keeps its zero-count decision action disabled.
+    const zeroPending = await newTrackedPage(browser, { width: 1200, height: 900 });
+    const zeroPendingPage = zeroPending.page;
+    await zeroPendingPage.goto(reportsUrl, { waitUntil: 'networkidle' });
+    await waitForIdle(zeroPendingPage);
+    await zeroPendingPage
+      .locator('#pdf-input')
+      .setInputFiles([path.join(workDir, 'gopay-sintetis.pdf')]);
+    await waitForCards(zeroPendingPage, 1);
+    await waitForIdle(zeroPendingPage);
+    const zeroStrip = zeroPendingPage.locator('.sy-next-step');
+    await zeroStrip.waitFor({ state: 'visible' });
+    assert.match(normalize(await zeroStrip.innerText()), /0 need decision/);
+    const zeroDecisionButton = zeroStrip.locator('button', { hasText: 'Needs decision (0)' });
+    assert.equal(await zeroDecisionButton.count(), 1);
+    assert.equal(await zeroDecisionButton.isDisabled(), true);
+    assert.equal(await zeroDecisionButton.getAttribute('title'), 'Nothing needs decision.');
+    assert.equal(await zeroStrip.locator('a[href="transactions?mode=decisions"]').count(), 0);
+    assert.equal(await zeroPendingPage.locator('.sy-nav-badge').count(), 0);
+    assert.equal(
+      await zeroPendingPage
+        .locator('.sy-rail__item[href="transactions"]')
+        .getAttribute('aria-label'),
+      null,
+    );
+    assertCleanRuntime(zeroPending.tracker, zeroPending.cspViolations, origin, 'Zero pending flow');
+    await zeroPending.context.close();
 
     /* ---------- Desktop: import synthetic batch ---------- */
     const batchFiles = [
@@ -937,7 +1053,7 @@ async function main() {
     );
     assert.match(provisionalPanelText, /Some figures may still change/);
     assert.match(provisionalPanelText, /Affected files:/);
-    assert.match(provisionalPanelText, /View source reports|Add a report|Open Review/);
+    assert.match(provisionalPanelText, /View source reports|Add a report|Open decisions/);
     const provisionalPanelPosition = await page
       .locator('.sy-provisional__panel')
       .evaluate((node) => {
@@ -1430,7 +1546,7 @@ async function main() {
     assertCleanRuntime(desktop.tracker, desktop.cspViolations, origin, 'Desktop flow');
     await desktop.context.close();
 
-    /* ---------- Reviews desktop: three candidates, decisions, undo, remembered account ---------- */
+    /* ---------- Decisions desktop: entry points, modes, three candidates, undo, remembered account ---------- */
     const reviews = await newTrackedPage(browser, { width: 1440, height: 1000 });
     const reviewsPage = reviews.page;
     await reviewsPage.goto(reportsUrl, { waitUntil: 'networkidle' });
@@ -1449,39 +1565,125 @@ async function main() {
     await waitForCards(reviewsPage, 4);
     await waitForIdle(reviewsPage);
     assert.equal(await reviewsPage.locator('.estimate-card').count(), 1);
-    const pendingCountText = normalize(await reviewsPage.locator('.sy-count').innerText());
+
+    const transactionsNav = reviewsPage.locator('.sy-rail__item[href="transactions"]');
+    const pendingCountText = normalize(await transactionsNav.locator('.sy-nav-badge').innerText());
     const pendingCountNumber = Number(pendingCountText);
-    assert.ok(pendingCountNumber > 0, 'Reviews badge should show pending candidates.');
+    assert.ok(pendingCountNumber > 0, 'Transactions badge should show pending candidates.');
     assert.equal(
-      await reviewsPage.locator('.sy-inbox-btn').getAttribute('aria-label'),
-      `Reviews, ${pendingCountNumber} pending`,
+      await transactionsNav.getAttribute('aria-label'),
+      `Transactions, ${pendingCountNumber} pending decisions`,
     );
-    assert.equal(await reviewsPage.locator('.sy-count').getAttribute('aria-hidden'), 'true');
-    await reviewsPage.locator('.sy-inbox-btn').click();
-    await reviewsPage.waitForSelector('#tinjauan-heading');
-    await reviewsPage.waitForSelector('.review-card');
-    assert.equal(normalize(await reviewsPage.locator('#tinjauan-heading').innerText()), 'Reviews');
+    assert.equal(
+      await transactionsNav.locator('.sy-nav-badge').getAttribute('aria-hidden'),
+      'true',
+    );
+    assert.equal(await reviewsPage.locator('.sy-inbox-btn').count(), 0);
+    assert.equal(await reviewsPage.locator('.sy-top .sy-inbox-btn').count(), 0);
+
+    const reportsDecisionsLink = reviewsPage.locator('.sy-next-step a', {
+      hasText: `Needs decision (${pendingCountNumber})`,
+    });
+    assert.equal(await reportsDecisionsLink.getAttribute('href'), 'transactions?mode=decisions');
     assert.match(
-      normalize(await reviewsPage.locator('.sy-page-lead').innerText()),
-      /Check the evidence before merging, matching, or marking transfers\./,
+      normalize(await reviewsPage.locator('.sy-next-step').innerText()),
+      /need decision/,
+    );
+    await reportsDecisionsLink.click();
+    await reviewsPage.waitForSelector('#transaksi-heading');
+    await reviewsPage.waitForSelector('.review-card');
+    assert.equal(await reviewsPage.evaluate(() => window.location.pathname), '/transactions');
+    assert.equal(await reviewsPage.evaluate(() => window.location.search), '?mode=decisions');
+    assert.equal(await reviewsPage.locator('#tinjauan-heading').count(), 0);
+    assert.equal(
+      normalize(await reviewsPage.locator('#transaksi-heading').innerText()),
+      'Transactions',
     );
     assert.equal(
-      normalize(await reviewsPage.locator('.sy-page-sub').innerText()),
-      'Decisions are saved in this browser.',
+      normalize(await reviewsPage.locator('.sy-page-lead').innerText()),
+      'Every transaction Rekon counts, with source evidence and pending decisions you can resolve.',
+    );
+    assert.equal(
+      await reviewsPage.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+      'transactions',
+    );
+    assert.equal(await reviewsPage.locator('.sy-inbox-btn').count(), 0);
+    assert.equal(
+      await reviewsPage
+        .locator('.sy-rail__item[aria-label$="pending decisions"]')
+        .getAttribute('aria-label'),
+      `Transactions, ${pendingCountNumber} pending decisions`,
+    );
+
+    // Main tabs: names, selected state, associated panels, disabled filters, and explanation.
+    assert.equal(
+      await reviewsPage.locator('[role="tablist"][aria-label="Transaction views"]').count(),
+      1,
+    );
+    assert.equal(
+      await reviewsPage.locator('#transactions-mode-decision').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      await reviewsPage.locator('#transactions-mode-decision').getAttribute('aria-controls'),
+      'transactions-panel-decision',
+    );
+    assert.equal(
+      await reviewsPage.locator('#transactions-panel-decision').getAttribute('role'),
+      'tabpanel',
+    );
+    assert.equal(
+      await reviewsPage.locator('#transactions-panel-decision').getAttribute('aria-labelledby'),
+      'transactions-mode-decision',
+    );
+    assert.equal(
+      await reviewsPage.locator('[role="tablist"][aria-label="Decision views"]').count(),
+      1,
+    );
+    assert.equal(
+      normalize(await reviewsPage.locator('#review-tab-pending').innerText()),
+      `Pending (${pendingCountNumber})`,
+    );
+    assert.equal(
+      normalize(await reviewsPage.locator('#review-tab-resolved').innerText()),
+      'Decided (0)',
+    );
+    assert.equal(
+      await reviewsPage.locator('#review-tab-pending').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      await reviewsPage.locator('#review-tab-pending').getAttribute('aria-controls'),
+      'review-panel-pending',
+    );
+    assert.equal(
+      await reviewsPage.locator('#review-panel-pending').getAttribute('aria-labelledby'),
+      'review-tab-pending',
+    );
+    assert.deepEqual(
+      await textList(
+        reviewsPage.locator('#transactions-panel-decision .sy-filterbar .sy-filter-label'),
+      ),
+      ['Month', 'Currency', 'Project tag'],
+    );
+    for (const selector of [
+      '#filter-month',
+      '#filter-currency',
+      '#filter-project',
+      '#transactions-panel-decision button[aria-label="Previous month"]',
+      '#transactions-panel-decision button[aria-label="Next month"]',
+    ]) {
+      assert.equal(await reviewsPage.locator(selector).isDisabled(), true, `${selector} disabled`);
+    }
+    assert.equal(
+      normalize(await reviewsPage.locator('.sy-decision-note').innerText()),
+      'Decisions apply to all loaded reports, not only the selected month.',
     );
     assert.deepEqual(await textList(reviewsPage.locator('.review-section-head h2')), [
       'Possible duplicate transactions',
       'GoPay and Gojek matches',
       'Transfers to review',
     ]);
-    const pendingTabBefore = normalize(
-      await reviewsPage.locator('#review-tab-pending').innerText(),
-    );
-    assert.match(pendingTabBefore, /^Needs review \(\d+\)$/);
-    assert.equal(
-      normalize(await reviewsPage.locator('#review-tab-resolved').innerText()),
-      'Decided (0)',
-    );
     assert.match(
       normalize(await reviewsPage.locator('.review-card-list').first().innerText()).toLowerCase(),
       /possible duplicate transaction/,
@@ -1499,40 +1701,115 @@ async function main() {
       'Remember destination',
       'Not an internal transfer',
     ]) {
-      assert.ok(reviewsText.includes(snippet), `Reviews queue should contain: ${snippet}`);
+      assert.ok(reviewsText.includes(snippet), `Decision queue should contain: ${snippet}`);
     }
-    await assertNoHorizontalOverflow(reviewsPage, 'Desktop Reviews');
-    await assertNoGradients(reviewsPage, 'Desktop Reviews');
-    await assertContrast(reviewsPage, 'Desktop Reviews');
+    await assertNoHorizontalOverflow(reviewsPage, 'Desktop decisions');
+    await assertNoGradients(reviewsPage, 'Desktop decisions');
+    await assertContrast(reviewsPage, 'Desktop decisions');
     await reviewsPage.screenshot({
-      path: path.join(workDir, 'rekon-reviews-desktop.png'),
+      path: path.join(workDir, 'rekon-decisions-desktop.png'),
       fullPage: true,
     });
 
+    // Main tab keyboard navigation with wrap, Home, End, and no extra history entries.
+    const decisionHistoryLength = await reviewsPage.evaluate(() => window.history.length);
+    await reviewsPage.locator('#transactions-mode-decision').focus();
+    await reviewsPage.keyboard.press('ArrowLeft');
+    await reviewsPage.waitForSelector('#transactions-panel-table');
+    assert.equal(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'transactions-mode-table',
+    );
+    assert.equal(await reviewsPage.evaluate(() => window.location.search), '');
+    assert.equal(await reviewsPage.evaluate(() => window.history.length), decisionHistoryLength);
+    await reviewsPage.keyboard.press('End');
+    await reviewsPage.waitForSelector('#transactions-panel-decision');
+    assert.equal(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'transactions-mode-decision',
+    );
+    assert.equal(await reviewsPage.evaluate(() => window.location.search), '?mode=decisions');
+    await reviewsPage.keyboard.press('Home');
+    await reviewsPage.waitForSelector('#transactions-panel-table');
+    assert.equal(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'transactions-mode-table',
+    );
+    await reviewsPage.keyboard.press('ArrowRight');
+    await reviewsPage.waitForSelector('#transactions-panel-decision');
+    assert.equal(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'transactions-mode-decision',
+    );
+    assert.equal(await reviewsPage.evaluate(() => window.history.length), decisionHistoryLength);
+
+    // Decision sub-tab keyboard navigation.
     await reviewsPage.locator('#review-tab-pending').focus();
     await reviewsPage.keyboard.press('ArrowRight');
+    await reviewsPage.waitForSelector('#review-panel-resolved');
+    assert.equal(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'review-tab-resolved',
+    );
+    assert.equal(
+      await reviewsPage.locator('#review-tab-resolved').getAttribute('aria-selected'),
+      'true',
+    );
+    await reviewsPage.keyboard.press('Home');
+    await reviewsPage.waitForSelector('#review-panel-pending');
+    assert.equal(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'review-tab-pending',
+    );
+    await reviewsPage.keyboard.press('End');
+    await reviewsPage.waitForSelector('#review-panel-resolved');
     assert.equal(
       await reviewsPage.evaluate(() => document.activeElement?.id),
       'review-tab-resolved',
     );
     await reviewsPage.keyboard.press('ArrowLeft');
+    await reviewsPage.waitForSelector('#review-panel-pending');
     assert.equal(
       await reviewsPage.evaluate(() => document.activeElement?.id),
       'review-tab-pending',
     );
 
+    const activeReviewState = () =>
+      reviewsPage.evaluate(() => {
+        const active = document.activeElement;
+        if (!(active instanceof HTMLElement)) return null;
+        return {
+          tag: active.tagName,
+          id: active.id,
+          className: active.className,
+          text: (active.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          disabled: 'disabled' in active ? Boolean(active.disabled) : false,
+        };
+      });
+
+    // Merge a duplicate: badge count drops, focus moves to the next action, then undo restores it.
     const duplicateSection = reviewsPage.locator('.review-section', {
       has: reviewsPage.locator('#duplicate-section-title'),
     });
     const duplicateCard = duplicateSection.locator('.review-card').first();
-    await assertContrast(reviewsPage, 'Desktop Reviews duplicate card');
+    await assertContrast(reviewsPage, 'Desktop decisions duplicate card');
     await duplicateCard.locator('.sy-btn--primary', { hasText: 'Merge' }).click();
     await reviewsPage.waitForFunction(() =>
       document.querySelector('#results-live')?.textContent?.includes('Transactions merged.'),
     );
-    await reviewsPage
-      .locator('.review-section', { hasText: 'Possible duplicate transactions' })
-      .waitFor({ state: 'hidden' });
+    await duplicateSection.waitFor({ state: 'hidden' });
+    assert.equal(
+      normalize(await transactionsNav.locator('.sy-nav-badge').innerText()),
+      String(pendingCountNumber - 1),
+    );
+    assert.equal(
+      await transactionsNav.getAttribute('aria-label'),
+      `Transactions, ${pendingCountNumber - 1} pending decisions`,
+    );
+    const afterMergeFocus = await activeReviewState();
+    assert.ok(afterMergeFocus);
+    assert.match(afterMergeFocus.className, /review-primary/);
+    assert.equal(afterMergeFocus.disabled, false);
     await reviewsPage.locator('#review-tab-resolved').click();
     const duplicateResolved = reviewsPage.locator('.resolved-item', { hasText: 'Duplicate' });
     await duplicateResolved.waitFor({ state: 'visible' });
@@ -1542,11 +1819,17 @@ async function main() {
     );
     await duplicateResolved.locator('button', { hasText: 'Undo' }).click();
     await duplicateResolved.waitFor({ state: 'hidden' });
+    const afterUndoFocus = await activeReviewState();
+    assert.ok(afterUndoFocus);
+    assert.notEqual(afterUndoFocus.tag, 'BODY');
     await reviewsPage.locator('#review-tab-pending').click();
-    await reviewsPage
-      .locator('.review-section', { hasText: 'Possible duplicate transactions' })
-      .waitFor({ state: 'visible' });
+    await duplicateSection.waitFor({ state: 'visible' });
+    assert.equal(
+      normalize(await transactionsNav.locator('.sy-nav-badge').innerText()),
+      String(pendingCountNumber),
+    );
 
+    // Confirm a match, undo, then separate it.
     const matchSection = reviewsPage.locator('.review-section', {
       has: reviewsPage.locator('#match-section-title'),
     });
@@ -1557,6 +1840,13 @@ async function main() {
       document.querySelector('#results-live')?.textContent?.includes('Payment and order matched.'),
     );
     await matchSection.waitFor({ state: 'hidden' });
+    assert.equal(
+      normalize(await transactionsNav.locator('.sy-nav-badge').innerText()),
+      String(pendingCountNumber - 1),
+    );
+    const afterMatchFocus = await activeReviewState();
+    assert.ok(afterMatchFocus);
+    assert.match(afterMatchFocus.className, /review-primary/);
     await reviewsPage.locator('#review-tab-resolved').click();
     const matchResolved = reviewsPage.locator('.resolved-item', { hasText: 'GoPay-Gojek' });
     await matchResolved.waitFor({ state: 'visible' });
@@ -1579,12 +1869,17 @@ async function main() {
         ?.textContent?.includes('Payment and order separated.'),
     );
     await matchSection.waitFor({ state: 'hidden' });
+    assert.equal(
+      normalize(await transactionsNav.locator('.sy-nav-badge').innerText()),
+      String(pendingCountNumber - 1),
+    );
     await reviewsPage.locator('#review-tab-resolved').click();
     const separatedResolved = reviewsPage.locator('.resolved-item', { hasText: 'GoPay-Gojek' });
     await separatedResolved.waitFor({ state: 'visible' });
     assert.match(normalize(await separatedResolved.innerText()), /Payment and order separated\./);
     await reviewsPage.locator('#review-tab-pending').click();
 
+    // Remember a transfer destination, then forget it in Reports.
     const transferSection = reviewsPage.locator('.review-section', {
       has: reviewsPage.locator('#transfer-section-title'),
     });
@@ -1624,6 +1919,10 @@ async function main() {
         ?.textContent?.includes('Destination account remembered.'),
     );
     await transferSection.waitFor({ state: 'hidden' });
+    assert.equal(
+      normalize(await transactionsNav.locator('.sy-nav-badge').innerText()),
+      String(pendingCountNumber - 2),
+    );
 
     await reviewsPage.locator('.sy-rail__item[href="reports"]').click();
     await reviewsPage.waitForSelector('#laporan-heading');
@@ -1650,9 +1949,61 @@ async function main() {
     await reviewsPage
       .locator('.stored-rules-panel', { hasText: 'No remembered destination accounts yet.' })
       .waitFor();
-    await reviewsPage.locator('.sy-inbox-btn').click();
-    await reviewsPage.waitForSelector('#tinjauan-heading');
+    assert.equal(
+      normalize(await transactionsNav.locator('.sy-nav-badge').innerText()),
+      String(pendingCountNumber - 1),
+    );
+
+    // Navigation link opens the ledger by default; the shortcut opens decisions and focuses its tab.
+    await reviewsPage.locator('.sy-rail__item[href="transactions"]').click();
+    await reviewsPage.waitForSelector('#transaksi-heading');
+    await reviewsPage.waitForSelector('#transactions-panel-table');
+    assert.equal(await reviewsPage.evaluate(() => window.location.pathname), '/transactions');
+    assert.equal(await reviewsPage.evaluate(() => window.location.search), '');
+    assert.equal(
+      await reviewsPage.locator('#transactions-mode-table').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      await reviewsPage.locator('#filter-kind option[value="perlu-ditinjau"]').count(),
+      0,
+    );
+    await reviewsPage.selectOption('#filter-kind', 'pengeluaran');
+    const ledgerKindBefore = await reviewsPage.inputValue('#filter-kind');
+    const ledgerFiltersBefore = await reviewsPage.evaluate(() => ({
+      month: document.getElementById('filter-month')?.value ?? '',
+      currency: document.getElementById('filter-currency')?.value ?? '',
+      project: document.getElementById('filter-project')?.value ?? '',
+    }));
+    const shortcut = reviewsPage.locator('.sy-decision-shortcut');
+    assert.equal(
+      normalize(await shortcut.innerText()),
+      `Needs decision (${pendingCountNumber - 1})`,
+    );
+    await shortcut.click();
+    await reviewsPage.waitForSelector('#transactions-panel-decision');
+    assert.equal(await reviewsPage.evaluate(() => window.location.search), '?mode=decisions');
+    assert.equal(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'transactions-mode-decision',
+    );
+    assert.deepEqual(
+      await reviewsPage.evaluate(() => ({
+        month: document.getElementById('filter-month')?.value ?? '',
+        currency: document.getElementById('filter-currency')?.value ?? '',
+        project: document.getElementById('filter-project')?.value ?? '',
+      })),
+      ledgerFiltersBefore,
+    );
+    await reviewsPage.locator('#transactions-mode-table').click();
+    await reviewsPage.waitForSelector('#transactions-panel-table');
+    assert.equal(await reviewsPage.inputValue('#filter-kind'), ledgerKindBefore);
+    await reviewsPage.selectOption('#filter-kind', 'semua');
+    await reviewsPage.locator('#transactions-mode-decision').click();
+    await reviewsPage.waitForSelector('#transactions-panel-decision');
     await reviewsPage.waitForSelector('.review-card');
+
+    // Mark once, edit the marking, and undo it.
     const transferCardAgain = reviewsPage
       .locator('.review-section', { has: reviewsPage.locator('#transfer-section-title') })
       .locator('.review-card')
@@ -1691,9 +2042,23 @@ async function main() {
       .locator('.review-section', { has: reviewsPage.locator('#transfer-section-title') })
       .waitFor({ state: 'visible' });
 
+    // Reload keeps decision mode; Pending is selected by default and saved history remains.
     await reviewsPage.reload({ waitUntil: 'networkidle' });
-    await reviewsPage.waitForSelector('#tinjauan-heading');
+    await reviewsPage.waitForSelector('#transaksi-heading');
     await reviewsPage.waitForSelector('#review-tab-resolved');
+    assert.equal(await reviewsPage.evaluate(() => window.location.search), '?mode=decisions');
+    assert.equal(
+      await reviewsPage.locator('#transactions-mode-decision').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      await reviewsPage.locator('#review-tab-pending').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      normalize(await reviewsPage.locator('#review-tab-pending').innerText()),
+      `Pending (${pendingCountNumber - 1})`,
+    );
     assert.equal(
       normalize(await reviewsPage.locator('#review-tab-resolved').innerText()),
       'Decided (1)',
@@ -1702,10 +2067,11 @@ async function main() {
     await reviewsPage
       .locator('.resolved-item', { hasText: 'Payment and order separated.' })
       .waitFor({ state: 'visible' });
-    await assertNoHorizontalOverflow(reviewsPage, 'Desktop Reviews reload');
-    await assertNoGradients(reviewsPage, 'Desktop Reviews reload');
-    await assertContrast(reviewsPage, 'Desktop Reviews reload');
+    await assertNoHorizontalOverflow(reviewsPage, 'Desktop decisions reload');
+    await assertNoGradients(reviewsPage, 'Desktop decisions reload');
+    await assertContrast(reviewsPage, 'Desktop decisions reload');
 
+    // Cashflow drawer: closes, opens decisions, focuses Transfers to review, and clears focus param.
     await reviewsPage.locator('.sy-rail__item[href="cashflow"]').click();
     await reviewsPage.waitForSelector('#peta-heading');
     await reviewsPage.waitForSelector('.flow-link--needs-review');
@@ -1714,15 +2080,45 @@ async function main() {
     await reviewsPage.keyboard.press('Enter');
     await reviewsPage.locator('.flow-drawer').waitFor({ state: 'visible' });
     const openReviewButton = reviewsPage.locator('.flow-drawer-actions button', {
-      hasText: 'Open transfer in Reviews',
+      hasText: 'Open transfer in Transactions',
     });
+    assert.equal(await openReviewButton.count(), 1);
     await openReviewButton.click();
-    await reviewsPage.waitForSelector('#tinjauan-heading');
+    await reviewsPage.waitForSelector('#transaksi-heading');
+    await reviewsPage.waitForSelector('#transfer-section-title');
+    await reviewsPage.waitForFunction(
+      () => document.activeElement?.id === 'transfer-section-title',
+    );
+    assert.equal(await reviewsPage.evaluate(() => window.location.pathname), '/transactions');
+    assert.equal(await reviewsPage.evaluate(() => window.location.search), '?mode=decisions');
+    assert.equal(await reviewsPage.locator('.flow-drawer').count(), 0);
+    assert.equal(
+      await reviewsPage.locator('#transactions-mode-decision').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      await reviewsPage.locator('#review-tab-pending').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      normalize(await reviewsPage.locator('#transfer-section-title').innerText()),
+      'Transfers to review',
+    );
+    await reviewsPage.reload({ waitUntil: 'networkidle' });
+    await reviewsPage.waitForSelector('#transaksi-heading');
     await reviewsPage.waitForSelector('#review-tab-pending');
-    await reviewsPage
-      .locator('.review-section', { has: reviewsPage.locator('#transfer-section-title') })
-      .waitFor({ state: 'visible' });
-    assertCleanRuntime(reviews.tracker, reviews.cspViolations, origin, 'Desktop Reviews flow');
+    assert.equal(await reviewsPage.evaluate(() => window.location.search), '?mode=decisions');
+    assert.equal(
+      await reviewsPage.locator('#transactions-mode-decision').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.notEqual(
+      await reviewsPage.evaluate(() => document.activeElement?.id),
+      'transfer-section-title',
+    );
+    await assertNoHorizontalOverflow(reviewsPage, 'Desktop decisions after transfer focus');
+    await assertContrast(reviewsPage, 'Desktop decisions after transfer focus');
+    assertCleanRuntime(reviews.tracker, reviews.cspViolations, origin, 'Desktop decisions flow');
     await reviews.context.close();
 
     /* ---------- Mobile 360px: empty, import, sheets, touch targets ---------- */
@@ -1743,7 +2139,8 @@ async function main() {
       normalize(await mobilePage.locator('.sy-top__mobile-title').innerText()),
       'Reports',
     );
-    assert.equal(await mobilePage.locator('.sy-top .sy-inbox-btn').isVisible(), true);
+    assert.equal(await mobilePage.locator('.sy-top .sy-inbox-btn').count(), 0);
+    assert.equal(await mobilePage.locator('.sy-nav-badge').count(), 0);
     await assertNoHorizontalOverflow(mobilePage, 'Mobile Reports empty');
     await assertNoGradients(mobilePage, 'Mobile Reports empty');
     await assertContrast(mobilePage, 'Mobile Reports empty');
@@ -2019,7 +2416,7 @@ async function main() {
     assertCleanRuntime(mobile.tracker, mobile.cspViolations, origin, 'Mobile flow');
     await mobile.context.close();
 
-    /* ---------- Mobile Reviews: stacked cards, tabs, full-screen remember dialog ---------- */
+    /* ---------- Mobile decisions: entry point, stacked cards, touch targets, resolution, reload ---------- */
     const mobileReviews = await newTrackedPage(browser, { width: 360, height: 800 });
     const mobileReviewsPage = mobileReviews.page;
     await mobileReviewsPage.goto(reportsUrl, { waitUntil: 'networkidle' });
@@ -2038,14 +2435,35 @@ async function main() {
     await waitForCards(mobileReviewsPage, 4);
     await waitForIdle(mobileReviewsPage);
     assert.equal(await mobileReviewsPage.locator('.estimate-card').count(), 1);
-    await mobileReviewsPage.locator('.sy-inbox-btn').click();
-    await mobileReviewsPage.waitForSelector('#tinjauan-heading');
-    await mobileReviewsPage.waitForSelector('.review-card');
-    assert.equal(
-      normalize(await mobileReviewsPage.locator('#tinjauan-heading').innerText()),
-      'Reviews',
+    assert.equal(await mobileReviewsPage.locator('.sy-inbox-btn').count(), 0);
+    const mobileTransactionsNav = mobileReviewsPage.locator(
+      '.sy-bottomnav__item[href="transactions"]',
     );
+    const mobilePendingInitial = Number(
+      normalize(await mobileTransactionsNav.locator('.sy-nav-badge').innerText()),
+    );
+    assert.equal(mobilePendingInitial, 3);
+    assert.equal(
+      await mobileTransactionsNav.getAttribute('aria-label'),
+      `Transactions, ${mobilePendingInitial} pending decisions`,
+    );
+    assert.equal(
+      await mobileTransactionsNav.locator('.sy-nav-badge').getAttribute('aria-hidden'),
+      'true',
+    );
+    await mobileReviewsPage
+      .locator('.sy-next-step a', { hasText: `Needs decision (${mobilePendingInitial})` })
+      .click();
+    await mobileReviewsPage.waitForSelector('#transaksi-heading');
+    await mobileReviewsPage.waitForSelector('.review-card');
+    assert.equal(await mobileReviewsPage.evaluate(() => window.location.pathname), '/transactions');
+    assert.equal(await mobileReviewsPage.evaluate(() => window.location.search), '?mode=decisions');
+    assert.equal(await mobileTransactionsNav.getAttribute('aria-current'), 'page');
     assert.equal(await mobileReviewsPage.locator('.sy-top__mobile-title').isVisible(), true);
+    assert.equal(
+      normalize(await mobileReviewsPage.locator('.sy-top__mobile-title').innerText()),
+      'Transactions',
+    );
     assert.equal(
       await mobileReviewsPage
         .locator('.evidence-compare')
@@ -2066,18 +2484,21 @@ async function main() {
       'rgb(22, 28, 36)',
       `Evidence page button should use the dark panel color. Got ${JSON.stringify(mobilePageButton)}`,
     );
-    await assertNoHorizontalOverflow(mobileReviewsPage, 'Mobile Reviews');
-    await assertNoGradients(mobileReviewsPage, 'Mobile Reviews');
-    await assertContrast(mobileReviewsPage, 'Mobile Reviews');
-    await assertTouchTargets(mobileReviewsPage, 'Mobile Reviews', [
+    await assertNoHorizontalOverflow(mobileReviewsPage, 'Mobile decisions');
+    await assertNoGradients(mobileReviewsPage, 'Mobile decisions');
+    await assertContrast(mobileReviewsPage, 'Mobile decisions');
+    await assertTouchTargets(mobileReviewsPage, 'Mobile decisions', [
       '.sy-tab',
       '.review-card .sy-btn',
       '.sy-bottomnav__item',
+      '.sy-filterbar .sy-select',
+      '.month-step',
     ]);
     await mobileReviewsPage.screenshot({
-      path: path.join(workDir, 'rekon-reviews-mobile.png'),
+      path: path.join(workDir, 'rekon-decisions-mobile.png'),
       fullPage: true,
     });
+
     const mobileTransferCard = mobileReviewsPage
       .locator('.review-section', { has: mobileReviewsPage.locator('#transfer-section-title') })
       .locator('.review-card')
@@ -2098,11 +2519,125 @@ async function main() {
     await assertContrast(mobileReviewsPage, 'Mobile Remember account sheet');
     await mobileRemember.locator('.dialog-actions button', { hasText: 'Cancel' }).click();
     await mobileRemember.waitFor({ state: 'hidden' });
+
+    // Resolve one candidate of each type on mobile and verify counts and badge visibility.
+    const mobileDuplicateSection = mobileReviewsPage.locator('.review-section', {
+      has: mobileReviewsPage.locator('#duplicate-section-title'),
+    });
+    await mobileDuplicateSection
+      .locator('.review-card')
+      .first()
+      .locator('.sy-btn--primary', { hasText: 'Merge' })
+      .click();
+    await mobileReviewsPage.waitForFunction(() =>
+      document.querySelector('#results-live')?.textContent?.includes('Transactions merged.'),
+    );
+    await mobileDuplicateSection.waitFor({ state: 'hidden' });
+    assert.equal(normalize(await mobileTransactionsNav.locator('.sy-nav-badge').innerText()), '2');
+    const mobileMatchSection = mobileReviewsPage.locator('.review-section', {
+      has: mobileReviewsPage.locator('#match-section-title'),
+    });
+    await mobileMatchSection
+      .locator('.review-card')
+      .first()
+      .locator('.sy-btn--primary', { hasText: 'Confirm match' })
+      .click();
+    await mobileReviewsPage.waitForFunction(() =>
+      document.querySelector('#results-live')?.textContent?.includes('Payment and order matched.'),
+    );
+    await mobileMatchSection.waitFor({ state: 'hidden' });
+    assert.equal(normalize(await mobileTransactionsNav.locator('.sy-nav-badge').innerText()), '1');
+    const mobileTransferSection = mobileReviewsPage.locator('.review-section', {
+      has: mobileReviewsPage.locator('#transfer-section-title'),
+    });
+    await mobileTransferSection
+      .locator('.review-card')
+      .first()
+      .locator('button', { hasText: 'Mark once' })
+      .click();
+    await mobileReviewsPage.waitForFunction(() =>
+      document
+        .querySelector('#results-live')
+        ?.textContent?.includes('Transfer marked as an Internal transfer.'),
+    );
+    await mobileTransferSection.waitFor({ state: 'hidden' });
+    assert.equal(await mobileTransactionsNav.locator('.sy-nav-badge').count(), 0);
+    assert.equal(await mobileTransactionsNav.getAttribute('aria-label'), null);
+    assert.equal(
+      normalize(await mobileReviewsPage.locator('#review-tab-pending').innerText()),
+      'Pending (0)',
+    );
+    await mobileReviewsPage
+      .locator('[data-empty-state="nothing-to-review"]', { hasText: 'Nothing needs decision' })
+      .waitFor({ state: 'visible' });
+    await mobileReviewsPage.waitForFunction(() =>
+      document.activeElement?.textContent?.includes('Open Reports'),
+    );
+    const emptyFocusStyle = await mobileReviewsPage.evaluate(() => {
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement)) return '';
+      return active.className;
+    });
+    assert.match(emptyFocusStyle, /sy-btn--primary/);
+    await assertNoHorizontalOverflow(mobileReviewsPage, 'Mobile decisions resolved');
+    await mobileReviewsPage.reload({ waitUntil: 'networkidle' });
+    await mobileReviewsPage.waitForSelector('#transaksi-heading');
+    await mobileReviewsPage.waitForSelector('#review-tab-resolved');
+    assert.equal(await mobileReviewsPage.evaluate(() => window.location.search), '?mode=decisions');
+    assert.equal(
+      await mobileReviewsPage.locator('#transactions-mode-decision').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      await mobileReviewsPage.locator('#review-tab-pending').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      normalize(await mobileReviewsPage.locator('#review-tab-pending').innerText()),
+      'Pending (0)',
+    );
+    assert.equal(await mobileTransactionsNav.locator('.sy-nav-badge').count(), 0);
+    await mobileReviewsPage.locator('#review-tab-resolved').click();
+    assert.equal(
+      normalize(await mobileReviewsPage.locator('#review-tab-resolved').innerText()),
+      'Decided (3)',
+    );
+    const mobileResolvedMatch = mobileReviewsPage.locator('.resolved-item', {
+      hasText: 'GoPay-Gojek',
+    });
+    await mobileResolvedMatch.locator('button', { hasText: 'Undo' }).click();
+    await mobileResolvedMatch.waitFor({ state: 'hidden' });
+    assert.equal(normalize(await mobileTransactionsNav.locator('.sy-nav-badge').innerText()), '1');
+    assert.equal(
+      normalize(await mobileReviewsPage.locator('#review-tab-pending').innerText()),
+      'Pending (1)',
+    );
+    const mobileOnceResolved = mobileReviewsPage.locator('.resolved-item', {
+      hasText: 'Internal transfer once',
+    });
+    await mobileOnceResolved.locator('button', { hasText: 'Change marking' }).click();
+    await mobileReviewsPage.locator('#editing-transfer-title').waitFor({ state: 'visible' });
+    const mobileEditingCard = mobileReviewsPage
+      .locator('.review-section', { has: mobileReviewsPage.locator('#editing-transfer-title') })
+      .locator('.review-card');
+    await mobileEditingCard.locator('button', { hasText: 'Not an internal transfer' }).click();
+    await mobileReviewsPage.waitForFunction(() =>
+      document
+        .querySelector('#results-live')
+        ?.textContent?.includes('Transfer marked as not internal.'),
+    );
+    await mobileReviewsPage.locator('#editing-transfer-title').waitFor({ state: 'hidden' });
+    await mobileReviewsPage
+      .locator('.resolved-item', { hasText: 'Not an internal transfer' })
+      .first()
+      .waitFor({ state: 'visible' });
+    await assertNoHorizontalOverflow(mobileReviewsPage, 'Mobile decisions edited');
+    await assertContrast(mobileReviewsPage, 'Mobile decisions edited');
     assertCleanRuntime(
       mobileReviews.tracker,
       mobileReviews.cspViolations,
       origin,
-      'Mobile Reviews flow',
+      'Mobile decisions flow',
     );
     await mobileReviews.context.close();
 
@@ -2113,15 +2648,18 @@ async function main() {
     await waitForHome(sidebarPage);
     await sidebarPage.waitForSelector('[data-empty-state="no-reports"]');
 
-    assert.equal(await sidebarPage.locator('.sy-inbox-btn').getAttribute('aria-label'), 'Reviews');
-    assert.equal(normalize(await sidebarPage.locator('.sy-inbox-btn').innerText()), 'Reviews');
+    assert.equal(await sidebarPage.locator('.sy-inbox-btn').count(), 0);
     assert.equal(await sidebarPage.locator('.sy-count').count(), 0);
+    assert.equal(await sidebarPage.locator('.sy-nav-badge').count(), 0);
+    assert.equal(
+      await sidebarPage.locator('.sy-rail__item[href="transactions"]').getAttribute('aria-label'),
+      null,
+    );
 
     const sidebarStructure = await sidebarPage.evaluate(() => {
       const rail = document.querySelector('.sy-rail');
       const railItems = [...document.querySelectorAll('.sy-rail__item')];
       const bottomItems = [...document.querySelectorAll('.sy-bottomnav__item')];
-      const inbox = document.querySelector('.sy-inbox-btn');
       const iconInfo = (item) => {
         const svg = item?.querySelector('svg');
         if (!svg) return null;
@@ -2149,7 +2687,6 @@ async function main() {
         bottomHrefs: bottomItems.map((item) => item.getAttribute('href')),
         railIcons: railItems.map(iconInfo),
         bottomIcons: bottomItems.map(iconInfo),
-        inboxIcon: iconInfo(inbox),
         markSize: markRect ? { width: markRect.width, height: markRect.height } : null,
         brandWord:
           document.querySelector('.sy-rail__brand .sy-brand__word')?.textContent?.trim() ?? '',
@@ -2201,11 +2738,6 @@ async function main() {
       assert.equal(icon.ariaHidden, 'true');
       assert.ok(icon.className.includes(expectedIconClasses[index]));
     }
-    assert.ok(sidebarStructure.inboxIcon, 'Reviews should render an icon.');
-    assert.equal(sidebarStructure.inboxIcon.width, '16');
-    assert.equal(sidebarStructure.inboxIcon.height, '16');
-    assert.equal(sidebarStructure.inboxIcon.ariaHidden, 'true');
-    assert.ok(sidebarStructure.inboxIcon.className.includes('lucide-inbox'));
 
     const sidebarWidths = [1440, 1200, 1199, 1024, 821, 820, 360];
     for (const width of sidebarWidths) {
@@ -2453,6 +2985,7 @@ async function main() {
     assert.equal(activeAfterNav.backgroundColor, 'rgb(200, 245, 63)');
     assert.equal(activeAfterNav.color, 'rgb(11, 15, 5)');
 
+    await sidebarPage.setViewportSize({ width: 1440, height: 1000 });
     await sidebarPage.emulateMedia({ forcedColors: 'active', reducedMotion: 'no-preference' });
     await sidebarPage.goto(url, { waitUntil: 'networkidle' });
     await waitForHome(sidebarPage);
@@ -2495,6 +3028,196 @@ async function main() {
       `Reduced-motion rail transitions should be disabled, got ${reducedMotionDuration}`,
     );
     await sidebarPage.emulateMedia({ forcedColors: 'none', reducedMotion: 'no-preference' });
+
+    // Pending badge moves to Transactions: inactive/active contrast, expanded/slim/mobile geometry.
+    await sidebarPage.setViewportSize({ width: 1440, height: 1000 });
+    await sidebarPage.goto(reportsUrl, { waitUntil: 'networkidle' });
+    await waitForIdle(sidebarPage);
+    await sidebarPage
+      .locator('#pdf-input')
+      .setInputFiles(
+        [
+          'review-dup-a.pdf',
+          'review-dup-b.pdf',
+          'review-gopay.pdf',
+          'review-gojek.pdf',
+          'review-transfer.pdf',
+        ].map((name) => path.join(workDir, name)),
+      );
+    await waitForCards(sidebarPage, 4);
+    await waitForIdle(sidebarPage);
+    const badgeCount = Number(
+      normalize(
+        await sidebarPage.locator('.sy-rail__item[href="transactions"] .sy-nav-badge').innerText(),
+      ),
+    );
+    assert.equal(badgeCount, 3);
+    assert.equal(await sidebarPage.locator('.sy-nav-badge').count(), 2);
+    assert.equal(
+      await sidebarPage.locator('.sy-rail__item[href="transactions"]').getAttribute('aria-label'),
+      'Transactions, 3 pending decisions',
+    );
+    assert.equal(
+      await sidebarPage
+        .locator('.sy-bottomnav__item[href="transactions"]')
+        .getAttribute('aria-label'),
+      'Transactions, 3 pending decisions',
+    );
+    const inactiveBadge = await sidebarPage
+      .locator('.sy-rail__item[href="transactions"] .sy-nav-badge')
+      .evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { background: style.backgroundColor, color: style.color };
+      });
+    assert.equal(inactiveBadge.background, 'rgb(200, 245, 63)');
+    assert.equal(inactiveBadge.color, 'rgb(11, 15, 5)');
+
+    await sidebarPage.locator('.sy-rail__item[href="reports"]').click();
+    await sidebarPage.waitForSelector('#laporan-heading');
+    await sidebarPage.locator('.sy-rail__item[href="transactions"]').click();
+    await sidebarPage.waitForSelector('#transaksi-heading');
+    await sidebarPage.waitForSelector('#transactions-panel-table');
+    assert.equal(
+      await sidebarPage.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+      'transactions',
+    );
+    await sidebarPage.locator('#transactions-mode-decision').click();
+    await sidebarPage.waitForSelector('#transactions-panel-decision');
+    assert.equal(
+      await sidebarPage.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+      'transactions',
+    );
+    const activeBadge = await sidebarPage
+      .locator('.sy-rail__item.is-active .sy-nav-badge')
+      .evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { background: style.backgroundColor, color: style.color };
+      });
+    assert.equal(activeBadge.background, 'rgb(11, 15, 5)');
+    assert.equal(activeBadge.color, 'rgb(200, 245, 63)');
+    await assertContrast(sidebarPage, 'Badge active desktop');
+
+    for (const width of [1440, 1024, 821, 820, 360]) {
+      await sidebarPage.setViewportSize({ width, height: width <= 820 ? 800 : 900 });
+      await waitForRailTransitions(sidebarPage);
+      const badgeLayout = await sidebarPage.evaluate(() => {
+        const railItem = document.querySelector('.sy-rail__item[href="transactions"]');
+        const bottomItem = document.querySelector('.sy-bottomnav__item[href="transactions"]');
+        const railBadge = railItem?.querySelector('.sy-nav-badge');
+        const bottomBadge = bottomItem?.querySelector('.sy-nav-badge');
+        const railLabel = railItem?.querySelector('span');
+        const box = (element) => {
+          const rect = element?.getBoundingClientRect();
+          return rect
+            ? {
+                top: rect.top,
+                right: rect.right,
+                bottom: rect.bottom,
+                left: rect.left,
+                width: rect.width,
+                height: rect.height,
+              }
+            : null;
+        };
+        return {
+          railVisible: Boolean(box(railItem)?.width && box(railItem)?.height),
+          bottomVisible: Boolean(box(bottomItem)?.width && box(bottomItem)?.height),
+          railBadge: box(railBadge),
+          bottomBadge: box(bottomBadge),
+          railItem: box(railItem),
+          bottomItem: box(bottomItem),
+          railLabel: box(railLabel),
+          railBadgeCount: railItem?.querySelectorAll('.sy-nav-badge').length ?? 0,
+          bottomBadgeCount: bottomItem?.querySelectorAll('.sy-nav-badge').length ?? 0,
+        };
+      });
+      if (width > 820) {
+        assert.equal(badgeLayout.railVisible, true, `${width}px: rail visible`);
+        assert.equal(badgeLayout.railBadgeCount, 1, `${width}px: rail badge`);
+        assert.ok(badgeLayout.railBadge, `${width}px: rail badge box`);
+        assert.ok(badgeLayout.railItem && badgeLayout.railLabel, `${width}px: rail item and label`);
+        assert.ok(
+          badgeLayout.railBadge.top >= badgeLayout.railItem.top - 0.5 &&
+            badgeLayout.railBadge.bottom <= badgeLayout.railItem.bottom + 0.5 &&
+            badgeLayout.railBadge.left >= badgeLayout.railItem.left - 0.5 &&
+            badgeLayout.railBadge.right <= badgeLayout.railItem.right + 0.5,
+          `${width}px: rail badge fits inside Transactions item`,
+        );
+        if (width >= 1200) {
+          assert.ok(
+            badgeLayout.railBadge.left >= badgeLayout.railItem.right - 60,
+            `${width}px: expanded badge sits at the right edge`,
+          );
+          assert.ok(
+            Math.abs(
+              badgeLayout.railBadge.top +
+                badgeLayout.railBadge.height / 2 -
+                (badgeLayout.railLabel.top + badgeLayout.railLabel.height / 2),
+            ) <= 2,
+            `${width}px: expanded badge aligns with label row`,
+          );
+        } else {
+          assert.ok(
+            badgeLayout.railBadge.top >= badgeLayout.railLabel.bottom - 0.5,
+            `${width}px: slim badge sits below label`,
+          );
+        }
+      } else {
+        assert.equal(badgeLayout.railVisible, false, `${width}px: rail hidden`);
+        assert.equal(badgeLayout.bottomVisible, true, `${width}px: bottom nav visible`);
+        assert.equal(badgeLayout.bottomBadgeCount, 1, `${width}px: bottom badge`);
+        assert.ok(badgeLayout.bottomBadge, `${width}px: bottom badge box`);
+        assert.ok(badgeLayout.bottomItem, `${width}px: bottom item box`);
+        assert.ok(
+          badgeLayout.bottomBadge.top >= badgeLayout.bottomItem.top - 0.5 &&
+            badgeLayout.bottomBadge.bottom <= badgeLayout.bottomItem.bottom + 0.5 &&
+            badgeLayout.bottomBadge.left >= badgeLayout.bottomItem.left - 0.5 &&
+            badgeLayout.bottomBadge.right <= badgeLayout.bottomItem.right + 0.5,
+          `${width}px: bottom badge fits inside Transactions item`,
+        );
+      }
+      assert.equal(
+        await sidebarPage.locator('.sy-rail__item[href="transactions"]').getAttribute('aria-label'),
+        'Transactions, 3 pending decisions',
+      );
+      await assertNoHorizontalOverflow(sidebarPage, `Badge ${width}px`);
+      if ([1440, 1024, 820, 360].includes(width)) {
+        await assertContrast(sidebarPage, `Badge ${width}px`);
+        await sidebarPage.screenshot({
+          path: path.join(workDir, `rekon-badge-${width}.png`),
+          fullPage: true,
+        });
+      }
+    }
+
+    // Home's Provisional totals action opens the pending queue.
+    await sidebarPage.setViewportSize({ width: 1440, height: 1000 });
+    await sidebarPage.locator('.sy-rail__item[href="./"]').click();
+    await waitForHome(sidebarPage);
+    await sidebarPage.waitForSelector('.sy-provisional__summary');
+    await sidebarPage.locator('.sy-provisional__summary').click();
+    await sidebarPage.locator('.sy-provisional__panel').waitFor({ state: 'visible' });
+    const homeDecisionsLink = sidebarPage.locator('.sy-provisional__actions a', {
+      hasText: 'Open decisions',
+    });
+    assert.equal(await homeDecisionsLink.getAttribute('href'), 'transactions?mode=decisions');
+    await homeDecisionsLink.click();
+    await sidebarPage.waitForSelector('#transaksi-heading');
+    await sidebarPage.waitForSelector('.review-card');
+    assert.equal(await sidebarPage.evaluate(() => window.location.pathname), '/transactions');
+    assert.equal(await sidebarPage.evaluate(() => window.location.search), '?mode=decisions');
+    assert.equal(
+      await sidebarPage.locator('#transactions-mode-decision').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      await sidebarPage.locator('#review-tab-pending').getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(
+      await sidebarPage.locator('.sy-rail__item[aria-current="page"]').getAttribute('href'),
+      'transactions',
+    );
 
     assertCleanRuntime(sidebar.tracker, sidebar.cspViolations, origin, 'Sidebar flow');
     await sidebar.context.close();

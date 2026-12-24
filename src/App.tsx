@@ -107,7 +107,6 @@ import { validate } from './validate';
 import { HomeView, type HomeTransactionKind } from './views/HomeView';
 import { PetaView } from './views/PetaView';
 import { StoredRulesPanel } from './views/StoredRulesPanel';
-import { TinjauanView } from './views/TinjauanView';
 import { TransaksiView, type KindFilter, type TxMode } from './views/TransaksiView';
 
 type StatusTone = 'ok' | 'warning' | 'danger' | 'muted';
@@ -131,17 +130,16 @@ const ROUTE_HREFS: Record<AppView, string> = {
   peta: 'cashflow',
   transaksi: 'transactions',
   laporan: 'reports',
-  tinjauan: 'reviews',
 };
 
 const TX_TABLE_HREF = 'transactions';
 const TX_DECISION_HREF = 'transactions?mode=decisions';
+const TX_TRANSFER_HREF = 'transactions?mode=decisions&focus=transfers';
 
 const PATH_VIEWS: Record<string, AppView> = {
   cashflow: 'peta',
   transactions: 'transaksi',
   reports: 'laporan',
-  reviews: 'tinjauan',
 };
 
 const LEGACY_PATH_VIEWS: Record<string, AppView> = {
@@ -150,7 +148,6 @@ const LEGACY_PATH_VIEWS: Record<string, AppView> = {
   peta: 'peta',
   transaksi: 'transaksi',
   laporan: 'laporan',
-  tinjauan: 'tinjauan',
 };
 
 const LEGACY_HASH_VIEWS: Record<string, AppView> = {
@@ -158,55 +155,88 @@ const LEGACY_HASH_VIEWS: Record<string, AppView> = {
   ...PATH_VIEWS,
 };
 
+const REVIEW_SEGMENTS = new Set(['reviews', 'tinjauan']);
+
+type AppLocation = {
+  view: AppView;
+  txMode: TxMode;
+  focusTransfers: boolean;
+};
+
 function lastPathSegment(pathname: string): string {
   const trimmed = pathname.replace(/\/+$/, '');
   return trimmed.slice(trimmed.lastIndexOf('/') + 1);
 }
 
-/** Rute hash lama tetap dibaca supaya bookmark yang sudah ada tidak rusak. */
-function readLegacyHashView(): AppView | null {
+function readLegacyHashTarget(): { location: AppLocation; href: string } | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash;
   if (!hash.startsWith('#/')) return null;
   const route = hash.slice(2).split(/[?/]/, 1)[0] ?? '';
-  return LEGACY_HASH_VIEWS[route] ?? null;
+  if (REVIEW_SEGMENTS.has(route)) {
+    return {
+      location: { view: 'transaksi', txMode: 'decisions', focusTransfers: false },
+      href: TX_DECISION_HREF,
+    };
+  }
+  const view = LEGACY_HASH_VIEWS[route];
+  if (!view) return null;
+  return {
+    location: { view, txMode: 'table', focusTransfers: false },
+    href: ROUTE_HREFS[view],
+  };
 }
 
-function readPathRoute(): { view: AppView; canonical: boolean } {
+function readPathLocation(): { location: AppLocation; hrefToReplace: string | null } {
   const segment = lastPathSegment(window.location.pathname);
+  const params = new URLSearchParams(window.location.search);
+  if (REVIEW_SEGMENTS.has(segment)) {
+    return {
+      location: { view: 'transaksi', txMode: 'decisions', focusTransfers: false },
+      hrefToReplace: TX_DECISION_HREF,
+    };
+  }
   if (segment === '' || segment === 'index.html') {
-    return { view: 'ringkasan', canonical: true };
+    return {
+      location: { view: 'ringkasan', txMode: 'table', focusTransfers: false },
+      hrefToReplace: null,
+    };
   }
   const legacy = LEGACY_PATH_VIEWS[segment];
-  if (legacy) return { view: legacy, canonical: false };
+  if (legacy) {
+    return {
+      location: { view: legacy, txMode: 'table', focusTransfers: false },
+      hrefToReplace: ROUTE_HREFS[legacy],
+    };
+  }
   const view = PATH_VIEWS[segment];
-  if (view) return { view, canonical: true };
-  return { view: 'ringkasan', canonical: true };
+  if (view) {
+    const txMode: TxMode =
+      view === 'transaksi' && params.get('mode') === 'decisions' ? 'decisions' : 'table';
+    const focusTransfers =
+      view === 'transaksi' && txMode === 'decisions' && params.get('focus') === 'transfers';
+    return { location: { view, txMode, focusTransfers }, hrefToReplace: null };
+  }
+  return {
+    location: { view: 'ringkasan', txMode: 'table', focusTransfers: false },
+    hrefToReplace: null,
+  };
 }
 
-function readViewFromPath(): AppView {
-  return readPathRoute().view;
+function readLocation(): AppLocation {
+  const hashTarget = readLegacyHashTarget();
+  if (hashTarget) {
+    window.history.replaceState(null, '', hashTarget.href);
+    return hashTarget.location;
+  }
+  const { location, hrefToReplace } = readPathLocation();
+  if (hrefToReplace) window.history.replaceState(null, '', hrefToReplace);
+  return location;
 }
 
-function readTxModeFromSearch(): TxMode {
-  if (typeof window === 'undefined') return 'table';
-  return new URLSearchParams(window.location.search).get('mode') === 'decisions'
-    ? 'decisions'
-    : 'table';
-}
-
-function readInitialView(): AppView | null {
+function readInitialLocation(): AppLocation | null {
   if (typeof window === 'undefined') return null;
-  const legacyHash = readLegacyHashView();
-  if (legacyHash) {
-    window.history.replaceState(null, '', ROUTE_HREFS[legacyHash]);
-    return legacyHash;
-  }
-  const route = readPathRoute();
-  if (!route.canonical) {
-    window.history.replaceState(null, '', ROUTE_HREFS[route.view]);
-  }
-  return route.view;
+  return readLocation();
 }
 
 type SaveState = 'saving' | 'saved' | 'unsaved' | 'not-persisted';
@@ -1406,6 +1436,12 @@ export default function App() {
   if (!storeRef.current) storeRef.current = createStore();
   const store = storeRef.current;
 
+  const initialLocationRef = useRef<AppLocation | null | undefined>(undefined);
+  if (initialLocationRef.current === undefined) {
+    initialLocationRef.current = readInitialLocation();
+  }
+  const initialLocation = initialLocationRef.current;
+
   const [entries, setEntries] = useState<ReportEntry[]>([]);
   const entriesRef = useRef<ReportEntry[]>([]);
   const [storageStatus, setStorageStatus] = useState<StorageStatus>('loading');
@@ -1413,16 +1449,14 @@ export default function App() {
   const [lastSavedAt, setLastSavedAt] = useState<string | undefined>(undefined);
   const [rules, setRules] = useState<Rules>(emptyRules);
   const rulesRef = useRef<Rules>(emptyRules());
-  const [view, setView] = useState<AppView>(() => readInitialView() ?? 'laporan');
-  const [txMode, setTxMode] = useState<TxMode>(() =>
-    typeof window !== 'undefined' && readViewFromPath() === 'transaksi'
-      ? readTxModeFromSearch()
-      : 'table',
-  );
+  const [view, setView] = useState<AppView>(() => initialLocation?.view ?? 'laporan');
+  const [txMode, setTxMode] = useState<TxMode>(() => initialLocation?.txMode ?? 'table');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [txKindFilter, setTxKindFilter] = useState<KindFilter>('semua');
   const [selectedFlowLinkId, setSelectedFlowLinkId] = useState<string | null>(null);
-  const [reviewFocusRequest, setReviewFocusRequest] = useState<'transfer' | null>(null);
+  const [reviewFocusRequest, setReviewFocusRequest] = useState<'transfer' | null>(() =>
+    initialLocation?.focusTransfers ? 'transfer' : null,
+  );
   const keepTxKindRef = useRef(false);
   const [busyDecision, setBusyDecision] = useState<DecisionBusy | null>(null);
   const busyDecisionRef = useLatestRef(busyDecision);
@@ -1522,14 +1556,13 @@ export default function App() {
   // Navigasi path bersih: tautan internal ditangani tanpa reload, Back/Forward lewat popstate.
   useEffect(() => {
     const applyLocationView = (): void => {
-      const next = readViewFromPath();
-      const nextTxMode = next === 'transaksi' ? readTxModeFromSearch() : 'table';
-      setView(next);
-      setTxMode(nextTxMode);
-      if (next === 'transaksi' && !keepTxKindRef.current) setTxKindFilter('semua');
-      if (next !== 'tinjauan') setReviewFocusRequest(null);
+      const next = readLocation();
+      setView(next.view);
+      setTxMode(next.txMode);
+      setReviewFocusRequest(next.focusTransfers ? 'transfer' : null);
+      if (next.view === 'transaksi' && !keepTxKindRef.current) setTxKindFilter('semua');
       keepTxKindRef.current = false;
-      pendingNavFocusRef.current = true;
+      pendingNavFocusRef.current = !next.focusTransfers;
       pendingReviewFocusRef.current = false;
     };
     const handleClick = (event: MouseEvent): void => {
@@ -1579,11 +1612,9 @@ export default function App() {
         ? 'Monthly overview - Rekon'
         : view === 'peta'
           ? 'Cashflow - Rekon'
-          : view === 'tinjauan'
-            ? 'Reviews - Rekon'
-            : view === 'transaksi'
-              ? 'Transactions - Rekon'
-              : 'Reports - Rekon';
+          : view === 'transaksi'
+            ? 'Transactions - Rekon'
+            : 'Reports - Rekon';
     if (!initial && pendingNavFocusRef.current) {
       pendingNavFocusRef.current = false;
       document
@@ -1592,11 +1623,9 @@ export default function App() {
             ? 'home-heading'
             : view === 'peta'
               ? 'peta-heading'
-              : view === 'tinjauan'
-                ? 'tinjauan-heading'
-                : view === 'transaksi'
-                  ? 'transaksi-heading'
-                  : 'laporan-heading',
+              : view === 'transaksi'
+                ? 'transaksi-heading'
+                : 'laporan-heading',
         )
         ?.focus();
     }
@@ -1618,14 +1647,6 @@ export default function App() {
   }, [view, storageStatus]);
 
   useEffect(() => {
-    if (view === 'tinjauan') {
-      if (!pendingReviewFocusRef.current || locked || busyDecision !== null) return;
-      pendingReviewFocusRef.current = false;
-      const selector =
-        '.tinjauan-view .review-card .review-primary:not([disabled]), .tinjauan-view .sy-empty-state .sy-btn--primary';
-      document.querySelector<HTMLElement>(selector)?.focus();
-      return;
-    }
     if (view !== 'transaksi' || txMode !== 'decisions') {
       pendingReviewFocusRef.current = false;
       return;
@@ -2373,13 +2394,21 @@ export default function App() {
       );
     }
   };
-  const goToReviewTransfers = (): void => {
+  const goToTransferDecision = (): void => {
     setSelectedFlowLinkId(null);
     setReviewFocusRequest('transfer');
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', ROUTE_HREFS.tinjauan);
+      window.history.pushState(null, '', TX_TRANSFER_HREF);
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
+  };
+  const clearTransferFocusRequest = (): void => {
+    setReviewFocusRequest(null);
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('focus') !== 'transfers') return;
+    url.searchParams.delete('focus');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   };
   const reviewBusyAction =
     busyDecision &&
@@ -2453,38 +2482,7 @@ export default function App() {
               if (lockedRef.current) return;
               setSourceRequest({ entryKey, page });
             }}
-            onOpenReview={goToReviewTransfers}
-          />
-        </SinyalShell>
-      ) : view === 'tinjauan' ? (
-        <SinyalShell
-          view="tinjauan"
-          title="Reviews"
-          headingId="tinjauan-heading"
-          pendingReview={pendingReviewCount}
-        >
-          <TinjauanView
-            hasReports={hasData}
-            {...(reviewFocusRequest === 'transfer' ? { initialFocusSection: 'transfer' } : {})}
-            eventsAnalysis={eventsAnalysis}
-            matchingAnalysis={matchingAnalysis}
-            ownershipAnalysis={ownershipAnalysis}
-            storageStatus={storageStatus}
-            locked={locked || busyDecision !== null}
-            busyKey={busyDecision?.key ?? null}
-            {...(reviewBusyAction ? { busyAction: reviewBusyAction } : {})}
-            errors={decisionErrors}
-            onDedupeDecision={(key, decision) => void decideDedupe(key, decision)}
-            onUndoDedupe={(key) => void undoDedupe(key)}
-            onMatchDecision={(key, decision) => void decideMatch(key, decision)}
-            onUndoMatch={(key) => void undoMatch(key)}
-            onTransferDecision={decideTransfer}
-            onUndoTransfer={undoTransfer}
-            onRememberTransfer={rememberTransfer}
-            onOpenPage={(entryKey, page) => {
-              if (lockedRef.current) return;
-              setSourceRequest({ entryKey, page });
-            }}
+            onOpenReview={goToTransferDecision}
           />
         </SinyalShell>
       ) : view === 'transaksi' ? (
@@ -2512,6 +2510,8 @@ export default function App() {
               busyKey: busyDecision?.key ?? null,
               ...(reviewBusyAction ? { busyAction: reviewBusyAction } : {}),
               errors: decisionErrors,
+              focusTransferRequest: reviewFocusRequest === 'transfer',
+              onFocusTransferHandled: clearTransferFocusRequest,
               onDedupeDecision: (key, decision) => void decideDedupe(key, decision),
               onUndoDedupe: (key) => void undoDedupe(key),
               onMatchDecision: (key, decision) => void decideMatch(key, decision),
@@ -2630,24 +2630,24 @@ export default function App() {
                 <strong>
                   {persistedReportCount} {persistedReportCount === 1 ? 'report' : 'reports'} saved
                 </strong>{' '}
-                · {pendingReviewCount} need review
+                · {pendingReviewCount} need decision
               </p>
               <div className="next-step-actions">
                 <a className="sy-btn sy-btn--small" href="./">
                   View overview
                 </a>
                 {pendingReviewCount > 0 ? (
-                  <a className="sy-btn sy-btn--small" href="reviews">
-                    Reviews ({pendingReviewCount})
+                  <a className="sy-btn sy-btn--small" href="transactions?mode=decisions">
+                    Needs decision ({pendingReviewCount})
                   </a>
                 ) : (
                   <button
                     type="button"
                     className="sy-btn sy-btn--small"
                     disabled
-                    title="Nothing needs review."
+                    title="Nothing needs decision."
                   >
-                    Reviews (0)
+                    Needs decision (0)
                   </button>
                 )}
               </div>
