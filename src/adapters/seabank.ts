@@ -15,6 +15,7 @@ import {
   type Warning,
   type WarningCode,
 } from '../model';
+import { findRepeatedPageFurnitureTexts, isPageFurnitureLine } from './page-furniture';
 
 const BANK_MARKER = /\bSEABANK\b/i;
 const STATEMENT_TITLE =
@@ -536,38 +537,8 @@ function looksLikeSummaryLine(trimmed: string, occurrences: SummaryOccurrence[])
   return /\d/.test(trimmed.slice(first.end));
 }
 
-function isPageFurnitureLine(page: Page, line: TextLine, tableTopY: number | undefined): boolean {
-  // Area header di atas header kolom tabel, atau area footer di bagian bawah halaman.
-  if (tableTopY !== undefined && line.y > tableTopY) return true;
-  return line.y < page.height * 0.12;
-}
-
-function findRepeatedLineTexts(pages: Page[]): Set<string> {
-  const pagesByText = new Map<string, Set<number>>();
-  pages.forEach((page, pageIndex) => {
-    const headerLines = page.lines.filter((line) => isColumnHeader(line));
-    const tableTopY =
-      headerLines.length > 0 ? Math.max(...headerLines.map((line) => line.y)) : undefined;
-    for (const line of page.lines) {
-      // Hanya teks header/footer halaman yang boleh dianggap berulang; baris di dalam
-      // tubuh tabel (mis. lanjutan keterangan "A/N ...") tidak boleh ikut dibuang.
-      if (!isPageFurnitureLine(page, line, tableTopY)) continue;
-      const normalized = line.text.replace(/\s+/g, ' ').trim();
-      if (!normalized) continue;
-      if (DATE_FULL_PREFIX.test(normalized) || DATE_SHORT_PREFIX.test(normalized)) continue;
-      let pageSet = pagesByText.get(normalized);
-      if (!pageSet) {
-        pageSet = new Set<number>();
-        pagesByText.set(normalized, pageSet);
-      }
-      pageSet.add(pageIndex);
-    }
-  });
-  const repeated = new Set<string>();
-  for (const [text, pageSet] of pagesByText) {
-    if (pageSet.size >= 2) repeated.add(text);
-  }
-  return repeated;
+function isDatedText(normalized: string): boolean {
+  return DATE_FULL_PREFIX.test(normalized) || DATE_SHORT_PREFIX.test(normalized);
 }
 
 /**
@@ -638,7 +609,7 @@ export function parseSeaBank(pages: Page[]): Statement[] {
           raw: period.raw,
         }
       : undefined;
-  const repeatedLineTexts = findRepeatedLineTexts(pages);
+  const repeatedLineTexts = findRepeatedPageFurnitureTexts(pages, isColumnHeader, isDatedText);
   const warnings: Warning[] = [];
   const rows: Row[] = [];
   const anchors: ColumnAnchors = {};
@@ -801,7 +772,11 @@ export function parseSeaBank(pages: Page[]): Statement[] {
   };
 
   pages.forEach((page) => {
-    const pageHasColumnHeader = page.lines.some((line) => isColumnHeader(line));
+    const pageHeaderLines = page.lines.filter((line) => isColumnHeader(line));
+    const pageHasColumnHeader = pageHeaderLines.length > 0;
+    const pageTableTopY = pageHasColumnHeader
+      ? Math.max(...pageHeaderLines.map((line) => line.y))
+      : undefined;
     let pastPageHeader = !pageHasColumnHeader;
     for (const line of page.lines) {
       const trimmed = line.text.replace(/\s+/g, ' ').trim();
@@ -899,7 +874,9 @@ export function parseSeaBank(pages: Page[]): Statement[] {
         continue;
       }
 
-      if (repeatedLineTexts.has(trimmed)) continue;
+      if (isPageFurnitureLine(page, line, pageTableTopY) && repeatedLineTexts.has(trimmed)) {
+        continue;
+      }
 
       if (current) {
         const content = readLineContent(line, null, anchors, currency, page.number, warn);

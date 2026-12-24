@@ -11,9 +11,11 @@ import {
   type StatementPeriod,
   type StatementTotals,
   type TextLine,
+  type TextRun,
   type Warning,
   type WarningCode,
 } from '../model';
+import { findRepeatedPageFurnitureTexts, isPageFurnitureLine } from './page-furniture';
 
 const BANK_STRONG_MARKER = /BANK\s+CENTRAL\s+ASIA|(?:^|\n)[ \t]*BCA\b/i;
 const TAGIHAN_PHRASE = /\bMUTASI\s+REKENING\s+TAGIHAN\b/i;
@@ -59,15 +61,17 @@ const HEADER_TOKENS = new Set([
 ]);
 const EDGE_TOLERANCE = 4;
 
+/** Pola baris dekoratif/footer/header yang boleh diabaikan di dalam tubuh tabel. */
 const IGNORED_LINE_PATTERNS: RegExp[] = [
   /^PT BANK CENTRAL ASIA\b/i,
   /^BANK CENTRAL ASIA\b/i,
-  /^BCA\b/i,
+  /^BCA\s*$/i,
   /^LAPORAN REKENING\b/i,
   /^REKENING (TAHAPAN|KORAN)\b/i,
   /^NO\.?\s*REKENING\b/i,
   /^NOMOR REKENING\b/i,
-  /^(NAMA|PERIODE|MATA UANG|CABANG|ALAMAT|DICETAK|TANGGAL CETAK|LEMBAR)\b/i,
+  /^(NAMA|PERIODE|MATA UANG|CABANG|ALAMAT|LEMBAR)\s*[:=-]/i,
+  /^(DICETAK|TANGGAL CETAK)\b/i,
   /^HALAMAN\s+\d+\b/i,
   /^[-=_*\s]+$/,
   /\bHALAMAN\s+\d+\s*(DARI|\/)\s*\d+\b/i,
@@ -561,8 +565,10 @@ function tableMode(anchors: ColumnAnchors): TableMode {
   return 'unknown';
 }
 
-function bandFor(centerX: number, anchors: ColumnAnchors): Band {
+function bandFor(run: Pick<TextRun, 'x' | 'width'>, anchors: ColumnAnchors): Band {
   const mode = tableMode(anchors);
+  const centerX = run.x + run.width / 2;
+  const rightEdge = run.x + run.width;
 
   if (mode === 'dual') {
     const bands: { x: number; band: 'debit' | 'credit' | 'balance' }[] = [
@@ -573,10 +579,10 @@ function bandFor(centerX: number, anchors: ColumnAnchors): Band {
     bands.sort((a, b) => a.x - b.x);
     const first = bands[0];
     if (!first) return 'unknown';
-    if (centerX < first.x - EDGE_TOLERANCE) return 'description';
+    if (rightEdge < first.x - EDGE_TOLERANCE) return 'description';
     let chosen: Band = first.band;
     for (const entry of bands) {
-      if (centerX >= entry.x - EDGE_TOLERANCE) chosen = entry.band;
+      if (rightEdge >= entry.x - EDGE_TOLERANCE) chosen = entry.band;
     }
     return chosen;
   }
@@ -585,13 +591,13 @@ function bandFor(centerX: number, anchors: ColumnAnchors): Band {
     const mutasiX = anchors.mutasiX ?? 0;
     const balanceX = anchors.balanceX;
     if (balanceX === undefined) {
-      if (centerX >= mutasiX - EDGE_TOLERANCE) return 'mutation';
+      if (rightEdge >= mutasiX - EDGE_TOLERANCE) return 'mutation';
     } else if (balanceX >= mutasiX) {
-      if (centerX >= balanceX - EDGE_TOLERANCE) return 'balance';
-      if (centerX >= mutasiX - EDGE_TOLERANCE) return 'mutation';
+      if (rightEdge >= balanceX - EDGE_TOLERANCE) return 'balance';
+      if (rightEdge >= mutasiX - EDGE_TOLERANCE) return 'mutation';
     } else {
-      if (centerX >= mutasiX - EDGE_TOLERANCE) return 'mutation';
-      if (centerX >= balanceX - EDGE_TOLERANCE) return 'balance';
+      if (rightEdge >= mutasiX - EDGE_TOLERANCE) return 'mutation';
+      if (rightEdge >= balanceX - EDGE_TOLERANCE) return 'balance';
     }
 
     if (anchors.cbgX !== undefined) {
@@ -625,8 +631,8 @@ function splitAmountMarker(text: string): { numberText: string; marker: Mutation
   return { numberText, marker };
 }
 
-function isShortToken(text: string): boolean {
-  return text.length <= 12 && !/\s/.test(text);
+function isCbgToken(text: string): boolean {
+  return text.length <= 6 && !/\s/.test(text);
 }
 
 function readLineContent(
@@ -732,8 +738,7 @@ function readLineContent(
       if (!text) continue;
     }
 
-    const centerX = run.x + run.width / 2;
-    const band = bandFor(centerX, anchors);
+    const band = bandFor(run, anchors);
 
     if (mode === 'single') {
       const marker = isMarkerToken(text);
@@ -787,6 +792,8 @@ function readLineContent(
           setSingleAmount(magnitude, split?.marker, { x: run.x, width: run.width });
         } else if (band === 'description') {
           texts.push(text);
+        } else if ((band === 'cbg' || band === 'ignored') && !isCbgToken(text)) {
+          texts.push(text);
         } else if (band !== 'cbg' && band !== 'ignored') {
           fatal = true;
           warn(
@@ -798,7 +805,7 @@ function readLineContent(
         continue;
       }
 
-      if ((band === 'cbg' || band === 'ignored') && isShortToken(text)) continue;
+      if ((band === 'cbg' || band === 'ignored') && isCbgToken(text)) continue;
       texts.push(text);
       continue;
     }
@@ -899,26 +906,8 @@ function looksLikeSummaryLine(text: string, occurrences: SummaryOccurrence[]): b
   return isSummaryOnlyLine(text);
 }
 
-function findRepeatedLineTexts(pages: Page[]): Set<string> {
-  const pagesByText = new Map<string, Set<number>>();
-  pages.forEach((page, pageIndex) => {
-    for (const line of page.lines) {
-      const normalized = line.text.replace(/\s+/g, ' ').trim();
-      if (!normalized) continue;
-      if (DATE_FULL_PREFIX.test(normalized) || DATE_SHORT_PREFIX.test(normalized)) continue;
-      let pageSet = pagesByText.get(normalized);
-      if (!pageSet) {
-        pageSet = new Set<number>();
-        pagesByText.set(normalized, pageSet);
-      }
-      pageSet.add(pageIndex);
-    }
-  });
-  const repeated = new Set<string>();
-  for (const [text, pageSet] of pagesByText) {
-    if (pageSet.size >= 2) repeated.add(text);
-  }
-  return repeated;
+function isDatedText(normalized: string): boolean {
+  return DATE_FULL_PREFIX.test(normalized) || DATE_SHORT_PREFIX.test(normalized);
 }
 
 /**
@@ -950,7 +939,7 @@ export function parseBca(pages: Page[]): Statement[] {
   const conflictOverall =
     validDeclarations.length > 1 &&
     !monthsAreContiguous(validDeclarations.map((entry) => entry.period.months));
-  const repeatedLineTexts = findRepeatedLineTexts(pages);
+  const repeatedLineTexts = findRepeatedPageFurnitureTexts(pages, isColumnHeader, isDatedText);
   const warnings: Warning[] = [];
   const rows: Row[] = [];
   const accountLast4Candidates = new Set<string>();
@@ -1191,7 +1180,11 @@ export function parseBca(pages: Page[]): Statement[] {
       declaration.months.length > 0 &&
       conflictOverall &&
       !monthsAreContiguous([period.months, declaration.months]);
-    const pageHasColumnHeader = page.lines.some((line) => isColumnHeader(line));
+    const pageHeaderLines = page.lines.filter((line) => isColumnHeader(line));
+    const pageHasColumnHeader = pageHeaderLines.length > 0;
+    const pageTableTopY = pageHasColumnHeader
+      ? Math.max(...pageHeaderLines.map((line) => line.y))
+      : undefined;
     let pastPageHeader = !pageHasColumnHeader;
     for (const line of page.lines) {
       const trimmed = line.text.replace(/\s+/g, ' ').trim();
@@ -1297,11 +1290,14 @@ export function parseBca(pages: Page[]): Statement[] {
 
       const summaryOccurrences = findSummaryOccurrences(trimmed);
       if (summaryOccurrences.length > 0 && looksLikeSummaryLine(trimmed, summaryOccurrences)) {
+        finalize();
         parseSummaryLine(trimmed, summaryOccurrences, page.number);
         continue;
       }
 
-      if (repeatedLineTexts.has(trimmed)) continue;
+      if (isPageFurnitureLine(page, line, pageTableTopY) && repeatedLineTexts.has(trimmed)) {
+        continue;
+      }
 
       const upper = trimmed.toUpperCase();
       if (OTHER_SUMMARY_LABEL.test(upper)) continue;

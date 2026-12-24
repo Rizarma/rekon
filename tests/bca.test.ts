@@ -1025,4 +1025,92 @@ describe('Tahapan: parseBca varian REKENING TAHAPAN (DD/MM, kolom MUTASI tunggal
     expect(statement?.warnings).toEqual([]);
     expect(validate(statement!)).toEqual([]);
   });
+
+  it('mempertahankan baris lanjutan VA yang berulang lintas halaman dan membuang placeholder serta footer berulang', () => {
+    const page1 = makePage(1, [
+      ...tahapanHeader(1, 2, { period: 'JANUARI 2026' }),
+      tahapanRow(686, '01/01', 'SALDO AWAL', { balance: '1,000,000.00' }),
+      tahapanRow(670, '01/01', 'TRSF E-BANKING DB', {
+        extra: [run('0101/FTFVA/WS95271', 194)],
+        mutation: '100,000.00 DB',
+        balance: '900,000.00',
+      }),
+      tahapanText(658, '70001/GO-PAY TOPUP', 194),
+      tahapanText(646, '-', 194),
+      tahapanText(634, '-', 194),
+      tahapanText(622, '081200000000', 194),
+      tahapanRow(606, '01/01', 'TRSF E-BANKING DB', {
+        extra: [run('0101/FTFVA/WS95271', 194)],
+        mutation: '100,000.00 DB',
+      }),
+      tahapanText(594, '39358/OVO NABUNG', 194),
+      tahapanText(582, '-', 194),
+      tahapanText(570, '-', 194),
+      tahapanText(558, '081200000000', 194),
+      { y: 40, runs: [run('BERSAMBUNG KE HALAMAN BERIKUTNYA', 40)] },
+    ]);
+    const page2 = makePage(2, [
+      ...tahapanHeader(2, 2, { period: 'JANUARI 2026' }),
+      tahapanRow(686, '15/01', 'TRSF E-BANKING DB', {
+        extra: [run('1501/FTFVA/WS95271', 194)],
+        mutation: '50,000.00 DB',
+        balance: '750,000.00',
+      }),
+      tahapanText(674, '70001/GO-PAY TOPUP', 194),
+      tahapanText(662, '-', 194),
+      tahapanText(650, '-', 194),
+      tahapanText(638, '081200000000', 194),
+      tahapanRow(622, '16/01', 'BI-FAST DB', {
+        extra: [run('TRANSFER', 194)],
+        mutation: '50,000.00 DB',
+        balance: '700,000.00',
+      }),
+      tahapanText(610, 'BCA DIGITAL', 194),
+      tahapanText(598, 'CABANG UTAMA FIKTIF', 194),
+      ...tahapanSummary(560, [
+        { label: 'SALDO AWAL', value: '1,000,000.00' },
+        { label: 'MUTASI CR', value: '0.00' },
+        { label: 'MUTASI DB', value: '300,000.00' },
+        { label: 'SALDO AKHIR', value: '700,000.00' },
+        { label: 'JUMLAH TRANSAKSI', value: '4' },
+      ]),
+      { y: 40, runs: [run('BERSAMBUNG KE HALAMAN BERIKUTNYA', 40)] },
+    ]);
+
+    const [statement] = parseBca([page1, page2]);
+
+    expect(statement).toBeDefined();
+    expect(statement?.warnings).toEqual([]);
+    expect(statement?.rows.map((row) => row.description)).toEqual([
+      'TRSF E-BANKING DB 0101/FTFVA/WS95271 70001/GO-PAY TOPUP 081200000000',
+      'TRSF E-BANKING DB 0101/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
+      'TRSF E-BANKING DB 1501/FTFVA/WS95271 70001/GO-PAY TOPUP 081200000000',
+      'BI-FAST DB TRANSFER BCA DIGITAL CABANG UTAMA FIKTIF',
+    ]);
+    expect(statement?.rows[1]?.balance).toBeUndefined();
+    expect(validate(statement!)).toEqual([]);
+  });
+
+  it('tidak membuang nomor tujuan 12 digit saat kolom CBG tidak tercantum di header', () => {
+    const headerWithoutCbg = tahapanHeader(1, 1, { period: 'JANUARI 2026' }).map((line) =>
+      line.y === 714 ? { ...line, runs: line.runs.filter((entry) => entry.text !== 'CBG') } : line,
+    );
+    const page = makePage(1, [
+      ...headerWithoutCbg,
+      tahapanRow(686, '01/01', 'TRSF E-BANKING DB', {
+        extra: [run('0101/FTFVA/WS95271', 194)],
+        mutation: '100,000.00 DB',
+        balance: '900,000.00',
+      }),
+      tahapanText(674, '39358/OVO NABUNG', 194),
+      tahapanText(662, '081200000000', 250),
+    ]);
+
+    const [statement] = parseBca([page]);
+
+    expect(statement?.warnings).toEqual([]);
+    expect(statement?.rows[0]?.description).toBe(
+      'TRSF E-BANKING DB 0101/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
+    );
+  });
 });
