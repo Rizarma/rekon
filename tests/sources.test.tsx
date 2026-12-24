@@ -188,11 +188,14 @@ describe('SourcesView (Tri-Pane Audit)', () => {
   it('merender strip validasi ringkas, rail provider, tabel, dan inspector mismatch', () => {
     const entries = [verifiedEntry, mismatchEntry, gojekEntry, rejectedEntry];
     const html = renderSources({ entries });
-    expect(html).toContain('src-compact-dropzone');
+    expect(html).not.toContain('src-compact-dropzone');
     expect(html).toContain('Import quality summary');
     for (const label of ['Verified', 'Mismatch', 'Unverified', 'Rejected']) {
       expect(html).toContain(label);
     }
+    const draggingHtml = renderSources({ entries, dragging: true });
+    expect(draggingHtml).toContain('src-drop-overlay');
+    expect(draggingHtml).toContain('Drop PDFs to import');
     expect(html).toContain('Expected Rp1.500.000,00');
     expect(html).toContain('Recorded Rp1.300.000,00');
     expect(html).toContain('Difference -Rp200.000,00');
@@ -273,9 +276,15 @@ describe('Transactions Sources tab contract', () => {
         onSaveProjectTag={async () => true}
       />,
     );
+    expect(html).toContain('id="transactions-mode-sources"');
     expect(html).toContain('id="transactions-mode-table"');
     expect(html).toContain('id="transactions-mode-decision"');
-    expect(html).toContain('id="transactions-mode-sources"');
+    expect(html.indexOf('id="transactions-mode-sources"')).toBeLessThan(
+      html.indexOf('id="transactions-mode-table"'),
+    );
+    expect(html.indexOf('id="transactions-mode-table"')).toBeLessThan(
+      html.indexOf('id="transactions-mode-decision"'),
+    );
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('Sources (3)');
     expect(html).toContain('dot dot--danger');

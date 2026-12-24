@@ -441,9 +441,7 @@ function assertCleanRuntime(tracker, cspViolations, origin, label) {
 async function waitForIdle(page) {
   await page.waitForFunction(
     () => {
-      const controls = [
-        ...document.querySelectorAll('.src-compact-dropzone, .sy-dropzone, .sy-tx-import'),
-      ];
+      const controls = [...document.querySelectorAll('.sy-dropzone, .sy-tx-import')];
       return controls.length > 0 && controls.every((control) => !control.disabled);
     },
     null,
@@ -541,7 +539,7 @@ async function main() {
     assert.equal(await page.locator('#transaksi-heading').innerText(), 'Transactions');
     assert.deepEqual(
       (await textList(page.locator('.sy-tab'))).map((label) => label.replace(/\s+/g, ' ')),
-      ['All transactions', 'Needs decision (0)', 'Sources (0)'],
+      ['Sources (0)', 'All transactions', 'Needs decision (0)'],
     );
     assert.equal(await page.locator('.sy-tx-tabs .sy-tab.is-active').innerText(), 'Sources (0)');
     assert.equal(
@@ -777,7 +775,7 @@ async function main() {
       'All transactions',
     );
     assert.match(normalize(await page.locator('.app-toast').innerText()), /1 report imported/);
-    assert.equal(await page.locator('.sy-tab').last().innerText(), 'Sources (1)');
+    assert.equal(await page.locator('.sy-tab').first().innerText(), 'Sources (1)');
     await page.locator('#transactions-mode-sources').click();
     await page.waitForSelector('.tp-layout');
     assert.equal(await page.locator('.tp-table tbody tr').count(), 1);
@@ -863,7 +861,6 @@ async function main() {
     await assertContrast(mobilePage, 'Mobile Sources with data');
     await assertTouchTargets(mobilePage, 'Mobile Sources with data', [
       '.sy-tx-import',
-      '.src-compact-dropzone',
       '.sy-tab',
       '.tp-rail .split-nav__btn',
       '.ct-sidecar__foot .sy-btn',

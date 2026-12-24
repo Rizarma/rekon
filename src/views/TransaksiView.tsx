@@ -60,6 +60,7 @@ export interface TransaksiViewProps {
   sourceHasWarning?: boolean;
   sourceWarningTone?: 'amber' | 'coral';
   sourcesPanel?: ReactNode;
+  busy?: boolean;
   onImportPdf?: () => void;
   decision?: DecisionQueueInput;
   locked?: boolean;
@@ -129,6 +130,7 @@ export function TransaksiView({
   sourceHasWarning = false,
   sourceWarningTone = 'amber',
   sourcesPanel,
+  busy = false,
   onImportPdf,
   decision,
   locked = false,
@@ -192,17 +194,17 @@ export function TransaksiView({
   };
 
   const onModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    const order: TxMode[] = ['table', 'decisions', 'sources'];
+    const order: TxMode[] = ['sources', 'table', 'decisions'];
     const index = order.indexOf(mode);
     let next: TxMode | null = null;
     if (event.key === 'ArrowRight') {
-      next = order[(index + 1) % order.length] ?? 'table';
+      next = order[(index + 1) % order.length] ?? 'sources';
     } else if (event.key === 'ArrowLeft') {
-      next = order[(index - 1 + order.length) % order.length] ?? 'table';
+      next = order[(index - 1 + order.length) % order.length] ?? 'sources';
     } else if (event.key === 'Home') {
-      next = 'table';
-    } else if (event.key === 'End') {
       next = 'sources';
+    } else if (event.key === 'End') {
+      next = 'decisions';
     }
     if (!next) return;
     event.preventDefault();
@@ -278,6 +280,33 @@ export function TransaksiView({
       <div className="sy-tx-tab-row">
         <div className="sy-tabs sy-tx-tabs" role="tablist" aria-label="Transaction views">
           <button
+            ref={sourcesTabRef}
+            type="button"
+            role="tab"
+            id="transactions-mode-sources"
+            className={`sy-tab${mode === 'sources' ? ' is-active' : ''}`}
+            aria-selected={mode === 'sources'}
+            aria-controls="transactions-panel-sources"
+            tabIndex={mode === 'sources' ? 0 : -1}
+            title={
+              sourceHasWarning
+                ? sourceWarningTone === 'coral'
+                  ? 'A source report was rejected and needs attention'
+                  : 'A source report is unverified or not saved'
+                : undefined
+            }
+            onClick={() => selectMode('sources')}
+            onKeyDown={onModeKeyDown}
+          >
+            Sources ({sourceCount})
+            {sourceHasWarning && (
+              <span
+                className={`dot${sourceWarningTone === 'coral' ? ' dot--danger' : ''}`}
+                aria-hidden="true"
+              />
+            )}
+          </button>
+          <button
             ref={tableTabRef}
             type="button"
             role="tab"
@@ -305,26 +334,6 @@ export function TransaksiView({
           >
             Needs decision ({pendingReviewCount})
           </button>
-          <button
-            ref={sourcesTabRef}
-            type="button"
-            role="tab"
-            id="transactions-mode-sources"
-            className={`sy-tab${mode === 'sources' ? ' is-active' : ''}`}
-            aria-selected={mode === 'sources'}
-            aria-controls="transactions-panel-sources"
-            tabIndex={mode === 'sources' ? 0 : -1}
-            onClick={() => selectMode('sources')}
-            onKeyDown={onModeKeyDown}
-          >
-            Sources ({sourceCount})
-            {sourceHasWarning && (
-              <span
-                className={`dot${sourceWarningTone === 'coral' ? ' dot--danger' : ''}`}
-                aria-hidden="true"
-              />
-            )}
-          </button>
         </div>
         {onImportPdf && (
           <button
@@ -332,10 +341,10 @@ export function TransaksiView({
             className="sy-btn sy-btn--primary sy-tx-import"
             onClick={onImportPdf}
             disabled={locked}
-            aria-label="Import PDF"
+            aria-label={busy ? 'Reading files' : 'Import PDF'}
           >
-            <UploadIcon />
-            <span className="sy-tx-import__label">Import PDF</span>
+            {busy ? <span className="spinner spinner-xs" aria-hidden="true" /> : <UploadIcon />}
+            <span className="sy-tx-import__label">{busy ? 'Reading...' : 'Import PDF'}</span>
           </button>
         )}
       </div>

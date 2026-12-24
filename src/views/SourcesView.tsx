@@ -59,9 +59,9 @@ export interface SourcesViewProps {
   dragging: boolean;
   globalError: string | null;
   onOpenPicker: () => void;
-  onDragOver: (event: DragEvent<HTMLButtonElement>) => void;
+  onDragOver: (event: DragEvent<HTMLElement>) => void;
   onDragLeave: () => void;
-  onDrop: (event: DragEvent<HTMLButtonElement>) => void;
+  onDrop: (event: DragEvent<HTMLElement>) => void;
   dropzoneRef?: RefObject<HTMLButtonElement | null>;
   onRequestDelete: (entryKey: string) => void;
   onOpenPage?: (entryKey: string, page: number) => void;
@@ -1159,54 +1159,6 @@ function ValidationStrip({ entries }: { entries: ReportEntry[] }) {
   );
 }
 
-function CompactDropzone({
-  busy,
-  locked,
-  dragging,
-  onOpenPicker,
-  onDragOver,
-  onDragLeave,
-  onDrop,
-}: {
-  busy: boolean;
-  locked: boolean;
-  dragging: boolean;
-  onOpenPicker: () => void;
-  onDragOver: (event: DragEvent<HTMLButtonElement>) => void;
-  onDragLeave: () => void;
-  onDrop: (event: DragEvent<HTMLButtonElement>) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`dropzone src-compact-dropzone${dragging ? ' is-dragging' : ''}${busy ? ' is-busy' : ''}`}
-      onClick={onOpenPicker}
-      onDragOver={onDragOver}
-      onDragEnter={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-      disabled={locked}
-    >
-      <span className="src-compact-dropzone__icon" aria-hidden="true">
-        {busy ? <span className="spinner spinner-xs" /> : <UploadIcon />}
-      </span>
-      <span className="src-compact-dropzone__copy">
-        <strong>
-          {busy
-            ? 'Reading files in this browser...'
-            : dragging
-              ? 'Drop PDFs here'
-              : 'Drop or choose PDFs'}
-        </strong>
-        <small>
-          BCA, SeaBank, Jenius, GoPay statements, or Gojek order history · processed locally
-        </small>
-      </span>
-      <span className="chip">PDF</span>
-    </button>
-  );
-}
-
 export function SourcesView({
   entries,
   rules,
@@ -1337,8 +1289,20 @@ export function SourcesView({
 
   const showOnboarding = !hasEntries;
 
+  const handlePanelDragLeave = (event: DragEvent<HTMLDivElement>): void => {
+    const nextTarget = event.relatedTarget as Node | null;
+    if (nextTarget && event.currentTarget.contains(nextTarget)) return;
+    onDragLeave();
+  };
+
   return (
-    <div className="sources-view sy-view">
+    <div
+      className={`sources-view sy-view${!showOnboarding && dragging ? ' is-dragging' : ''}`}
+      onDragOver={!showOnboarding ? onDragOver : undefined}
+      onDragEnter={!showOnboarding ? onDragOver : undefined}
+      onDragLeave={!showOnboarding ? handlePanelDragLeave : undefined}
+      onDrop={!showOnboarding ? onDrop : undefined}
+    >
       {showOnboarding ? (
         <>
           {storageStatus === 'unavailable' && (
@@ -1417,15 +1381,15 @@ export function SourcesView({
         </>
       ) : (
         <>
-          <CompactDropzone
-            busy={busy}
-            locked={locked}
-            dragging={dragging}
-            onOpenPicker={onOpenPicker}
-            onDragOver={onDragOver}
-            onDragLeave={onDragLeave}
-            onDrop={onDrop}
-          />
+          {dragging && (
+            <div className="src-drop-overlay" aria-hidden="true">
+              <div className="src-drop-overlay__card">
+                <UploadIcon />
+                <strong>Drop PDFs to import</strong>
+                <span>BCA, SeaBank, Jenius, GoPay, or Gojek · processed locally</span>
+              </div>
+            </div>
+          )}
           {storageStatus === 'unavailable' && (
             <div className="notice notice-warning sy-notice" role="status">
               <span className="notice-icon">
@@ -1562,17 +1526,6 @@ export function SourcesView({
                         </p>
                       )}
                     </div>
-                    {activeGroup.key !== 'rejected' && (
-                      <button
-                        type="button"
-                        className="sy-btn sy-btn--small"
-                        onClick={onOpenPicker}
-                        disabled={locked}
-                      >
-                        <UploadIcon />
-                        Add PDF
-                      </button>
-                    )}
                   </header>
                   <div className="ct-table-scroll">
                     <table className="ct-table tp-table-grid">
@@ -1581,7 +1534,7 @@ export function SourcesView({
                           <th>Statement</th>
                           <th className="num tp-col-closing">Closing</th>
                           <th className="num tp-col-rows">Rows</th>
-                          <th>Status</th>
+                          <th className="tp-col-status">Status</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1623,7 +1576,10 @@ export function SourcesView({
                               <td>
                                 <div className="src-status-cell">
                                   <FileStatusBadge entry={entry} />
-                                  <SaveStateChip state={entry.saveState} />
+                                  {(entry.saveState === 'unsaved' ||
+                                    entry.saveState === 'saving') && (
+                                    <SaveStateChip state={entry.saveState} />
+                                  )}
                                 </div>
                               </td>
                             </tr>

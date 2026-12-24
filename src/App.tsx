@@ -2342,12 +2342,12 @@ export default function App() {
     if (!locked) inputRef.current?.click();
   };
 
-  const onDragOver = (event: DragEvent<HTMLButtonElement>): void => {
+  const onDragOver = (event: DragEvent<HTMLElement>): void => {
     event.preventDefault();
     if (!locked) setDragging(true);
   };
 
-  const onDrop = (event: DragEvent<HTMLButtonElement>): void => {
+  const onDrop = (event: DragEvent<HTMLElement>): void => {
     event.preventDefault();
     setDragging(false);
     if (locked) return;
@@ -2667,6 +2667,7 @@ export default function App() {
             sourceCount={entries.length}
             sourceHasWarning={sourceHasWarning}
             sourceWarningTone={sourceWarningTone}
+            busy={busy}
             onImportPdf={openPicker}
             sourcesPanel={
               effectiveTxMode === 'sources' ? (
