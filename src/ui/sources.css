@@ -194,97 +194,6 @@
   font-size: 11.5px;
 }
 
-/* Validation strip ---------------------------------------------------- */
-.rk--sinyal .src-status-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  padding: 8px 11px;
-  border-radius: 12px;
-}
-
-.rk--sinyal .src-status-counts {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.rk--sinyal .src-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--sy-line);
-  border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.02);
-  color: var(--sy-muted);
-  font-family: var(--sy-mono);
-  font-size: 9.5px;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.rk--sinyal .src-status-pill strong {
-  color: var(--sy-text);
-  font-size: 10.5px;
-  font-weight: 600;
-}
-
-.rk--sinyal .src-status-pill--ok {
-  border-color: rgba(200, 245, 63, 0.28);
-}
-
-.rk--sinyal .src-status-pill--ok strong {
-  color: var(--sy-accent);
-}
-
-.rk--sinyal .src-status-pill--warn {
-  border-color: rgba(255, 180, 84, 0.3);
-}
-
-.rk--sinyal .src-status-pill--warn strong {
-  color: var(--sy-amber);
-}
-
-.rk--sinyal .src-status-pill--danger {
-  border-color: rgba(255, 122, 102, 0.32);
-}
-
-.rk--sinyal .src-status-pill--danger strong {
-  color: var(--sy-coral);
-}
-
-.rk--sinyal .src-status-diff {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.rk--sinyal .src-status-diff p {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 3px 10px;
-  margin: 0;
-  color: var(--sy-muted);
-  font-family: var(--sy-mono);
-  font-size: 9.5px;
-  line-height: 1.45;
-}
-
-.rk--sinyal .src-status-diff strong {
-  color: var(--sy-text);
-  font-family: var(--sy-font);
-  font-size: 11px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
 /* Split primitives ---------------------------------------------------- */
 .rk--sinyal .split-rail {
   position: sticky;
@@ -978,10 +887,6 @@
   }
   .rk--sinyal .ct-sidecar__foot .sy-btn {
     min-height: 44px;
-  }
-  .rk--sinyal .src-status-strip {
-    align-items: flex-start;
-    flex-direction: column;
   }
   .rk--sinyal .src-rowbtn {
     min-height: 44px;

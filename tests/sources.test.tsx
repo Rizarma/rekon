@@ -185,20 +185,18 @@ describe('SourcesView (Tri-Pane Audit)', () => {
     expect(tag).toContain('disabled');
   });
 
-  it('merender strip validasi ringkas, rail provider, tabel, dan inspector mismatch', () => {
+  it('merender rail provider, tabel, dan inspector mismatch tanpa strip validasi global', () => {
     const entries = [verifiedEntry, mismatchEntry, gojekEntry, rejectedEntry];
     const html = renderSources({ entries });
     expect(html).not.toContain('src-compact-dropzone');
-    expect(html).toContain('Import quality summary');
-    for (const label of ['Verified', 'Mismatch', 'Unverified', 'Rejected']) {
-      expect(html).toContain(label);
-    }
+    expect(html).not.toContain('src-status-strip');
+    expect(html).not.toContain('Import quality summary');
     const draggingHtml = renderSources({ entries, dragging: true });
     expect(draggingHtml).toContain('src-drop-overlay');
     expect(draggingHtml).toContain('Drop PDFs to import');
-    expect(html).toContain('Expected Rp1.500.000,00');
-    expect(html).toContain('Recorded Rp1.300.000,00');
-    expect(html).toContain('Difference -Rp200.000,00');
+    expect(html).toContain('<b>Expected</b> Rp1.500.000,00');
+    expect(html).toContain('<b>Recorded</b> Rp1.300.000,00');
+    expect(html).toContain('<b>Difference</b> -Rp200.000,00');
     expect(html.match(/Balance mismatch/g)?.length).toBe(1);
     expect(html).toContain('Could not be read');
     expect(html).toContain('Gojek · Order history');

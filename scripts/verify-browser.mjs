@@ -610,12 +610,7 @@ async function main() {
       'Gojek · Order history',
       'Rules & storage',
     ]);
-    assert.deepEqual(
-      (await textList(page.locator('.src-status-pill'))).map((text) =>
-        text.replace(/([A-Za-z]+)(\d)/, '$1 $2'),
-      ),
-      ['Verified 2', 'Mismatch 1', 'Unverified 1', 'Rejected 2'],
-    );
+    assert.equal(await page.locator('.src-status-strip').count(), 0);
     const columnXs = await page.evaluate(() => ({
       rail: document.querySelector('.tp-rail')?.getBoundingClientRect().x ?? 0,
       table: document.querySelector('.tp-table')?.getBoundingClientRect().x ?? 0,

@@ -24,7 +24,6 @@ import {
   formatOrderTime,
   formatPeriod,
   isEstimateResult,
-  summarizeBatch,
   type Verdict,
 } from '../summary';
 import { formatDisplayDate } from '../ui/format';
@@ -1123,42 +1122,6 @@ function SourceInspector({
   );
 }
 
-function ValidationStrip({ entries }: { entries: ReportEntry[] }) {
-  const summary = summarizeBatch(entries.map((entry) => entry.result));
-  const cells = [
-    { key: 'verified', label: 'Verified', count: summary.verified.files, tone: 'ok' },
-    { key: 'mismatch', label: 'Mismatch', count: summary.mismatch.files, tone: 'warn' },
-    { key: 'unverified', label: 'Unverified', count: summary.unverified.files, tone: 'warn' },
-    { key: 'rejected', label: 'Rejected', count: summary.rejected.files, tone: 'danger' },
-  ];
-  return (
-    <section className="sy-panel src-status-strip" aria-label="Import quality summary">
-      <div className="src-status-counts">
-        {cells.map((cell) => (
-          <span className={`src-status-pill src-status-pill--${cell.tone}`} key={cell.key}>
-            <span className="src-status-pill__label">{cell.label}</span>
-            <strong>{cell.count}</strong>
-          </span>
-        ))}
-      </div>
-      {summary.discrepancies.length > 0 && (
-        <div className="src-status-diff" aria-label="Discrepancy details">
-          {summary.discrepancies.map((discrepancy, index) => (
-            <p key={`${discrepancy.fileName}-${discrepancy.code}-${index}`}>
-              <strong>{discrepancy.fileName}</strong>
-              <span>Expected {formatMoney(discrepancy.expected)}</span>
-              <span>Recorded {formatMoney(discrepancy.actual)}</span>
-              {discrepancy.difference && (
-                <span>Difference {formatSignedMoney(discrepancy.difference)}</span>
-              )}
-            </p>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
 export function SourcesView({
   entries,
   rules,
@@ -1421,8 +1384,6 @@ export function SourcesView({
               Reading the next file...
             </div>
           )}
-          <ValidationStrip entries={entries} />
-
           <div className="tp-layout">
             <aside className="split-rail tp-rail src-rail">
               <nav className="sy-panel split-nav" aria-label="Source providers">
