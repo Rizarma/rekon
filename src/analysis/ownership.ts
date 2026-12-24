@@ -65,6 +65,8 @@ const INCOMING_TRANSFER_WORD =
 const DESTINATION_ALNUM_TOKEN = /\b(?:REK|ACCT|AKUN|ACCOUNT)[-_][A-Z0-9-]{3,}\b/i;
 const DESTINATION_NUMERIC_TOKEN =
   /\b(?:NO\.?\s*)?(?:REK(?:ENING)?|ACCT|AKUN|ACCOUNT)\s*[:.-]?\s*((?:\d[\s.-]?){5,}\d)\b/i;
+const BCA_VA_DESTINATION_TOKEN = /\b\d{4}\/FTFVA\/[A-Z0-9]+\s+(\d{3,5})\/[^\n]+?\s+(\d{8,18})\b/i;
+const BCA_VA_PREFIX = /^(?:E-BANKING\s+(?:DB|CR)\s+)?\d{4}\/FTFVA\/[A-Z0-9]+\s+/i;
 
 function normalizeDescription(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -129,7 +131,14 @@ function destinationToken(description: string): string | undefined {
     if (digits.length >= 6) return `REK:${digits}`;
   }
   const alnum = DESTINATION_ALNUM_TOKEN.exec(description);
-  return alnum ? alnum[0].toUpperCase() : undefined;
+  if (alnum) return alnum[0].toUpperCase();
+  const bcaVa = BCA_VA_DESTINATION_TOKEN.exec(description);
+  if (bcaVa) {
+    const companyCode = bcaVa[1];
+    const customerNumber = bcaVa[2];
+    if (companyCode && customerNumber) return `VA:${companyCode}:${customerNumber}`;
+  }
+  return undefined;
 }
 
 function destinationInfo(description: string): {
@@ -141,6 +150,7 @@ function destinationInfo(description: string): {
   const token = destinationToken(description);
   const stripped = normalizeDescription(description)
     .replace(/^(?:TRANSFER|TRSF|TRF|KIRIM|PINDAH)\s+(?:KE\s+)?/i, '')
+    .replace(BCA_VA_PREFIX, '')
     .replace(/^TOP\s*UP\s+/i, '')
     .trim();
   return {

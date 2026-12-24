@@ -238,4 +238,48 @@ describe('analisis categories dan Penanda proyek #12', () => {
       saveMerchantRule(emptyRules(), event, 'makan-minum', '2026-12-22T08:03:00.000Z'),
     ).toEqual(emptyRules());
   });
+
+  it('menormalisasi prefiks tanggal dan gateway BCA e-banking pada kunci merchant agar cocok lintas tanggal', () => {
+    const events = eventsFor([
+      row(
+        '2026-01-01',
+        -10_000_000,
+        'TRSF E-BANKING DB 0101/FTFVA/WS95271 80777/TOKOPEDIA 081200000000',
+      ),
+      row(
+        '2026-01-01',
+        -10_000_000,
+        'TRSF E-BANKING DB 0101/FTFVA/WS95271 122/SHOPEEPAY 081200000000',
+      ),
+      row(
+        '2026-01-15',
+        -20_000_000,
+        'TRSF E-BANKING DB 1501/FTFVA/WS95271 80777/TOKOPEDIA 081200000000',
+      ),
+    ]);
+    const vaJan01 = events.find(
+      (item) => item.date === '2026-01-01' && item.description.includes('TOKOPEDIA'),
+    );
+    const vaJan15 = events.find(
+      (item) => item.date === '2026-01-15' && item.description.includes('TOKOPEDIA'),
+    );
+    const vaDifferent = events.find((item) => item.description.includes('SHOPEEPAY'));
+    if (!vaJan01 || !vaJan15 || !vaDifferent) throw new Error('data uji tidak lengkap');
+
+    expect(merchantLabelFor(vaJan01)).toBe('80777/TOKOPEDIA 081200000000');
+    expect(merchantKeyFor(vaJan01)).toBe('80777/TOKOPEDIA 081200000000');
+    expect(merchantKeyFor(vaJan15)).toBe(merchantKeyFor(vaJan01));
+    expect(merchantKeyFor(vaDifferent)).not.toBe(merchantKeyFor(vaJan01));
+
+    const rules = saveMerchantRule(
+      emptyRules(),
+      vaJan01,
+      'belanja-harian',
+      '2026-01-20T08:00:00.000Z',
+    );
+    expect(resolveCategory(vaJan15, rules)).toMatchObject({
+      categoryId: 'belanja-harian',
+      source: 'merchant-rule',
+    });
+  });
 });

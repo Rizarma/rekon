@@ -98,9 +98,18 @@ export function defaultCategoryFor(event: CanonicalEvent): string {
   return 'lainnya';
 }
 
+const BCA_EBANKING_PREFIX =
+  /^(?:TRSF\s+E-BANKING\s+(?:DB|CR)\s+)?\d{4}\/(?:FTFVA|FTSCY|FTCBS)\/[A-Z0-9]+\s+/i;
+
 export function merchantLabelFor(event: CanonicalEvent): string | null {
-  const label = normalizedText(event.matchedOrder?.merchant ?? event.description);
-  return label || null;
+  if (event.matchedOrder?.merchant) {
+    const matched = normalizedText(event.matchedOrder.merchant);
+    if (matched) return matched;
+  }
+  const raw = normalizedText(event.description);
+  if (!raw) return null;
+  const stripped = raw.replace(BCA_EBANKING_PREFIX, '').trim();
+  return stripped || raw;
 }
 
 export function merchantKeyFor(event: CanonicalEvent): string | null {

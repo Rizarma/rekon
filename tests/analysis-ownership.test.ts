@@ -367,4 +367,69 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
       expect(analysis.classifications[event.id]).toBe('expense');
     }
   });
+
+  it('mengenali BCA VA (kode perusahaan + nomor pelanggan) agar OVO Nabung bisa diingat lintas tanggal tanpa mencampur nomor lain', () => {
+    const reports = [
+      report('bca-va', 'bca-va-sintetis.pdf', [
+        statement([
+          row(
+            '2026-01-01',
+            -10_000_000,
+            'TRSF E-BANKING DB 0101/FTFVA/WS95271 70001/GO-PAY TOPUP 081200000000',
+          ),
+          row(
+            '2026-01-01',
+            -10_000_000,
+            'TRSF E-BANKING DB 0101/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
+          ),
+          row(
+            '2026-01-15',
+            -25_000_000,
+            'TRSF E-BANKING DB 1501/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
+          ),
+          row(
+            '2026-01-16',
+            -15_000_000,
+            'TRSF E-BANKING DB 1601/FTFVA/WS95271 39358/OVO NABUNG 081399999999',
+          ),
+          row('2026-01-17', -5_000_000, 'TRSF E-BANKING DB 1701/FTFVA/WS95271 39358/OVO NABUNG'),
+        ]),
+      ]),
+    ];
+
+    const events = canonicalEvents(reports);
+    const initial = analyzeOwnership(events, emptyRules());
+
+    // GoPay TOPUP langsung menjadi Dana belum terlacak saat laporan GoPay belum ada.
+    expect(initial.untracked.map((event) => event.description)).toEqual([
+      'TRSF E-BANKING DB 0101/FTFVA/WS95271 70001/GO-PAY TOPUP 081200000000',
+    ]);
+
+    const ovoOwn1 = initial.candidates.find((item) => item.event.date === '2026-01-01')!;
+    const ovoOwn2 = initial.candidates.find((item) => item.event.date === '2026-01-15')!;
+    const ovoOther = initial.candidates.find((item) => item.event.date === '2026-01-16')!;
+    const ovoNoCustomer = initial.candidates.find((item) => item.event.date === '2026-01-17')!;
+
+    expect(ovoOwn1).toMatchObject({
+      canRemember: true,
+      destinationExternalId: 'VA:39358:081200000000',
+      destinationLabel: '39358/OVO NABUNG 081200000000',
+    });
+    expect(ovoOwn2.destinationKey).toBe(ovoOwn1.destinationKey);
+    expect(ovoOther.destinationKey).not.toBe(ovoOwn1.destinationKey);
+    expect(ovoNoCustomer.canRemember).toBe(false);
+
+    const rememberedRules = withRememberedAccount(
+      emptyRules(),
+      ovoOwn1,
+      '2026-01-20T08:00:00.000Z',
+    );
+    const afterRemember = analyzeOwnership(events, rememberedRules);
+
+    expect(afterRemember.classifications[ovoOwn1.id]).toBe('internal-transfer');
+    expect(afterRemember.classifications[ovoOwn2.id]).toBe('internal-transfer');
+    // Nomor pelanggan lain tetap perlu ditinjau.
+    expect(afterRemember.classifications[ovoOther.id]).toBe('needs-review');
+    expect(afterRemember.classifications[ovoNoCustomer.id]).toBe('needs-review');
+  });
 });
