@@ -132,6 +132,35 @@ body.sinyal-mode {
   min-width: 0;
 }
 
+.sy-top__repo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: end;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--sy-muted);
+  transition:
+    color 150ms ease-out,
+    transform 160ms var(--sy-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sy-top__repo:hover {
+    color: var(--sy-text);
+  }
+}
+
+.sy-top__repo:active {
+  transform: scale(0.94);
+}
+
+.sy-top__repo:focus-visible {
+  outline: 2px solid var(--sy-accent);
+  outline-offset: 2px;
+}
+
 .sy-brand {
   display: inline-flex;
   align-items: center;
@@ -267,18 +296,23 @@ body.sinyal-mode {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sy-dock__item:hover:not(.is-active) {
+  .sy-dock__item:not(.is-disabled):hover:not(.is-active) {
     color: var(--sy-text);
   }
 }
 
-.sy-dock__item:active {
+.sy-dock__item:not(.is-disabled):active {
   transform: scale(0.97);
 }
 
 .sy-dock__item.is-active,
 .rk--sinyal .sy-dock__item.is-active {
   color: var(--sy-text);
+}
+
+.sy-dock__item.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
 }
 
 .sy-dock-nav:not([data-measured]) .sy-dock__item.is-active {
@@ -390,6 +424,30 @@ body.sinyal-mode {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sy-select--hug {
+  display: inline-grid;
+  align-items: center;
+  width: auto;
+  max-width: 100%;
+}
+
+.sy-select--hug > * {
+  grid-area: 1 / 1;
+}
+
+.sy-select-sizer {
+  display: inline-grid;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.sy-select-sizer > span {
+  grid-area: 1 / 1;
 }
 
 .sy-select[data-popup-open] {
@@ -2214,6 +2272,11 @@ body.sinyal-mode {
     display: none;
   }
 
+  .sy-top__repo {
+    width: 40px;
+    height: 40px;
+  }
+
   .sy-page-head .sy-top__title {
     font-size: 19px;
   }
@@ -2253,6 +2316,11 @@ body.sinyal-mode {
   .sy-bottomnav__item.is-active {
     background-color: rgba(200, 245, 63, 0.075);
     color: var(--sy-accent);
+  }
+
+  .sy-bottomnav__item.is-disabled {
+    cursor: not-allowed;
+    opacity: 0.38;
   }
 
   .sy-bottomnav__item:focus-visible {
@@ -4361,7 +4429,7 @@ body.sinyal-mode {
 }
 
 /* ==========================================================================
-   Transactions, shared filters, evidence, Category & Project tag dialogs
+   Transactions, shared filters, evidence, Category & Tag dialogs
    ========================================================================== */
 
 .rk--sinyal .sy-view {
@@ -4390,13 +4458,6 @@ body.sinyal-mode {
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
-}
-
-.rk--sinyal .sy-page-lead {
-  margin: 0;
-  color: var(--sy-muted);
-  font-size: 12.5px;
-  line-height: 1.55;
 }
 
 /* Shared filter toolbar: Transactions + Cashflow. */
@@ -4504,8 +4565,12 @@ body.sinyal-mode {
   flex: 0 0 84px;
 }
 
+.rk--sinyal .sy-filterbar .sy-select--hug {
+  width: auto;
+}
+
 .rk--sinyal .filter-project {
-  flex: 1 1 200px;
+  flex: 0 0 auto;
   max-width: 260px;
   min-width: 0;
 }
@@ -4638,7 +4703,8 @@ body.sinyal-mode {
 }
 
 .rk--sinyal .sy-kind-control .sy-select {
-  width: 232px;
+  width: auto;
+  max-width: 232px;
   height: 36px;
   min-height: 36px;
   padding: 0 30px 0 12px;
@@ -5281,7 +5347,7 @@ body.sinyal-mode {
   outline-offset: 3px;
 }
 
-/* Category & Project tag dialogs */
+/* Category & Tag dialogs */
 
 .rk--sinyal .category-dialog-source {
   margin: 0 0 10px;
@@ -6750,9 +6816,14 @@ body.sinyal-mode {
     background-color 0.16s ease;
 }
 
-.rk--sinyal .sy-tab:hover {
+.rk--sinyal .sy-tab:not(:disabled):hover {
   color: var(--sy-text);
   background-color: rgba(255, 255, 255, 0.045);
+}
+
+.rk--sinyal .sy-tab:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
 }
 
 .rk--sinyal .sy-tab.is-active {

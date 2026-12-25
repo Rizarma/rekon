@@ -735,7 +735,7 @@ function SpendingCard({
           <h2 id="home-spending-title">Spending breakdown</h2>
           <p className="hp-card__sub">
             {plural(summary.expense.transactionCount, 'transaction')}
-            {projectActive ? ` · Project tag: ${projectLabel}` : ''}
+            {projectActive ? ` · Tag: ${projectLabel}` : ''}
           </p>
         </div>
         <div className="hp-card__tools">
@@ -765,7 +765,7 @@ function SpendingCard({
       {projectEmpty ? (
         <div className="sy-inline-empty" data-empty-state="no-project-spending">
           <p>
-            No Spending for project tag &quot;{projectLabel}&quot; in {periodLabel}.
+            No Spending for tag &quot;{projectLabel}&quot; in {periodLabel}.
           </p>
           <button
             type="button"
@@ -773,7 +773,7 @@ function SpendingCard({
             onClick={onClearProjectFilter}
             disabled={filterDisabled}
           >
-            Clear project filter
+            Clear tag filter
           </button>
         </div>
       ) : categories.length === 0 ? (
@@ -1005,7 +1005,7 @@ export function HomeView({
   const loading = storageStatus === 'loading';
   const unavailable = storageStatus === 'unavailable';
   const projectActive = filters.project !== 'semua';
-  const projectLabel = filters.project === 'tanpa' ? 'No project tag' : filters.project;
+  const projectLabel = filters.project === 'tanpa' ? 'No tag' : filters.project;
   const periodLabel = monthLabel(summary.month || filters.month);
   const shortMonth = shortMonthLabel(summary.month || filters.month);
   const currency = summary.currency;
@@ -1033,8 +1033,8 @@ export function HomeView({
     label: currency,
   }));
   const projectOptions: SySelectOption[] = [
-    { value: 'semua', label: 'All transactions' },
-    { value: 'tanpa', label: 'No project tag' },
+    { value: 'semua', label: 'All tags' },
+    { value: 'tanpa', label: 'No tag' },
     ...filterOptions.projectTags.map((tag) => ({ value: tag, label: tag })),
   ];
   const reasonActions = {
@@ -1049,6 +1049,7 @@ export function HomeView({
       title="Monthly overview"
       headingId="home-heading"
       pendingReview={pendingReview}
+      hasReports={hasReports}
     >
       {loading ? (
         <div className="sy-panel sy-state" role="status">
@@ -1144,11 +1145,11 @@ export function HomeView({
                   value={filters.project}
                   options={projectOptions}
                   disabled={filterDisabled}
-                  ariaLabel="Project tag"
+                  ariaLabel="Tag"
                   onChange={(project) => onFiltersChange({ ...filters, project })}
                   filterable
-                  filterLabel="Filter project tags"
-                  emptyLabel="No matching project tags"
+                  filterLabel="Filter tags"
+                  emptyLabel="No matching tags"
                 />
               </span>
               {projectActive && (
@@ -1158,7 +1159,7 @@ export function HomeView({
                   onClick={onClearProjectFilter}
                   disabled={filterDisabled}
                 >
-                  Clear project filter
+                  Clear tag filter
                 </button>
               )}
               {summary.provisionalReasons.length > 0 && (

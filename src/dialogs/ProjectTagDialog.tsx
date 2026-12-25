@@ -17,7 +17,7 @@ export interface ProjectTagDialogProps {
   onSave: (tagName: string | null) => void;
 }
 
-/** Project tag dialog: choose or create a tag for one transaction. */
+/** Tag dialog: choose or create a tag for one transaction. */
 export function ProjectTagDialog({
   open,
   event,
@@ -53,7 +53,7 @@ export function ProjectTagDialog({
       if (existing) {
         setSelected(existing);
         setNewTag('');
-        setHint('This project tag already exists.');
+        setHint('This tag already exists.');
         return;
       }
       onSave(typed);
@@ -78,7 +78,7 @@ export function ProjectTagDialog({
       onClick={onClick}
     >
       <h2 className="dialog-title" id="project-tag-dialog-title">
-        Project tag
+        Tag
       </h2>
       <div className="dialog-body">
         <p className="dialog-subject">
@@ -86,11 +86,11 @@ export function ProjectTagDialog({
           {formatUnsignedMoney(event.amount)}
         </p>
         <p>
-          Optional. Add a tag to filter costs tied to a specific job. Project tags are separate from
-          Category and apply only to this transaction.
+          Optional. Add a tag to filter costs tied to a specific job. Tags are separate from Category
+          and apply only to this transaction.
         </p>
         <fieldset className="project-tag-fieldset">
-          <legend className="sr-only">Project tag</legend>
+          <legend className="sr-only">Tag</legend>
           <label className="category-option">
             <input
               type="radio"
@@ -104,7 +104,7 @@ export function ProjectTagDialog({
                 setLocalError(null);
               }}
             />
-            <span>No project tag</span>
+            <span>No tag</span>
           </label>
           {allTags.map((tag) => (
             <label className="category-option" key={tag}>
@@ -157,7 +157,7 @@ export function ProjectTagDialog({
           className="sy-btn sy-btn--primary dialog-btn"
           onClick={() => {
             if (!newTag.trim() && selected === '' && !currentTag) {
-              setLocalError('Enter a project tag name.');
+              setLocalError('Enter a tag name.');
               return;
             }
             submit();

@@ -11,13 +11,13 @@ export interface FilterBarProps {
   disabled?: boolean;
   onChange: (next: FilterState) => void;
   onClearProject: () => void;
-  /** Optional extra filter (e.g. transaction type) rendered after the Project tag. */
+  /** Optional extra filter (e.g. transaction type) rendered after the Tag. */
   extraFilter?: ReactNode;
   /** Optional trailing controls rendered at the end of the same toolbar row (status, actions). */
   trailing?: ReactNode;
 }
 
-/** Shared filters: Month, Currency, and Project tag. */
+/** Shared filters: Month, Currency, and Tag. */
 export function FilterBar({
   filters,
   options,
@@ -42,8 +42,8 @@ export function FilterBar({
     label: currency,
   }));
   const projectOptions: SySelectOption[] = [
-    { value: 'semua', label: 'All transactions' },
-    { value: 'tanpa', label: 'No project tag' },
+    { value: 'semua', label: 'All tags' },
+    { value: 'tanpa', label: 'No tag' },
     ...options.projectTags.map((tag) => ({ value: tag, label: tag })),
   ];
 
@@ -103,23 +103,24 @@ export function FilterBar({
 
       <span className="sy-select-wrap filter-project">
         <label className="sr-only" htmlFor="filter-project">
-          Project tag
+          Tag
         </label>
         <SySelect
           id="filter-project"
           value={filters.project}
           options={projectOptions}
           disabled={disabled}
+          hug
           onChange={(project) => onChange({ ...filters, project })}
           filterable
-          filterLabel="Filter project tags"
-          emptyLabel="No matching project tags"
+          filterLabel="Filter tags"
+          emptyLabel="No matching tags"
         />
       </span>
 
       {filters.project !== 'semua' && (
         <button type="button" className="filter-clear" onClick={onClearProject} disabled={disabled}>
-          Clear project filter
+          Clear tag filter
         </button>
       )}
       {extraFilter}

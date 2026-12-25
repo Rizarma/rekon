@@ -145,7 +145,7 @@ describe('Cashflow #14/#24: navigation, display, and drawer', () => {
     expect(html).toContain('class="sy-nav-badge" aria-hidden="true">1</span>');
     expect(html).not.toContain('href="reviews"');
     expect(html).not.toContain('sy-inbox-btn');
-    const labels = ['Home', 'Cashflow', 'Transactions'];
+    const labels = ['Home', 'Transactions', 'Cashflow'];
     const positions = labels.map((label) => html.indexOf(`<span>${label}</span>`));
     expect(positions.every((pos) => pos >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
@@ -193,7 +193,6 @@ describe('Cashflow #14/#24: navigation, display, and drawer', () => {
     const expenseLink = data.map.links.find((link) => link.kind === 'expense')!;
     const html = renderPeta({ selectedLinkId: expenseLink.id });
 
-    expect(html).toContain('Select a path to see its transactions and source evidence.');
     expect(html).toContain('View filters');
     expect(html).toContain('Rp78.500,00');
     expect(html).toContain('Spending Rp78.500,00');
@@ -316,8 +315,8 @@ describe('Cashflow #14/#24: navigation, display, and drawer', () => {
       />,
     );
     expect(html).toContain('No cash flow for this filter.');
-    expect(html).toContain('Change the month, currency, or project tag.');
-    expect(html).toContain('Clear project filter');
+    expect(html).toContain('Change the month, currency, or tag.');
+    expect(html).toContain('Clear tag filter');
   });
 
   it('menandai jalur perlu ditinjau dengan catatan ketidakpastian dan tombol Open transfer in Transactions', () => {

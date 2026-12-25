@@ -39,7 +39,7 @@ export function PetaView({
   onOpenReview,
 }: PetaViewProps) {
   const projectActive = filters.project !== 'semua';
-  const projectLabel = filters.project === 'tanpa' ? 'No project tag' : filters.project;
+  const projectLabel = filters.project === 'tanpa' ? 'No tag' : filters.project;
   const nodeById = new Map(map.nodes.map((node) => [node.id, node]));
   const selectedLink = selectedLinkId
     ? (map.links.find((link) => link.id === selectedLinkId) ?? null)
@@ -67,10 +67,6 @@ export function PetaView({
 
   return (
     <section className="peta-view sy-view" aria-labelledby="peta-heading">
-      <p className="view-lead sy-page-lead">
-        Select a path to see its transactions and source evidence.
-      </p>
-
       {!hasReports ? (
         <section
           className="sy-panel sy-empty-state"
@@ -113,14 +109,14 @@ export function PetaView({
               aria-labelledby="money-flow-filter-empty-title"
             >
               <h2 id="money-flow-filter-empty-title">No cash flow for this filter.</h2>
-              <p>Change the month, currency, or project tag.</p>
+              <p>Change the month, currency, or tag.</p>
               {projectActive && (
                 <button
                   type="button"
                   className="sy-btn sy-btn--ghost"
                   onClick={onClearProjectFilter}
                 >
-                  Clear project filter
+                  Clear tag filter
                 </button>
               )}
             </section>
@@ -130,7 +126,7 @@ export function PetaView({
                 <span>Spending {formatMinor(map.metrics.expenseMinor, map.currency)}</span>
                 <span aria-hidden="true"> · </span>
                 {projectActive ? (
-                  <span>Project tag: {projectLabel}</span>
+                  <span>Tag: {projectLabel}</span>
                 ) : (
                   <span>
                     Internal transfers{' '}
@@ -197,7 +193,7 @@ export function PetaView({
                   </p>
                   {projectActive && (
                     <p className="flow-project-note sy-flow-project-note">
-                      Spending destinations are filtered to project tag &quot;{projectLabel}&quot;.
+                      Spending destinations are filtered to tag &quot;{projectLabel}&quot;.
                       Accounts, internal transfers, and Income stay visible as funding context.
                     </p>
                   )}

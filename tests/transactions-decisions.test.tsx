@@ -103,6 +103,7 @@ function renderTransactions(
       filters={filters}
       filterOptions={filterOptions}
       mode={options.mode ?? 'table'}
+      sourceCount={options.decision?.hasReports === false ? 0 : reports.length}
       pendingReviewCount={eventsAnalysis.candidates.length}
       decision={options.decision}
       kindFilter={options.kindFilter ?? 'semua'}

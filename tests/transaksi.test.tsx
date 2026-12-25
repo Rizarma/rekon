@@ -186,6 +186,23 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).not.toContain('href="reviews"');
   });
 
+  it('menonaktifkan tautan Cashflow di navigasi saat belum ada sumber', () => {
+    const html = renderToStaticMarkup(
+      <SinyalShell
+        view="ringkasan"
+        title="Monthly overview"
+        headingId="home-heading"
+        pendingReview={0}
+        hasReports={false}
+      >
+        <p>Content</p>
+      </SinyalShell>,
+    );
+    expect(html).not.toContain('href="cashflow"');
+    expect(html).toMatch(/<a[^>]*class="sy-dock__item is-disabled"[^>]*aria-disabled="true"/);
+    expect(html).toMatch(/<a[^>]*class="sy-bottomnav__item is-disabled"[^>]*aria-disabled="true"/);
+  });
+
   it('merender filter bersama dengan IDR default, kontrol bulan, dan opsi Penanda proyek', () => {
     const data = fixture();
     const options = buildFilterOptions(data.events, data.rules, data.ownership);
@@ -201,12 +218,12 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     );
     expect(html).toContain('Month');
     expect(html).toContain('Currency');
-    expect(html).toContain('Project tag');
+    expect(html).toContain('Tag');
     expect(html).toContain('aria-label="Previous month: November 2026"');
     expect(html).toContain('aria-label="Next month" disabled=""');
     expect(html).toContain('<span class="sy-select-value">December 2026</span>');
     expect(html).toContain('<span class="sy-select-value">IDR</span>');
-    expect(html).toContain('<span class="sy-select-value">All transactions</span>');
+    expect(html).toContain('<span class="sy-select-value">All tags</span>');
     expect(html).toContain('role="combobox"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('<span class="filter-extra-test">Type filter</span>');
@@ -264,7 +281,7 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).toContain('Category source: Merchant rule');
     expect(html).toContain('Proyek Contoh A');
     expect(html).toContain('sy-tx-tag-empty');
-    expect(html).toContain('Add project tag');
+    expect(html).toContain('Add tag');
     expect(html).not.toContain('Not applicable');
     expect(html).toContain('Needs review');
     expect(html).toContain('Untracked funds');
@@ -322,7 +339,7 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
   it('menyaring dengan Penanda proyek dan menyediakan tombol Hapus filter Penanda proyek', () => {
     const html = renderTransaksi(baseFilters({ project: 'Proyek Contoh A' }));
 
-    expect(html).toContain('Clear project filter');
+    expect(html).toContain('Clear tag filter');
     expect(html).toContain('Showing 1-1 of 1 transactions');
     expect(html).toContain('Other');
     expect(html).not.toContain('TRANSFER KE REKENING CONTOH B');
@@ -360,6 +377,11 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(noData).toContain('No transactions yet.');
     expect(noData).toContain('Import a report first.');
     expect(noData).toContain('Add a report');
+    expect(noData).not.toContain('Sources (0)');
+    expect(noData).not.toContain('Needs decision (0)');
+    expect(noData).toMatch(/<button[^>]*id="transactions-mode-table"[^>]*disabled=""/);
+    expect(noData).toMatch(/<button[^>]*id="transactions-mode-decision"[^>]*disabled=""/);
+    expect(noData).not.toMatch(/<button[^>]*id="transactions-mode-sources"[^>]*disabled=""/);
 
     const emptyFilter = renderToStaticMarkup(
       <TransaksiView
@@ -377,8 +399,8 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
       />,
     );
     expect(emptyFilter).toContain('No transactions for this filter.');
-    expect(emptyFilter).toContain('Change the month, currency, or project tag.');
-    expect(emptyFilter).toContain('Clear project filter');
+    expect(emptyFilter).toContain('Change the month, currency, or tag.');
+    expect(emptyFilter).toContain('Clear tag filter');
   });
 
   it('merender dialog Ubah kategori dengan 10 pilihan, rantai prioritas, dan dua aksi simpan', () => {
@@ -468,11 +490,11 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
         onSave={() => undefined}
       />,
     );
-    expect(html).toContain('Project tag');
+    expect(html).toContain('Tag');
     expect(html).toContain(
-      'Optional. Add a tag to filter costs tied to a specific job. Project tags are separate from Category and apply only to this transaction.',
+      'Optional. Add a tag to filter costs tied to a specific job. Tags are separate from Category and apply only to this transaction.',
     );
-    expect(html).toContain('No project tag');
+    expect(html).toContain('No tag');
     expect(html).toContain('Proyek Contoh A');
     expect(html).toContain('Proyek Lama');
     expect(html).toContain('Create a new tag');

@@ -11,7 +11,7 @@ _Avoid_: Semua debit
 
 **Penanda proyek**:
 Label opsional yang diberikan pengguna untuk membedakan biaya proyek dari biaya pribadi.
-_Label_: Project tag
+_Label_: Tag
 _Avoid_: Rekening proyek
 
 **Peta aliran dana**:

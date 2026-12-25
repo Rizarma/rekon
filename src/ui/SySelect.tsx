@@ -14,6 +14,8 @@ export interface SySelectProps {
   disabled?: boolean;
   /** Extra classes for the trigger, e.g. "hp-month-nav__select" or "is-filtered". */
   className?: string;
+  /** Sizes the trigger to its option labels so it hugs content without shifting when the value changes. */
+  hug?: boolean;
   ariaLabel?: string;
   /** Enables the in-popup filter only when the list has more than 10 options. */
   filterable?: boolean;
@@ -34,6 +36,7 @@ export function SySelect({
   onChange,
   disabled = false,
   className,
+  hug = false,
   ariaLabel,
   filterable = false,
   filterLabel = 'Filter options',
@@ -42,7 +45,13 @@ export function SySelect({
   const items = options.map((option) => ({ value: option.value, label: option.label }));
   const showFilter = filterable && items.length > FILTER_THRESHOLD;
 
-  const triggerClass = className ? `sy-select ${className}` : 'sy-select';
+  const triggerClass = [
+    'sy-select',
+    hug ? 'sy-select--hug' : '',
+    className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const select = (
     <Select.Root
@@ -55,6 +64,13 @@ export function SySelect({
     >
       <Select.Trigger id={id} className={triggerClass} aria-label={ariaLabel}>
         <Select.Value className="sy-select-value" />
+        {hug ? (
+          <span className="sy-select-sizer" aria-hidden="true">
+            {items.map((item) => (
+              <span key={item.value}>{item.label}</span>
+            ))}
+          </span>
+        ) : null}
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner

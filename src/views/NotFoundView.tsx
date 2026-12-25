@@ -33,8 +33,8 @@ const DESTINATIONS = [
   {
     href: '/transactions',
     title: 'All transactions',
-    desc: 'Filter by month, currency, category, or project tag',
-    keywords: 'table ledger entries category project tag',
+    desc: 'Filter by month, currency, category, or tag',
+    keywords: 'table ledger entries category tag',
     icon: ReceiptText,
   },
   {

@@ -431,7 +431,7 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(all.summary.expense.totalMinor).toBe(BigInt(rp(72_500)));
     const html = renderHome(filtered);
 
-    expect(html).toContain('Project tag: Proyek A');
+    expect(html).toContain('Tag: Proyek A');
     expect(html).toMatch(/data-metric="spending"[^>]*>Rp45,000\.00</);
     const spendingStart = html.indexOf('id="home-spending-title"');
     const spendingCard = html.slice(spendingStart, html.indexOf('</article>', spendingStart));
@@ -440,13 +440,13 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(spendingCard).toContain('1 transaction');
     expect(html).toContain('Rp8,050,000.00');
     expect(html).toContain('Rp272,500.00');
-    expect(html).toContain('Clear project filter');
-    // Cash flow and daily chart stay month-wide; the project tag filters Spending only.
+    expect(html).toContain('Clear tag filter');
+    // Cash flow and daily chart stay month-wide; the tag filters Spending only.
     expect(html).toContain('+Rp7,777,500.00');
     expect(html).toMatch(/data-day="7"[^>]*aria-label="[^"]*Cash out Rp25,000\.00/);
   });
 
-  it('menempatkan dropdown Currency dan Project tag di luar card tanpa catatan filter', () => {
+  it('menempatkan dropdown Currency dan Tag di luar card tanpa catatan filter', () => {
     const reports = reportsWithUsd();
     const rules = projectRules(reports);
     const html = renderHome(buildHomeData(reports, { project: 'Proyek A' }, rules));
@@ -456,12 +456,12 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(html).not.toContain('class="sy-filterbar"');
     expect(html).not.toContain('sy-filter-note');
     expect(html).not.toContain('Cash flow covers all transactions');
-    expect(html).not.toContain('Project tag filters Spending only');
+    expect(html).not.toContain('Tag filters Spending only');
     expect(html).toContain('id="home-currency"');
     expect(html).toContain('id="home-project"');
     expect(html).toContain('aria-label="Currency"');
-    expect(html).toContain('aria-label="Project tag"');
-    expect(html).toContain('Clear project filter');
+    expect(html).toContain('aria-label="Tag"');
+    expect(html).toContain('Clear tag filter');
   });
 
   it('membedakan belum ada laporan dan menawarkan aksi menambah laporan', () => {
@@ -484,7 +484,7 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(html).toContain('href="transactions?mode=sources"');
     expect(html).not.toContain('Home filters');
     expect(html).not.toContain('No transactions for this selection');
-    expect(html).not.toContain('No Spending for project tag');
+    expect(html).not.toContain('No Spending for tag');
   });
 
   it('membedakan bulan/mata uang tanpa transaksi dan menawarkan ganti bulan atau mata uang', () => {
@@ -519,7 +519,7 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(html).toContain('Change month');
     expect(html).toContain('Change currency');
     expect(html).not.toContain('No reports yet');
-    expect(html).not.toContain('No Spending for project tag');
+    expect(html).not.toContain('No Spending for tag');
     expect(html).not.toContain('home-net-value');
   });
 
@@ -551,9 +551,9 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     );
     expect(html).toContain('data-empty-state="no-project-spending"');
     expect(html).toContain(
-      'No Spending for project tag &quot;Proyek Kosong&quot; in December 2026.',
+      'No Spending for tag &quot;Proyek Kosong&quot; in December 2026.',
     );
-    expect(html).toContain('Clear project filter');
+    expect(html).toContain('Clear tag filter');
     expect(html).toContain('Rp8,050,000.00');
     expect(html).toContain('Rp272,500.00');
     expect(html).not.toContain('Food &amp; dining');

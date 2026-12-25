@@ -122,7 +122,7 @@ function matchesKindFilter(
   return display.kind === kindFilter;
 }
 
-/** Transactions route: shared filters, evidence table, Category and Project tag editors. */
+/** Transactions route: shared filters, evidence table, Category and Tag editors. */
 export function TransaksiView({
   events,
   rules,
@@ -157,6 +157,7 @@ export function TransaksiView({
   };
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [page, setPage] = useState(1);
+  const sourceEmpty = sourceCount === 0;
   const [dialog, setDialog] = useState<{ type: 'category' | 'tag'; eventId: string } | null>(null);
   const [dialogBusy, setDialogBusy] = useState<'correction' | 'merchant' | 'remove' | 'tag' | null>(
     null,
@@ -195,6 +196,10 @@ export function TransaksiView({
   };
 
   const selectMode = (next: TxMode, focusTab = false): void => {
+    if (sourceEmpty && next !== 'sources') {
+      if (focusTab) sourcesTabRef.current?.focus();
+      return;
+    }
     if (next === mode) {
       if (focusTab) focusModeTab(next);
       return;
@@ -204,17 +209,18 @@ export function TransaksiView({
   };
 
   const onModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    const order: TxMode[] = ['sources', 'table', 'decisions'];
+    const order: TxMode[] = sourceEmpty ? ['sources'] : ['sources', 'table', 'decisions'];
     const index = order.indexOf(mode);
     let next: TxMode | null = null;
     if (event.key === 'ArrowRight') {
-      next = order[(index + 1) % order.length] ?? 'sources';
+      next = order[(Math.max(index, 0) + 1) % order.length] ?? 'sources';
     } else if (event.key === 'ArrowLeft') {
-      next = order[(index - 1 + order.length) % order.length] ?? 'sources';
+      next =
+        order[(Math.max(index, 0) - 1 + order.length) % order.length] ?? 'sources';
     } else if (event.key === 'Home') {
       next = 'sources';
     } else if (event.key === 'End') {
-      next = 'decisions';
+      next = order[order.length - 1] ?? 'sources';
     }
     if (!next) return;
     event.preventDefault();
@@ -298,7 +304,7 @@ export function TransaksiView({
   };
 
   const categoryError = 'Category was not saved. Previous data is still in use. Try again.';
-  const tagError = 'Project tag was not saved. Previous data is still in use. Try again.';
+  const tagError = 'Tag was not saved. Previous data is still in use. Try again.';
 
   return (
     <section className="transaksi-view sy-view" aria-labelledby="transaksi-heading">
@@ -312,7 +318,7 @@ export function TransaksiView({
             className={`sy-tab${mode === 'sources' ? ' is-active' : ''}`}
             aria-selected={mode === 'sources'}
             aria-controls="transactions-panel-sources"
-            tabIndex={mode === 'sources' ? 0 : -1}
+            tabIndex={mode === 'sources' || sourceEmpty ? 0 : -1}
             title={
               sourceHasWarning
                 ? sourceWarningTone === 'coral'
@@ -323,7 +329,7 @@ export function TransaksiView({
             onClick={() => selectMode('sources')}
             onKeyDown={onModeKeyDown}
           >
-            Sources ({sourceCount})
+            Sources{!sourceEmpty && ` (${sourceCount})`}
             {sourceHasWarning && (
               <span
                 className={`dot${sourceWarningTone === 'coral' ? ' dot--danger' : ''}`}
@@ -339,7 +345,8 @@ export function TransaksiView({
             className={`sy-tab${mode === 'table' ? ' is-active' : ''}`}
             aria-selected={mode === 'table'}
             aria-controls="transactions-panel-table"
-            tabIndex={mode === 'table' ? 0 : -1}
+            tabIndex={sourceEmpty ? -1 : mode === 'table' ? 0 : -1}
+            disabled={sourceEmpty}
             onClick={() => selectMode('table')}
             onKeyDown={onModeKeyDown}
           >
@@ -353,11 +360,12 @@ export function TransaksiView({
             className={`sy-tab${mode === 'decisions' ? ' is-active' : ''}`}
             aria-selected={mode === 'decisions'}
             aria-controls="transactions-panel-decision"
-            tabIndex={mode === 'decisions' ? 0 : -1}
+            tabIndex={sourceEmpty ? -1 : mode === 'decisions' ? 0 : -1}
+            disabled={sourceEmpty}
             onClick={() => selectMode('decisions')}
             onKeyDown={onModeKeyDown}
           >
-            Needs decision ({pendingReviewCount})
+            Needs decision{!sourceEmpty && ` (${pendingReviewCount})`}
           </button>
         </div>
         {onImportPdf && (
@@ -435,6 +443,7 @@ export function TransaksiView({
                           className="kind-filter"
                           value={kindFilter}
                           options={KIND_OPTIONS}
+                          hug
                           disabled={locked}
                           ariaLabel="Transaction type"
                           onChange={(next) => {
@@ -502,7 +511,7 @@ export function TransaksiView({
               aria-labelledby="transactions-filter-empty-title"
             >
               <h2 id="transactions-filter-empty-title">No transactions for this filter.</h2>
-              <p>Change the month, currency, or project tag.</p>
+              <p>Change the month, currency, or tag.</p>
               {filters.project !== 'semua' && (
                 <button
                   type="button"
@@ -512,7 +521,7 @@ export function TransaksiView({
                     onClearProjectFilter();
                   }}
                 >
-                  Clear project filter
+                  Clear tag filter
                 </button>
               )}
             </section>
@@ -542,7 +551,7 @@ export function TransaksiView({
                       <th scope="col">Date</th>
                       <th scope="col">Description</th>
                       <th scope="col">Category</th>
-                      <th scope="col">Project tag</th>
+                      <th scope="col">Tag</th>
                       <th scope="col" className="num">
                         Amount
                       </th>
@@ -623,7 +632,7 @@ export function TransaksiView({
                               </span>
                             )}
                           </td>
-                          <td className="tx-project" data-label="Project tag">
+                          <td className="tx-project" data-label="Tag">
                             {expense ? (
                               <button
                                 type="button"
@@ -631,8 +640,8 @@ export function TransaksiView({
                                   tag ? 'sy-tx-tag-btn' : 'sy-tx-tag-empty'
                                 }`}
                                 disabled={locked}
-                                title={tag ? `Project tag: ${tag}` : 'Add project tag'}
-                                aria-label={tag ? `Project tag: ${tag}` : 'Add project tag'}
+                                title={tag ? `Tag: ${tag}` : 'Add tag'}
+                                aria-label={tag ? `Tag: ${tag}` : 'Add tag'}
                                 onClick={() => openDialog('tag', event.id)}
                               >
                                 {tag ? (

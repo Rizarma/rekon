@@ -80,8 +80,9 @@ function externalHosts(text: string): string[] {
   return [...hosts].sort();
 }
 
-// Sumber aplikasi hanya boleh menunjuk ke loopback lokal untuk pratinjau/verifikasi.
-const SOURCE_ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost']);
+// Sumber aplikasi hanya boleh menunjuk ke loopback lokal untuk pratinjau/verifikasi,
+// plus tautan repositori proyek di header.
+const SOURCE_ALLOWED_HOSTS = new Set(['127.0.0.1', 'github.com', 'localhost']);
 // index.html memuat namespace SVG inline pada favicon data URL.
 const HTML_ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', 'www.w3.org']);
 

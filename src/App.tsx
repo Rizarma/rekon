@@ -1893,8 +1893,8 @@ export default function App() {
     const next = saveProjectTag(previous, eventId, tagName);
     const canonicalTag = projectTagFor(next, eventId);
     const message = canonicalTag
-      ? `Project tag "${canonicalTag}" saved for this transaction.`
-      : 'Project tag removed from this transaction.';
+      ? `Tag "${canonicalTag}" saved for this transaction.`
+      : 'Tag removed from this transaction.';
     return commitRulesChange(previous, next, eventId, 'tag', message, false);
   };
 
@@ -2505,6 +2505,7 @@ export default function App() {
           title="Cashflow"
           headingId="peta-heading"
           pendingReview={pendingReviewCount}
+          hasReports={hasData}
         >
           <PetaView
             map={flowMap}
@@ -2532,6 +2533,7 @@ export default function App() {
           title="Page not found"
           headingId="not-found-heading"
           pendingReview={pendingReviewCount}
+          hasReports={hasData}
           hidePageHead
         >
           <NotFoundView
@@ -2546,6 +2548,7 @@ export default function App() {
           title="Transactions"
           headingId="transaksi-heading"
           pendingReview={pendingReviewCount}
+          hasReports={hasData}
         >
           <TransaksiView
             events={canonicalEvents}

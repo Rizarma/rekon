@@ -792,11 +792,11 @@ describe('Regresi review: standar dan polish', () => {
         onClearProjectFilter={() => undefined}
       />,
     );
-    expect(html).toContain('Project tag: Proyek A');
+    expect(html).toContain('Tag: Proyek A');
     expect(html).toContain('class="hp-toolbar"');
     expect(html).not.toContain('Cash flow covers all transactions');
     expect(html).not.toContain('sy-filter-note');
-    expect(html).toContain('Clear project filter');
+    expect(html).toContain('Clear tag filter');
     expect(html).toContain('Rp8,000,000.00');
 
     const loading = renderToStaticMarkup(
@@ -895,7 +895,7 @@ describe('Regresi review: standar dan polish', () => {
         onSaveProjectTag={async () => true}
       />,
     );
-    for (const label of ['Date', 'Description', 'Category', 'Project tag', 'Amount']) {
+    for (const label of ['Date', 'Description', 'Category', 'Tag', 'Amount']) {
       expect(html).toContain(`data-label="${label}"`);
     }
     expect(html).not.toContain('data-label="Evidence"');
