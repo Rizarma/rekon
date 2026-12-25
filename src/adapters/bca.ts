@@ -7,6 +7,7 @@ import {
   type MutationKind,
   type Page,
   type Row,
+  type RowTransferDestination,
   type Statement,
   type StatementPeriod,
   type StatementTotals,
@@ -28,6 +29,28 @@ const CLOSING_LABEL = /^SALDO\s+AKHIR\b/i;
 const OTHER_SUMMARY_LABEL = /^(TOTAL\s+MUTASI|TOTAL\s+DEBIT|TOTAL\s+KREDIT|JUMLAH\s+MUTASI)\b/i;
 const ACCOUNT_NUMBER_PATTERN =
   /\b(?:NO\.?|NOMOR)\s+REKENING\b\s*(?:BCA\s*)?[:=-]?\s*([0-9*•Xx][0-9*•Xx.\-\s]*)/gi;
+const BCA_VA_DESTINATION_TOKEN = /\b\d{4}\/FTFVA\/[A-Z0-9]+\s+(\d{3,5})\/(.+?)\s+(\d{8,18})\b/i;
+const BCA_VA_MARKER = /\/FTFVA\//i;
+const BCA_VA_PREFIX =
+  /^(?:(?:TRANSFER|TRSF|TRF|KIRIM|PINDAH)\s+(?:KE\s+)?)?(?:E-BANKING\s+(?:DB|CR)\s+)?\d{4}\/FTFVA\/[A-Z0-9]+\s+/i;
+
+function parseBcaTransferDestination(description: string): RowTransferDestination | undefined {
+  const normalized = description.replace(/\s+/g, ' ').trim();
+  if (!BCA_VA_MARKER.test(normalized)) return undefined;
+  const label = normalized.replace(BCA_VA_PREFIX, '').trim() || normalized;
+  const matched = BCA_VA_DESTINATION_TOKEN.exec(normalized);
+  if (matched?.[1] && matched[2] && matched[3]) {
+    return {
+      kind: 'virtual-account',
+      label,
+      externalId: `VA:${matched[1]}:${matched[3]}`,
+    };
+  }
+  return {
+    kind: 'virtual-account',
+    label,
+  };
+}
 
 /** Hanya empat digit terakhir nomor rekening yang diambil dari preamble laporan. */
 function accountLast4FromLine(text: string): string | null {
@@ -983,10 +1006,13 @@ export function parseBca(pages: Page[]): Statement[] {
       );
       return;
     }
+    const description = describe(draft.descriptionParts);
+    const transferDestination = parseBcaTransferDestination(description);
     rows.push({
       date: draft.date,
-      description: describe(draft.descriptionParts),
+      description,
       kind: draft.kind,
+      ...(transferDestination ? { transferDestination } : {}),
       amount: draft.amount,
       ...(draft.balance ? { balance: draft.balance } : {}),
       pages: [...draft.pages].sort((a, b) => a - b),

@@ -15,6 +15,7 @@ import {
   type ImportResult,
   type MutationEntryType,
   type Row,
+  type RowTransferDestination,
   type Statement,
 } from '../src/model';
 import { TransferReviewCard } from '../src/review/TransferReviewCard';
@@ -22,13 +23,20 @@ import { emptyRules } from '../src/store';
 import { StoredRulesPanel } from '../src/views/StoredRulesPanel';
 import { TransaksiView } from '../src/views/TransaksiView';
 
-function row(date: string, minor: number, description: string, entryType: MutationEntryType): Row {
+function row(
+  date: string,
+  minor: number,
+  description: string,
+  entryType: MutationEntryType,
+  transferDestination?: RowTransferDestination,
+): Row {
   return {
     date,
     description,
     kind: minor >= 0 ? 'credit' : 'debit',
     entryType,
     amount: money(minor),
+    ...(transferDestination ? { transferDestination } : {}),
     pages: [5],
   };
 }
@@ -55,10 +63,13 @@ function report(key: string, rows: Row[]): AnalysisReport {
   return { key, id: result.fingerprint ?? key, result };
 }
 
-function transferReports(description = 'TRANSFER KE REKENING CONTOH B'): AnalysisReport[] {
+function transferReports(
+  description = 'TRANSFER KE REKENING CONTOH B',
+  transferDestination?: RowTransferDestination,
+): AnalysisReport[] {
   return [
     report('sumber', [
-      row('2026-12-10', -50_000_000, description, 'transfer'),
+      row('2026-12-10', -50_000_000, description, 'transfer', transferDestination),
       row('2026-12-10', -250_000, 'BIAYA ADMINISTRASI TRANSFER', 'fee'),
     ]),
   ];
@@ -181,14 +192,16 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
   it('menampilkan kartu virtual account sebagai pembayaran atau rekening sendiri, bukan repeat destination', () => {
     const vaReports = transferReports(
       'TRSF E-BANKING DB 0101/FTFVA/WS00000 12345/CONTOH TAGIHAN 081234567890',
+      {
+        kind: 'virtual-account',
+        label: '12345/CONTOH TAGIHAN 081234567890',
+        externalId: 'VA:12345:081234567890',
+      },
     );
     const candidate = analyzeOwnership(canonical(vaReports), emptyRules()).candidates[0]!;
     expect(candidate.destinationKind).toBe('virtual-account');
-    expect(candidate.virtualAccount).toEqual({
-      companyCode: '12345',
-      customerNumber: '081234567890',
-      biller: 'CONTOH TAGIHAN',
-    });
+    expect(candidate.destinationExternalId).toBe('VA:12345:081234567890');
+    expect(candidate.destinationLabel).toBe('12345/CONTOH TAGIHAN 081234567890');
 
     const html = renderToStaticMarkup(
       <TransferReviewCard
@@ -373,6 +386,11 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
           -25_000_000,
           'TRSF E-BANKING DB 0101/FTFVA/WS00000 12345/CONTOH TAGIHAN 081234567890',
           'transfer',
+          {
+            kind: 'virtual-account',
+            label: '12345/CONTOH TAGIHAN 081234567890',
+            externalId: 'VA:12345:081234567890',
+          },
         ),
         row('2026-12-12', -10_000_000, 'TRANSFER KE REKENING CONTOH C', 'transfer'),
       ]),

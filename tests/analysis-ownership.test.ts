@@ -14,6 +14,7 @@ import {
   type ImportResult,
   type MutationEntryType,
   type Row,
+  type RowTransferDestination,
   type Statement,
 } from '../src/model';
 import { emptyRules, type Rules } from '../src/store';
@@ -25,6 +26,7 @@ interface RowOptions {
   externalId?: string;
   paymentMethod?: string;
   service?: string;
+  transferDestination?: RowTransferDestination;
 }
 
 function row(date: string, minor: number, description: string, options: RowOptions = {}): Row {
@@ -37,6 +39,7 @@ function row(date: string, minor: number, description: string, options: RowOptio
     ...(options.externalId ? { externalId: options.externalId } : {}),
     ...(options.paymentMethod ? { paymentMethod: options.paymentMethod } : {}),
     ...(options.service ? { service: options.service } : {}),
+    ...(options.transferDestination ? { transferDestination: options.transferDestination } : {}),
     pages: options.pages ?? [1],
   };
 }
@@ -376,27 +379,67 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
             '2026-01-01',
             -10_000_000,
             'TRSF E-BANKING DB 0101/FTFVA/WS95271 70001/GO-PAY TOPUP 081200000000',
+            {
+              transferDestination: {
+                kind: 'virtual-account',
+                label: '70001/GO-PAY TOPUP 081200000000',
+                externalId: 'VA:70001:081200000000',
+              },
+            },
           ),
           row(
             '2026-01-01',
             -10_000_000,
             'TRSF E-BANKING DB 0101/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
+            {
+              transferDestination: {
+                kind: 'virtual-account',
+                label: '39358/OVO NABUNG 081200000000',
+                externalId: 'VA:39358:081200000000',
+              },
+            },
           ),
           row(
             '2026-01-15',
             -25_000_000,
             'TRSF E-BANKING DB 1501/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
+            {
+              transferDestination: {
+                kind: 'virtual-account',
+                label: '39358/OVO NABUNG 081200000000',
+                externalId: 'VA:39358:081200000000',
+              },
+            },
           ),
           row(
             '2026-01-16',
             -15_000_000,
             'TRSF E-BANKING DB 1601/FTFVA/WS95271 39358/OVO NABUNG 081399999999',
+            {
+              transferDestination: {
+                kind: 'virtual-account',
+                label: '39358/OVO NABUNG 081399999999',
+                externalId: 'VA:39358:081399999999',
+              },
+            },
           ),
-          row('2026-01-17', -5_000_000, 'TRSF E-BANKING DB 1701/FTFVA/WS95271 39358/OVO NABUNG'),
+          row('2026-01-17', -5_000_000, 'TRSF E-BANKING DB 1701/FTFVA/WS95271 39358/OVO NABUNG', {
+            transferDestination: {
+              kind: 'virtual-account',
+              label: '39358/OVO NABUNG',
+            },
+          }),
           row(
             '2026-01-18',
             -7_500_000,
             'TRSF E-BANKING DB 1801/FTFVA/WS95271 12345/CONTOH TAGIHAN 081200000000',
+            {
+              transferDestination: {
+                kind: 'virtual-account',
+                label: '12345/CONTOH TAGIHAN 081200000000',
+                externalId: 'VA:12345:081200000000',
+              },
+            },
           ),
         ]),
       ]),
@@ -419,11 +462,6 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
     expect(ovoOwn1).toMatchObject({
       canRemember: true,
       destinationKind: 'virtual-account',
-      virtualAccount: {
-        companyCode: '39358',
-        customerNumber: '081200000000',
-        biller: 'OVO NABUNG',
-      },
       destinationExternalId: 'VA:39358:081200000000',
       destinationLabel: '39358/OVO NABUNG 081200000000',
     });
@@ -433,11 +471,8 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
     expect(ovoNoCustomer.destinationKind).toBe('virtual-account');
     expect(vaBiller).toMatchObject({
       destinationKind: 'virtual-account',
-      virtualAccount: {
-        companyCode: '12345',
-        customerNumber: '081200000000',
-        biller: 'CONTOH TAGIHAN',
-      },
+      destinationExternalId: 'VA:12345:081200000000',
+      destinationLabel: '12345/CONTOH TAGIHAN 081200000000',
     });
 
     const rememberedRules = withRememberedAccount(
@@ -452,6 +487,34 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
     // Nomor pelanggan lain tetap perlu ditinjau.
     expect(afterRemember.classifications[ovoOther.id]).toBe('needs-review');
     expect(afterRemember.classifications[ovoNoCustomer.id]).toBe('needs-review');
+  });
+
+  it('mengenali virtual account dari penyedia non-BCA lewat metadata adapter ternormalisasi', () => {
+    const reports = [
+      report('seabank', 'contoh-seabank.pdf', [
+        statement(
+          [
+            row('2026-12-18', -12_000_000, 'TRANSFER VA CONTOH BILLER', {
+              entryType: 'transfer',
+              transferDestination: {
+                kind: 'virtual-account',
+                label: 'CONTOH BILLER 081200000000',
+                externalId: 'VA:SB:081200000000',
+              },
+            }),
+          ],
+          { provider: 'SeaBank', variant: 'rekening-tabungan', account: 'Rekening Contoh B' },
+        ),
+      ]),
+    ];
+
+    const candidate = analyzeOwnership(canonicalEvents(reports), emptyRules()).candidates[0]!;
+    expect(candidate).toMatchObject({
+      destinationKind: 'virtual-account',
+      destinationLabel: 'CONTOH BILLER 081200000000',
+      destinationExternalId: 'VA:SB:081200000000',
+      canRemember: true,
+    });
   });
 
   it('menyelesaikan Dana belum terlacak secara eksplisit dan pairing tetap menang saat kredit cocok diimpor', () => {

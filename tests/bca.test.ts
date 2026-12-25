@@ -1113,4 +1113,41 @@ describe('Tahapan: parseBca varian REKENING TAHAPAN (DD/MM, kolom MUTASI tunggal
       'TRSF E-BANKING DB 0101/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
     );
   });
+
+  it('menghasilkan metadata transferDestination ternormalisasi untuk baris virtual account FTFVA', () => {
+    const page = makePage(1, [
+      ...tahapanHeader(1, 1, { period: 'JANUARI 2026' }),
+      tahapanRow(686, '01/01', 'TRSF E-BANKING DB', {
+        extra: [run('0101/FTFVA/WS95271', 194)],
+        mutation: '100,000.00 DB',
+        balance: '900,000.00',
+      }),
+      tahapanText(674, '39358/OVO NABUNG', 194),
+      tahapanText(662, '081200000000', 194),
+      tahapanRow(646, '02/01', 'TRSF E-BANKING DB', {
+        extra: [run('0201/FTFVA/WS95271', 194)],
+        mutation: '50,000.00 DB',
+        balance: '850,000.00',
+      }),
+      tahapanText(634, '39358/OVO NABUNG', 194),
+      tahapanRow(618, '03/01', 'BI-FAST DB', {
+        extra: [run('TRANSFER KE REKENING CONTOH', 194)],
+        mutation: '25,000.00 DB',
+        balance: '825,000.00',
+      }),
+    ]);
+
+    const [statement] = parseBca([page]);
+
+    expect(statement?.rows[0]?.transferDestination).toEqual({
+      kind: 'virtual-account',
+      label: '39358/OVO NABUNG 081200000000',
+      externalId: 'VA:39358:081200000000',
+    });
+    expect(statement?.rows[1]?.transferDestination).toEqual({
+      kind: 'virtual-account',
+      label: '39358/OVO NABUNG',
+    });
+    expect(statement?.rows[2]?.transferDestination).toBeUndefined();
+  });
 });

@@ -15,12 +15,6 @@ type UntrackedState = 'pending' | 'internal-once' | 'not-internal' | 'withdrawal
 
 type TransferDestinationKind = 'account' | 'virtual-account' | 'unknown';
 
-interface TransferVirtualAccount {
-  companyCode: string;
-  customerNumber: string;
-  biller: string;
-}
-
 export interface TransferCandidate {
   id: string;
   event: CanonicalEvent;
@@ -29,7 +23,6 @@ export interface TransferCandidate {
   destinationKey: string;
   destinationExternalId?: string;
   destinationKind: TransferDestinationKind;
-  virtualAccount?: TransferVirtualAccount;
   canRemember: boolean;
   rememberDisabledReason?: string;
   relatedFees: CanonicalEvent[];
@@ -99,9 +92,6 @@ const INCOMING_TRANSFER_WORD =
 const DESTINATION_ALNUM_TOKEN = /\b(?:REK|ACCT|AKUN|ACCOUNT)[-_][A-Z0-9-]{3,}\b/i;
 const DESTINATION_NUMERIC_TOKEN =
   /\b(?:NO\.?\s*)?(?:REK(?:ENING)?|ACCT|AKUN|ACCOUNT)\s*[:.-]?\s*((?:\d[\s.-]?){5,}\d)\b/i;
-const BCA_VA_DESTINATION_TOKEN = /\b\d{4}\/FTFVA\/[A-Z0-9]+\s+(\d{3,5})\/(.+?)\s+(\d{8,18})\b/i;
-const BCA_VA_MARKER = /\/FTFVA\//i;
-const BCA_VA_PREFIX = /^(?:E-BANKING\s+(?:DB|CR)\s+)?\d{4}\/FTFVA\/[A-Z0-9]+\s+/i;
 
 function normalizeDescription(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -159,34 +149,29 @@ function isIncomingTransferLike(event: CanonicalEvent): boolean {
   );
 }
 
-function destinationInfo(description: string): {
+function destinationInfo(event: CanonicalEvent): {
   label: string;
   token?: string;
   key: string;
   canRemember: boolean;
   kind: TransferDestinationKind;
-  virtualAccount?: TransferVirtualAccount;
 } {
-  const normalized = normalizeDescription(description);
+  const normalized = normalizeDescription(event.description);
   const stripped = normalized
     .replace(/^(?:TRANSFER|TRSF|TRF|KIRIM|PINDAH)\s+(?:KE\s+)?/i, '')
-    .replace(BCA_VA_PREFIX, '')
     .replace(/^TOP\s*UP\s+/i, '')
     .trim();
-  const label = stripped || normalized;
-  const bcaVa = BCA_VA_DESTINATION_TOKEN.exec(normalized);
-  if (bcaVa?.[1] && bcaVa[2] && bcaVa[3]) {
-    const companyCode = bcaVa[1];
-    const biller = normalizeDescription(bcaVa[2]);
-    const customerNumber = bcaVa[3];
-    const token = `VA:${companyCode}:${customerNumber}`;
+  const fallbackLabel = stripped || normalized;
+  const adapterDestination = event.row.transferDestination;
+  if (adapterDestination) {
+    const label = normalizeDescription(adapterDestination.label) || fallbackLabel;
+    const token = adapterDestination.externalId?.trim() || undefined;
     return {
       label,
-      token,
-      key: `acct:${token}`,
-      canRemember: true,
-      kind: 'virtual-account',
-      virtualAccount: { companyCode, customerNumber, biller },
+      ...(token ? { token } : {}),
+      key: token ? `acct:${token}` : `unresolved:${normalized.toUpperCase()}`,
+      canRemember: Boolean(token),
+      kind: adapterDestination.kind,
     };
   }
   const numeric = DESTINATION_NUMERIC_TOKEN.exec(normalized);
@@ -194,19 +179,31 @@ function destinationInfo(description: string): {
     const digits = (numeric[1] ?? '').replace(/\D/g, '');
     if (digits.length >= 6) {
       const token = `REK:${digits}`;
-      return { label, token, key: `acct:${token}`, canRemember: true, kind: 'account' };
+      return {
+        label: fallbackLabel,
+        token,
+        key: `acct:${token}`,
+        canRemember: true,
+        kind: 'account',
+      };
     }
   }
   const alnum = DESTINATION_ALNUM_TOKEN.exec(normalized);
   if (alnum) {
     const token = alnum[0].toUpperCase();
-    return { label, token, key: `acct:${token}`, canRemember: true, kind: 'account' };
+    return {
+      label: fallbackLabel,
+      token,
+      key: `acct:${token}`,
+      canRemember: true,
+      kind: 'account',
+    };
   }
   return {
-    label,
+    label: fallbackLabel,
     key: `unresolved:${normalized.toUpperCase()}`,
     canRemember: false,
-    kind: BCA_VA_MARKER.test(normalized) ? 'virtual-account' : 'unknown',
+    kind: 'unknown',
   };
 }
 
@@ -332,7 +329,7 @@ export function analyzeOwnership(
     feeEvents.filter((fee) => fee.accountKey === event.accountKey && fee.date === event.date);
 
   const baseCandidate = (event: CanonicalEvent): TransferCandidate => {
-    const info = destinationInfo(event.description);
+    const info = destinationInfo(event);
     return {
       id: event.id,
       event,
@@ -341,7 +338,6 @@ export function analyzeOwnership(
       destinationKey: info.key,
       ...(info.token ? { destinationExternalId: info.token } : {}),
       destinationKind: info.kind,
-      ...(info.virtualAccount ? { virtualAccount: info.virtualAccount } : {}),
       canRemember: info.canRemember,
       ...(info.canRemember ? {} : { rememberDisabledReason: TRANSFER_REMEMBER_DISABLED_REASON }),
       relatedFees: relatedFeesFor(event),
@@ -353,7 +349,7 @@ export function analyzeOwnership(
   for (const event of outgoing) {
     const isTopup = isTopupOutgoing(event);
     const pairedCreditId = debitToCredit.get(event.id);
-    const info = destinationInfo(event.description);
+    const info = destinationInfo(event);
     const rememberedRule = info.canRemember ? rememberedRules[info.key] : undefined;
     const decisionRecord = decisions[event.id];
 

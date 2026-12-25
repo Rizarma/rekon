@@ -217,6 +217,15 @@ export type MutationEntryType =
   | 'topup'
   | 'other';
 
+/** Metadata tujuan transfer/virtual account yang dinormalisasi oleh adapter laporan. */
+export interface RowTransferDestination {
+  kind: 'account' | 'virtual-account';
+  /** Label tujuan yang dirapikan untuk tampilan tanpa kode teknis penyedia. */
+  label: string;
+  /** Identitas stabil lintas transaksi untuk fitur ingat rekening, bila tersedia. */
+  externalId?: string;
+}
+
 export interface Row {
   /** Tanggal kalender sumber dalam format YYYY-MM-DD, tanpa konversi zona waktu. */
   date: string;
@@ -226,6 +235,8 @@ export interface Row {
   kind: MutationKind;
   /** Jenis mutasi yang dikenali adapter dari keterangan laporan, bila tersedia. */
   entryType?: MutationEntryType;
+  /** Metadata tujuan transfer/virtual account yang dikenali adapter, bila tersedia. */
+  transferDestination?: RowTransferDestination;
   /** Jenis layanan untuk riwayat pesanan (mis. "GoRide", "GoFood", "GoSend"). */
   service?: string;
   /** Metode pembayaran seperti tertulis di berkas (mis. "GoPay Saldo", "QRIS"). */
