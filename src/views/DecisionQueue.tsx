@@ -13,9 +13,10 @@ import { ArchiveIcon, CheckIcon, FileIcon } from '../icons';
 import { DuplicateReviewCard } from '../review/DuplicateReviewCard';
 import { GoPayGojekReviewCard } from '../review/GoPayGojekReviewCard';
 import { TransferReviewCard } from '../review/TransferReviewCard';
-import { nextTransferIdAfterRemoval, type TransferCardAction } from '../review/transferCopy';
+import type { TransferCardAction } from '../review/transferCopy';
 import { UntrackedReviewCard } from '../review/UntrackedReviewCard';
 import type { TransferOnlyDecision, UntrackedDecision } from '../store';
+import { plural } from '../ui/format';
 import {
   ResolvedDedupeRow,
   ResolvedMatchRow,
@@ -23,6 +24,7 @@ import {
   ResolvedUntrackedRow,
 } from './ResolvedDecisionRows';
 import { TransferDecisionSection } from './TransferDecisionSection';
+import { nextTransferIdAfterRemoval } from './transferQueue';
 import { UntrackedDecisionSection } from './UntrackedDecisionSection';
 
 type ReviewTab = 'pending' | 'resolved';
@@ -73,10 +75,6 @@ export interface DecisionQueueProps {
 }
 
 const CANDIDATE_LIMIT = 10;
-
-function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : pluralForm}`;
-}
 
 function asTransferBusyAction(action?: ReviewBusyAction): TransferCardAction | undefined {
   if (action === 'internal-once' || action === 'remember' || action === 'not-internal') {

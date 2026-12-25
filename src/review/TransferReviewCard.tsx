@@ -154,7 +154,9 @@ export function TransferReviewCard({
     >
       <div className="transfer-card-canvas">
         <header className="transfer-card-record">
-          <p className={`transfer-group-eyebrow${copy.eyebrowClass}`}>{copy.eyebrow}</p>
+          <p className={['transfer-group-eyebrow', copy.eyebrowModifier].filter(Boolean).join(' ')}>
+            {copy.eyebrow}
+          </p>
           <div className="transfer-facts-head">
             <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
             <span

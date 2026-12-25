@@ -109,14 +109,13 @@ function isAdminFeeEvent(event: CanonicalEvent): boolean {
 }
 
 function isOutgoingTransferLike(event: CanonicalEvent): boolean {
-  const isFee = isAdminFeeEvent(event);
-  if (event.kind !== 'debit' || isFee) return false;
-  if (isCashWithdrawal(event, isFee)) return true;
+  if (event.kind !== 'debit' || isAdminFeeEvent(event)) return false;
+  if (isCashWithdrawal(event)) return true;
   if (event.entryType === 'payment' || event.entryType === 'purchase') return false;
   return (
     event.entryType === 'transfer' ||
     event.entryType === 'topup' ||
-    isTopupOutgoing(event, isFee) ||
+    isTopupOutgoing(event) ||
     (event.entryType === undefined && TRANSFER_WORD.test(event.description))
   );
 }
@@ -338,8 +337,8 @@ export function analyzeOwnership(
   };
 
   for (const event of outgoing) {
-    const isTopup = isTopupOutgoing(event, false);
-    const isCash = isCashWithdrawal(event, false);
+    const isTopup = isTopupOutgoing(event);
+    const isCash = isCashWithdrawal(event);
     const pairedCreditId = debitToCredit.get(event.id);
     const info = destinationInfo(event);
     const rememberedRule = info.canRemember ? rememberedRules[info.key] : undefined;

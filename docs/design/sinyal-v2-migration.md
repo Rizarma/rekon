@@ -460,14 +460,16 @@ Pembaruan ini memperluas aturan terkunci di Checkpoint 2 dan Checkpoint 3 untuk 
 - **Empat seksi terpisah di tab `Pending`**:
   1. `Possible duplicate transactions`
   2. `GoPay and Gojek matches`
-  3. `Transfers to review` (`#transfer-section-title`) — rel antrean memisahkan grup `Repeat destinations`, `Virtual accounts`, dan `One-off transfers`.
-  4. `Untracked funds` — menampilkan kartu untuk penarikan tunai (`Cash withdrawal` vs `Spending`, catatan `Cash on hand · not Spending`) dan isi saldo dompet (`My own wallet` vs `Spending`).
+  3. `Untracked funds` — menampilkan kartu untuk penarikan tunai (`Cash withdrawal` vs `Spending`, catatan `Cash on hand · not Spending`) dan isi saldo dompet (`My own wallet` vs `Spending`).
+  4. `Transfers to review` (`#transfer-section-title`) — rel antrean memisahkan grup `Repeat destinations`, `Virtual accounts`, dan `One-off transfers`.
+- **Tab `Decided`** kini juga mendukung aksi `Change marking` (mode edit) dan `Undo` untuk keputusan **Dana belum terlacak** di samping keputusan transfer.
 - **Empty state** baik saat belum ada laporan (`no-reports`) maupun saat semua selesai (`nothing-to-review`) menyebut keempat jenis kandidat termasuk `untracked funds`.
 - **Salinan kartu transfer**:
   - Tag ketiadaan pasangan kredit di laporan impor menjadi `No matching credit` (menggantikan `Not imported`).
   - Untuk kandidat **Virtual account**, aksi primer memprioritaskan `Payment or bill` agar tagihan tidak salah ditandai sebagai rekening sendiri, sementara aksi sekunder memakai `My own account` (`Only this payment`) dan `Remember as my own account` (`Also future payments to this VA`). Untuk transfer biasa, label `Mark once`, `Remember destination`, dan `Not an internal transfer` tetap berlaku.
 
-### Perubahan pada mode All transactions dan Cashflow
+### Perubahan pada mode All transactions, Home, dan Cashflow
 
 - **Dropdown `Show` (`All transactions`)** menambah opsi ke-8: `Cash withdrawals`, untuk menyaring transaksi **Penarikan tunai** secara terpisah dari `Untracked funds` dan `Spending`.
+- **Home (`Outside spending` rail)** menampilkan baris `Cash withdrawals` untuk total **Penarikan tunai** bulan terpilih (terpisah dari `Untracked funds`, tidak menambah **Pengeluaran**, tetapi tetap dihitung pada arus kas keluar).
 - **Legenda Cashflow (`PetaView`)** menambah entri `Cash withdrawal (not Spending)` dan memakai copy konsisten `Cash on hand` di daftar jalur serta detail bukti.

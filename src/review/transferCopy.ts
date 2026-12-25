@@ -6,7 +6,7 @@ export type TransferCardAction = 'internal-once' | 'remember' | 'not-internal';
 
 interface TransferCardCopy {
   eyebrow: string;
-  eyebrowClass: string;
+  eyebrowModifier?: 'is-virtual' | 'is-repeat';
   heading: string;
   decisionNote?: string;
   markOnceLabel: string;
@@ -20,6 +20,18 @@ interface TransferCardCopy {
   notInternalQuiet: boolean;
 }
 
+const STANDARD_TRANSFER_BASE = {
+  heading: 'Transfer to your own account?',
+  markOnceLabel: 'Mark once',
+  markOnceHint: 'Only this transfer',
+  rememberLabel: 'Remember destination',
+  rememberHint: 'Also future transfers',
+  rememberReason:
+    'The destination account identity cannot be confirmed yet. A similar name alone is not enough to remember this account.',
+  notInternalLabel: 'Not an internal transfer',
+  notInternalQuiet: true,
+} as const;
+
 export function transferCardVariant(candidate: TransferCandidate): TransferCardVariant {
   if (candidate.destinationKind === 'virtual-account') return 'virtual-account';
   return candidate.canRemember ? 'repeat' : 'one-off';
@@ -28,7 +40,7 @@ export function transferCardVariant(candidate: TransferCandidate): TransferCardV
 export const TRANSFER_CARD_COPY: Record<TransferCardVariant, TransferCardCopy> = {
   'virtual-account': {
     eyebrow: 'Virtual account',
-    eyebrowClass: ' is-virtual',
+    eyebrowModifier: 'is-virtual',
     heading: 'Payment or your own account?',
     decisionNote:
       'Virtual accounts can be bills, purchases, or your own wallet top-up. Rekon cannot tell which from the bank line alone.',
@@ -44,34 +56,17 @@ export const TRANSFER_CARD_COPY: Record<TransferCardVariant, TransferCardCopy> =
     notInternalQuiet: false,
   },
   repeat: {
+    ...STANDARD_TRANSFER_BASE,
     eyebrow: 'Repeat destination',
-    eyebrowClass: ' is-repeat',
-    heading: 'Transfer to your own account?',
-    markOnceLabel: 'Mark once',
-    markOnceHint: 'Only this transfer',
-    rememberLabel: 'Remember destination',
-    rememberHint: 'Also future transfers',
-    rememberReason:
-      'The destination account identity cannot be confirmed yet. A similar name alone is not enough to remember this account.',
-    notInternalLabel: 'Not an internal transfer',
+    eyebrowModifier: 'is-repeat',
     primaryAction: 'remember',
     actionOrder: ['remember', 'internal-once', 'not-internal'],
-    notInternalQuiet: true,
   },
   'one-off': {
+    ...STANDARD_TRANSFER_BASE,
     eyebrow: 'One-off transfer',
-    eyebrowClass: '',
-    heading: 'Transfer to your own account?',
-    markOnceLabel: 'Mark once',
-    markOnceHint: 'Only this transfer',
-    rememberLabel: 'Remember destination',
-    rememberHint: 'Also future transfers',
-    rememberReason:
-      'The destination account identity cannot be confirmed yet. A similar name alone is not enough to remember this account.',
-    notInternalLabel: 'Not an internal transfer',
     primaryAction: 'internal-once',
     actionOrder: ['internal-once', 'remember', 'not-internal'],
-    notInternalQuiet: true,
   },
 };
 
@@ -104,39 +99,4 @@ export function rememberDialogCopy(candidate: TransferCandidate): RememberDialog
   return candidate.destinationKind === 'virtual-account'
     ? REMEMBER_DIALOG_COPY['virtual-account']
     : REMEMBER_DIALOG_COPY.account;
-}
-
-interface TransferPartitions {
-  repeat: TransferCandidate[];
-  virtualAccount: TransferCandidate[];
-  oneOff: TransferCandidate[];
-}
-
-export function partitionTransfers(candidates: readonly TransferCandidate[]): TransferPartitions {
-  const repeat: TransferCandidate[] = [];
-  const virtualAccount: TransferCandidate[] = [];
-  const oneOff: TransferCandidate[] = [];
-  for (const candidate of candidates) {
-    const variant = transferCardVariant(candidate);
-    if (variant === 'virtual-account') virtualAccount.push(candidate);
-    else if (variant === 'repeat') repeat.push(candidate);
-    else oneOff.push(candidate);
-  }
-  return { repeat, virtualAccount, oneOff };
-}
-
-export function nextTransferIdAfterRemoval(
-  candidates: readonly TransferCandidate[],
-  removedId: string,
-  excludeDestinationKey?: string,
-): string | null {
-  const { repeat, virtualAccount, oneOff } = partitionTransfers(candidates);
-  const ordered = [...repeat, ...virtualAccount, ...oneOff];
-  const position = ordered.findIndex((candidate) => candidate.id === removedId);
-  const remaining = ordered.filter(
-    (candidate) => candidate.id !== removedId && candidate.destinationKey !== excludeDestinationKey,
-  );
-  if (remaining.length === 0) return null;
-  if (position < 0) return remaining[0]?.id ?? null;
-  return remaining[Math.min(position, remaining.length - 1)]?.id ?? null;
 }

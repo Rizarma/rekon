@@ -1,12 +1,68 @@
+import type { ReactNode } from 'react';
+
 import type { ResolvedDedupeDecision } from '../analysis/events';
 import type { ResolvedMatchDecision } from '../analysis/matching';
 import type { ResolvedTransferItem, ResolvedUntrackedItem } from '../analysis/ownership';
 import { formatUnsignedMoney } from '../model';
 import type { UntrackedDecision } from '../store';
-import { formatDecisionTime, formatDisplayDate } from '../ui/format';
+import { formatDecisionTime, formatDisplayDate, plural } from '../ui/format';
 
-function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : pluralForm}`;
+interface ResolvedRowCommonProps {
+  onlySession: boolean;
+  locked: boolean;
+  busy: boolean;
+  error?: string;
+  onUndo?: () => void;
+}
+
+interface ResolvedRowShellProps {
+  decisionKey: string;
+  kindLabel: string;
+  decidedAt: string;
+  onlySession: boolean;
+  subject: string;
+  result: string;
+  evidenceText: string;
+  actions: ReactNode;
+  helpText?: string;
+  error?: string;
+}
+
+function ResolvedRowShell({
+  decisionKey,
+  kindLabel,
+  decidedAt,
+  onlySession,
+  subject,
+  result,
+  evidenceText,
+  actions,
+  helpText,
+  error,
+}: ResolvedRowShellProps) {
+  return (
+    <li className="resolved-item sy-panel" data-decision-key={decisionKey}>
+      <div className="resolved-head">
+        <span className="resolved-kind sy-eyebrow">{kindLabel}</span>
+        <time className="resolved-time" dateTime={decidedAt}>
+          {formatDecisionTime(decidedAt)}
+        </time>
+        {onlySession && <span className="session-chip">This session only</span>}
+      </div>
+      <p className="resolved-subject">{subject}</p>
+      <p className="resolved-result">{result}</p>
+      <div className="resolved-meta">
+        <span className="resolved-evidence">{evidenceText}</span>
+        {actions}
+      </div>
+      {helpText && <p className="resolved-help">{helpText}</p>}
+      {error && (
+        <div className="review-error" role="alert">
+          {error}
+        </div>
+      )}
+    </li>
+  );
 }
 
 function dedupeResultCopy(decision: 'merge' | 'separate'): string {
@@ -47,34 +103,22 @@ export function ResolvedDedupeRow({
   busy,
   error,
   onUndo,
-}: {
-  item: ResolvedDedupeDecision;
-  onlySession: boolean;
-  locked: boolean;
-  busy: boolean;
-  error?: string;
-  onUndo?: () => void;
-}) {
+}: ResolvedRowCommonProps & { item: ResolvedDedupeDecision }) {
   const undoDisabled = locked || busy || !item.canUndo;
   return (
-    <li className="resolved-item sy-panel" data-decision-key={item.key}>
-      <div className="resolved-head">
-        <span className="resolved-kind sy-eyebrow">Duplicate</span>
-        <time className="resolved-time" dateTime={item.decidedAt}>
-          {formatDecisionTime(item.decidedAt)}
-        </time>
-        {onlySession && <span className="session-chip">This session only</span>}
-      </div>
-      <p className="resolved-subject">
-        {formatDisplayDate(item.date)} · {item.description} · {formatUnsignedMoney(item.amount)}
-      </p>
-      <p className="resolved-result">{dedupeResultCopy(item.decision)}</p>
-      <div className="resolved-meta">
-        <span className="resolved-evidence">
-          {item.canUndo
-            ? `${plural(item.evidenceCount, 'source evidence', 'source evidence')}`
-            : `${item.evidenceCount} evidence remaining`}
-        </span>
+    <ResolvedRowShell
+      decisionKey={item.key}
+      kindLabel="Duplicate"
+      decidedAt={item.decidedAt}
+      onlySession={onlySession}
+      subject={`${formatDisplayDate(item.date)} · ${item.description} · ${formatUnsignedMoney(item.amount)}`}
+      result={dedupeResultCopy(item.decision)}
+      evidenceText={
+        item.canUndo
+          ? plural(item.evidenceCount, 'source evidence', 'source evidence')
+          : `${item.evidenceCount} evidence remaining`
+      }
+      actions={
         <button
           type="button"
           className="sy-btn sy-btn--small resolved-undo"
@@ -84,16 +128,10 @@ export function ResolvedDedupeRow({
         >
           Undo
         </button>
-      </div>
-      {!item.canUndo && (
-        <p className="resolved-help">Comparison evidence is no longer available.</p>
-      )}
-      {error && (
-        <div className="review-error" role="alert">
-          {error}
-        </div>
-      )}
-    </li>
+      }
+      {...(!item.canUndo ? { helpText: 'Comparison evidence is no longer available.' } : {})}
+      {...(error ? { error } : {})}
+    />
   );
 }
 
@@ -104,33 +142,23 @@ export function ResolvedMatchRow({
   busy,
   error,
   onUndo,
-}: {
-  item: ResolvedMatchDecision;
-  onlySession: boolean;
-  locked: boolean;
-  busy: boolean;
-  error?: string;
-  onUndo?: () => void;
-}) {
+}: ResolvedRowCommonProps & { item: ResolvedMatchDecision }) {
   const undoDisabled = locked || busy || !item.canUndo;
   const evidenceCount = item.candidate.gopay.evidence.length + item.candidate.gojek.evidence.length;
   return (
-    <li className="resolved-item sy-panel" data-decision-key={item.key}>
-      <div className="resolved-head">
-        <span className="resolved-kind sy-eyebrow">GoPay-Gojek</span>
-        <time className="resolved-time" dateTime={item.decidedAt}>
-          {formatDecisionTime(item.decidedAt)}
-        </time>
-        {onlySession && <span className="session-chip">This session only</span>}
-      </div>
-      <p className="resolved-subject">{matchSubject(item)}</p>
-      <p className="resolved-result">{matchResultCopy(item.decision)}</p>
-      <div className="resolved-meta">
-        <span className="resolved-evidence">
-          {item.canUndo
-            ? plural(evidenceCount, 'source evidence', 'source evidence')
-            : `${evidenceCount} evidence remaining`}
-        </span>
+    <ResolvedRowShell
+      decisionKey={item.key}
+      kindLabel="GoPay-Gojek"
+      decidedAt={item.decidedAt}
+      onlySession={onlySession}
+      subject={matchSubject(item)}
+      result={matchResultCopy(item.decision)}
+      evidenceText={
+        item.canUndo
+          ? plural(evidenceCount, 'source evidence', 'source evidence')
+          : `${evidenceCount} evidence remaining`
+      }
+      actions={
         <button
           type="button"
           className="sy-btn sy-btn--small resolved-undo"
@@ -140,16 +168,10 @@ export function ResolvedMatchRow({
         >
           Undo
         </button>
-      </div>
-      {!item.canUndo && (
-        <p className="resolved-help">Comparison evidence is no longer available.</p>
-      )}
-      {error && (
-        <div className="review-error" role="alert">
-          {error}
-        </div>
-      )}
-    </li>
+      }
+      {...(!item.canUndo ? { helpText: 'Comparison evidence is no longer available.' } : {})}
+      {...(error ? { error } : {})}
+    />
   );
 }
 
@@ -161,79 +183,63 @@ export function ResolvedTransferRow({
   error,
   onUndo,
   onEdit,
-}: {
-  item: ResolvedTransferItem;
-  onlySession: boolean;
-  locked: boolean;
-  busy: boolean;
-  error?: string;
-  onUndo?: () => void;
-  onEdit?: () => void;
-}) {
+}: ResolvedRowCommonProps & { item: ResolvedTransferItem; onEdit?: () => void }) {
   const internal = item.decision !== 'not-internal';
   const undoDisabled = locked || busy || !item.canUndo;
   return (
-    <li className="resolved-item sy-panel" data-decision-key={item.key}>
-      <div className="resolved-head">
-        <span className="resolved-kind sy-eyebrow">
-          {internal ? 'Internal transfer' : 'Transfer'}
-        </span>
-        <time className="resolved-time" dateTime={item.decidedAt}>
-          {formatDecisionTime(item.decidedAt)}
-        </time>
-        {onlySession && <span className="session-chip">This session only</span>}
-      </div>
-      <p className="resolved-subject">
-        {formatDisplayDate(item.candidate.event.date)} · {item.candidate.event.description} ·{' '}
-        {formatUnsignedMoney(item.candidate.event.amount)}
-      </p>
-      <p className="resolved-result">{transferResultCopy(item.decision)}</p>
-      <div className="resolved-meta">
-        <span className="resolved-evidence">
-          {plural(item.candidate.event.evidence.length, 'source evidence', 'source evidence')}
-        </span>
-        <button
-          type="button"
-          className="sy-btn sy-btn--small resolved-undo"
-          onClick={onEdit}
-          disabled={locked || busy}
-        >
-          Change marking
-        </button>
-        <button
-          type="button"
-          className="sy-btn sy-btn--small resolved-undo"
-          onClick={onUndo}
-          disabled={undoDisabled}
-          title={
-            !item.canUndo
-              ? 'Follows a remembered account rule. Forget the destination account in Sources to return it to Needs decision.'
-              : undefined
-          }
-        >
-          Undo
-        </button>
-        {!item.canUndo && (
-          <a
+    <ResolvedRowShell
+      decisionKey={item.key}
+      kindLabel={internal ? 'Internal transfer' : 'Transfer'}
+      decidedAt={item.decidedAt}
+      onlySession={onlySession}
+      subject={`${formatDisplayDate(item.candidate.event.date)} · ${item.candidate.event.description} · ${formatUnsignedMoney(item.candidate.event.amount)}`}
+      result={transferResultCopy(item.decision)}
+      evidenceText={plural(
+        item.candidate.event.evidence.length,
+        'source evidence',
+        'source evidence',
+      )}
+      actions={
+        <>
+          <button
+            type="button"
             className="sy-btn sy-btn--small resolved-undo"
-            href="transactions?mode=sources&focus=rules"
+            onClick={onEdit}
+            disabled={locked || busy}
           >
-            Open Saved rules
-          </a>
-        )}
-      </div>
-      {!item.canUndo && (
-        <p className="resolved-help">
-          This transfer follows a remembered account rule. Forget the destination account in Sources
-          to return it to Needs decision.
-        </p>
-      )}
-      {error && (
-        <div className="review-error" role="alert">
-          {error}
-        </div>
-      )}
-    </li>
+            Change marking
+          </button>
+          <button
+            type="button"
+            className="sy-btn sy-btn--small resolved-undo"
+            onClick={onUndo}
+            disabled={undoDisabled}
+            title={
+              !item.canUndo
+                ? 'Follows a remembered account rule. Forget the destination account in Sources to return it to Needs decision.'
+                : undefined
+            }
+          >
+            Undo
+          </button>
+          {!item.canUndo && (
+            <a
+              className="sy-btn sy-btn--small resolved-undo"
+              href="transactions?mode=sources&focus=rules"
+            >
+              Open Saved rules
+            </a>
+          )}
+        </>
+      }
+      {...(!item.canUndo
+        ? {
+            helpText:
+              'This transfer follows a remembered account rule. Forget the destination account in Sources to return it to Needs decision.',
+          }
+        : {})}
+      {...(error ? { error } : {})}
+    />
   );
 }
 
@@ -245,58 +251,41 @@ export function ResolvedUntrackedRow({
   error,
   onUndo,
   onEdit,
-}: {
-  item: ResolvedUntrackedItem;
-  onlySession: boolean;
-  locked: boolean;
-  busy: boolean;
-  error?: string;
-  onUndo?: () => void;
-  onEdit?: () => void;
-}) {
-  const undoDisabled = locked || busy || !item.canUndo;
+}: ResolvedRowCommonProps & { item: ResolvedUntrackedItem; onEdit?: () => void }) {
   return (
-    <li className="resolved-item sy-panel" data-decision-key={item.key}>
-      <div className="resolved-head">
-        <span className="resolved-kind sy-eyebrow">
-          {item.candidate.kind === 'cash-withdrawal' ? 'Cash withdrawal' : 'Wallet top-up'}
-        </span>
-        <time className="resolved-time" dateTime={item.decidedAt}>
-          {formatDecisionTime(item.decidedAt)}
-        </time>
-        {onlySession && <span className="session-chip">This session only</span>}
-      </div>
-      <p className="resolved-subject">
-        {formatDisplayDate(item.candidate.event.date)} · {item.candidate.event.description} ·{' '}
-        {formatUnsignedMoney(item.candidate.event.amount)}
-      </p>
-      <p className="resolved-result">{untrackedResultCopy(item.decision)}</p>
-      <div className="resolved-meta">
-        <span className="resolved-evidence">
-          {plural(item.candidate.event.evidence.length, 'source evidence', 'source evidence')}
-        </span>
-        <button
-          type="button"
-          className="sy-btn sy-btn--small resolved-undo"
-          onClick={onEdit}
-          disabled={locked || busy}
-        >
-          Change marking
-        </button>
-        <button
-          type="button"
-          className="sy-btn sy-btn--small resolved-undo"
-          onClick={onUndo}
-          disabled={undoDisabled}
-        >
-          Undo
-        </button>
-      </div>
-      {error && (
-        <div className="review-error" role="alert">
-          {error}
-        </div>
+    <ResolvedRowShell
+      decisionKey={item.key}
+      kindLabel={item.candidate.kind === 'cash-withdrawal' ? 'Cash withdrawal' : 'Wallet top-up'}
+      decidedAt={item.decidedAt}
+      onlySession={onlySession}
+      subject={`${formatDisplayDate(item.candidate.event.date)} · ${item.candidate.event.description} · ${formatUnsignedMoney(item.candidate.event.amount)}`}
+      result={untrackedResultCopy(item.decision)}
+      evidenceText={plural(
+        item.candidate.event.evidence.length,
+        'source evidence',
+        'source evidence',
       )}
-    </li>
+      actions={
+        <>
+          <button
+            type="button"
+            className="sy-btn sy-btn--small resolved-undo"
+            onClick={onEdit}
+            disabled={locked || busy}
+          >
+            Change marking
+          </button>
+          <button
+            type="button"
+            className="sy-btn sy-btn--small resolved-undo"
+            onClick={onUndo}
+            disabled={locked || busy}
+          >
+            Undo
+          </button>
+        </>
+      }
+      {...(error ? { error } : {})}
+    />
   );
 }

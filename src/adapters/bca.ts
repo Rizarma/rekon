@@ -34,7 +34,9 @@ const BCA_VA_MARKER = /\/FTFVA\//i;
 const BCA_VA_PREFIX =
   /^(?:(?:TRANSFER|TRSF|TRF|KIRIM|PINDAH)\s+(?:KE\s+)?)?(?:E-BANKING\s+(?:DB|CR)\s+)?\d{4}\/FTFVA\/[A-Z0-9]+\s+/i;
 
-function parseBcaTransferDestination(description: string): RowTransferDestination | undefined {
+export function parseBcaTransferDestination(
+  description: string,
+): RowTransferDestination | undefined {
   const normalized = description.replace(/\s+/g, ' ').trim();
   if (!BCA_VA_MARKER.test(normalized)) return undefined;
   const label = normalized.replace(BCA_VA_PREFIX, '').trim() || normalized;
@@ -1007,7 +1009,8 @@ export function parseBca(pages: Page[]): Statement[] {
       return;
     }
     const description = describe(draft.descriptionParts);
-    const transferDestination = parseBcaTransferDestination(description);
+    const transferDestination =
+      draft.kind === 'debit' ? parseBcaTransferDestination(description) : undefined;
     rows.push({
       date: draft.date,
       description,

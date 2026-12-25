@@ -1,4 +1,5 @@
 import type { UntrackedCandidate } from '../analysis/ownership';
+import type { UntrackedKind } from '../analysis/untracked';
 import { formatUnsignedMoney } from '../model';
 import type { UntrackedDecision } from '../store';
 import { EvidenceChip } from '../ui/Evidence';
@@ -16,6 +17,36 @@ export interface UntrackedReviewCardProps {
   onCancelEdit?: () => void;
   onOpenPage?: (reportKey: string, page: number) => void;
 }
+
+interface UntrackedCardCopy {
+  eyebrow: string;
+  heading: string;
+  decisionNote: string;
+  primaryDecision: UntrackedDecision;
+  primaryLabel: string;
+  primaryHint: string;
+}
+
+const UNTRACKED_CARD_COPY: Record<UntrackedKind, UntrackedCardCopy> = {
+  'cash-withdrawal': {
+    eyebrow: 'Cash withdrawal',
+    heading: 'Cash withdrawal or spending?',
+    decisionNote:
+      'Cash you take out may be spent later, but cash has no statement. Mark it as a withdrawal to track cash on hand.',
+    primaryDecision: 'withdrawal',
+    primaryLabel: 'Cash withdrawal',
+    primaryHint: 'Cash on hand · not Spending',
+  },
+  'wallet-topup': {
+    eyebrow: 'Wallet top-up',
+    heading: 'Your own wallet or spending?',
+    decisionNote:
+      'A top-up to your own wallet is an Internal transfer. Spending is counted when you use the wallet and its statement is imported.',
+    primaryDecision: 'internal-once',
+    primaryLabel: 'My own wallet',
+    primaryHint: 'Internal transfer · not Spending',
+  },
+};
 
 /** Review card for a cash withdrawal or wallet top-up that still needs a marking. */
 export function UntrackedReviewCard({
@@ -35,9 +66,8 @@ export function UntrackedReviewCard({
   const secondaryHintId = `untracked-secondary-hint-${idBase}`;
   const evidence = candidate.event.evidence[0];
   const disabled = locked || busy;
-  const isCash = candidate.kind === 'cash-withdrawal';
+  const copy = UNTRACKED_CARD_COPY[candidate.kind];
   const feeTotalMoney = formatRelatedFees(candidate.event, candidate.relatedFees);
-  const primaryDecision: UntrackedDecision = isCash ? 'withdrawal' : 'internal-once';
 
   const saving = (decision: UntrackedDecision) => busy && busyAction === decision;
 
@@ -49,9 +79,7 @@ export function UntrackedReviewCard({
     >
       <div className="transfer-card-canvas">
         <header className="transfer-card-record">
-          <p className="transfer-group-eyebrow is-untracked">
-            {isCash ? 'Cash withdrawal' : 'Wallet top-up'}
-          </p>
+          <p className="transfer-group-eyebrow is-untracked">{copy.eyebrow}</p>
           <div className="transfer-facts-head">
             <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
             <span className="transfer-import-tag" title="This movement still needs a marking.">
@@ -82,35 +110,27 @@ export function UntrackedReviewCard({
         </header>
 
         <div className="transfer-card-decision">
-          <h3 id={headingId}>
-            {isCash ? 'Cash withdrawal or spending?' : 'Your own wallet or spending?'}
-          </h3>
-          <p className="transfer-decision-note">
-            {isCash
-              ? 'Cash you take out may be spent later, but cash has no statement. Mark it as a withdrawal to track cash on hand.'
-              : 'A top-up to your own wallet is an Internal transfer. Spending is counted when you use the wallet and its statement is imported.'}
-          </p>
+          <h3 id={headingId}>{copy.heading}</h3>
+          <p className="transfer-decision-note">{copy.decisionNote}</p>
           <div className="transfer-actions" role="group" aria-labelledby={headingId}>
             <div className="transfer-choice">
               <button
                 type="button"
                 className="sy-btn sy-btn--primary review-primary"
-                onClick={() => onDecide(primaryDecision)}
+                onClick={() => onDecide(copy.primaryDecision)}
                 disabled={disabled}
                 aria-describedby={primaryHintId}
               >
-                {saving(primaryDecision) ? (
+                {saving(copy.primaryDecision) ? (
                   <>
                     <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
                   </>
-                ) : isCash ? (
-                  'Cash withdrawal'
                 ) : (
-                  'My own wallet'
+                  copy.primaryLabel
                 )}
               </button>
               <span className="transfer-choice-hint" id={primaryHintId}>
-                {isCash ? 'Cash on hand · not Spending' : 'Internal transfer · not Spending'}
+                {copy.primaryHint}
               </span>
             </div>
             <div className="transfer-choice">

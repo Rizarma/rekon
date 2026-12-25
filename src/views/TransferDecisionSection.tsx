@@ -1,13 +1,10 @@
 import type { TransferCandidate } from '../analysis/ownership';
 import { formatUnsignedMoney } from '../model';
 import { TransferReviewCard } from '../review/TransferReviewCard';
-import { partitionTransfers, type TransferCardAction } from '../review/transferCopy';
+import type { TransferCardAction } from '../review/transferCopy';
 import type { TransferOnlyDecision } from '../store';
-import { formatDisplayDate } from '../ui/format';
-
-function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : pluralForm}`;
-}
+import { formatDisplayDate, plural } from '../ui/format';
+import { orderTransfersForReview, partitionTransfers } from './transferQueue';
 
 export interface TransferDecisionSectionProps {
   candidates: readonly TransferCandidate[];
@@ -35,7 +32,7 @@ export function TransferDecisionSection({
   onOpenPage,
 }: TransferDecisionSectionProps) {
   const partitions = partitionTransfers(candidates);
-  const ordered = [...partitions.repeat, ...partitions.virtualAccount, ...partitions.oneOff];
+  const ordered = orderTransfersForReview(candidates);
   const activeTransfer =
     candidates.find((candidate) => candidate.id === selectedTransferId) ?? ordered[0];
   if (!activeTransfer) return null;

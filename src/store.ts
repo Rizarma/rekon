@@ -1,3 +1,4 @@
+import { parseBcaTransferDestination } from './adapters/bca';
 import type { ImportResult } from './model';
 
 const DB_NAME = 'rekon';
@@ -191,6 +192,32 @@ function normalizeMerchantRules(value: unknown): MerchantRuleRecord[] {
     }
   }
   return out;
+}
+
+function normalizeStoredReport(report: StoredReport): StoredReport {
+  let statementsChanged = false;
+  const statements = report.result.statements.map((statement) => {
+    if (statement.provider !== 'BCA') return statement;
+    let rowsChanged = false;
+    const rows = statement.rows.map((row) => {
+      if (row.kind !== 'debit' || row.transferDestination) return row;
+      const transferDestination = parseBcaTransferDestination(row.description);
+      if (!transferDestination) return row;
+      rowsChanged = true;
+      return { ...row, transferDestination };
+    });
+    if (!rowsChanged) return statement;
+    statementsChanged = true;
+    return { ...statement, rows };
+  });
+  if (!statementsChanged) return report;
+  return {
+    ...report,
+    result: {
+      ...report.result,
+      statements,
+    },
+  };
 }
 
 function normalizeRules(value: unknown): Rules {
@@ -405,7 +432,7 @@ export function createStore(factory?: IDBFactory | null): RekonStore {
         done,
       ]);
       const reports = (reportsRaw as StoredReport[])
-        .slice()
+        .map(normalizeStoredReport)
         .sort((a, b) => a.importedAt.localeCompare(b.importedAt) || a.id.localeCompare(b.id));
       const rulesValue = (rulesDoc as { value?: unknown } | undefined)?.value;
       const lastSavedAt = (metaDoc as { lastSavedAt?: unknown } | undefined)?.lastSavedAt;

@@ -1,10 +1,7 @@
 import type { UntrackedCandidate } from '../analysis/ownership';
 import { UntrackedReviewCard } from '../review/UntrackedReviewCard';
 import type { UntrackedDecision } from '../store';
-
-function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : pluralForm}`;
-}
+import { plural } from '../ui/format';
 
 export interface UntrackedDecisionSectionProps {
   candidates: readonly UntrackedCandidate[];

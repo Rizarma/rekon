@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import type { TransferCandidate } from '../analysis/ownership';
 import { useModalDialog } from '../dialog';
 import { rememberDialogCopy } from '../review/transferCopy';
+import { plural } from '../ui/format';
 
 export interface RememberAccountDialogProps {
   open: boolean;
@@ -12,10 +13,6 @@ export interface RememberAccountDialogProps {
   error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
-}
-
-function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
 /** Confirmation before remembering a destination account rule in this browser. */

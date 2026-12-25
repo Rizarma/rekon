@@ -1,4 +1,5 @@
 import type { CanonicalEvent } from './events';
+import { FEE_LIKE_WORD } from './shared';
 import type { UntrackedDecision } from '../store';
 
 export type UntrackedKind = 'cash-withdrawal' | 'wallet-topup';
@@ -25,14 +26,20 @@ export interface ResolvedUntrackedItem {
 const CASH_WITHDRAWAL_WORD = /\b(?:TARIK\s+TUNAI|PENARIKAN\s+TUNAI|ATM|CASH\s+WITHDRAWAL)\b/i;
 const TOPUP_WORD = /\b(?:TOP\s*UP|TOPUP|ISI\s+SALDO)\b/i;
 
-export function isCashWithdrawal(event: CanonicalEvent, isAdminFee: boolean): boolean {
-  return event.kind === 'debit' && !isAdminFee && CASH_WITHDRAWAL_WORD.test(event.description);
+function isAdminFee(event: CanonicalEvent): boolean {
+  return event.entryType === 'fee' || FEE_LIKE_WORD.test(event.description);
 }
 
-export function isTopupOutgoing(event: CanonicalEvent, isAdminFee: boolean): boolean {
+export function isCashWithdrawal(event: CanonicalEvent): boolean {
+  return (
+    event.kind === 'debit' && !isAdminFee(event) && CASH_WITHDRAWAL_WORD.test(event.description)
+  );
+}
+
+export function isTopupOutgoing(event: CanonicalEvent): boolean {
   return (
     event.kind === 'debit' &&
-    !isAdminFee &&
+    !isAdminFee(event) &&
     (event.entryType === 'topup' || TOPUP_WORD.test(event.description))
   );
 }

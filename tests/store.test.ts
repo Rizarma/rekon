@@ -455,4 +455,58 @@ describe('store lokal Rekon', () => {
     const loaded = await store.load();
     expect(loaded.rules).toEqual(emptyRules());
   });
+
+  it('memulihkan metadata transferDestination untuk laporan BCA lama di IndexedDB agar aturan VA tetap cocok', async () => {
+    const store = createStore(new IDBFactory());
+    const legacyBca: StoredReport = {
+      id: 'd'.repeat(64),
+      fileName: 'contoh-bca-lama.pdf',
+      fingerprint: 'd'.repeat(64),
+      pageFingerprints: ['1'.repeat(64)],
+      importedAt: '2026-12-21T07:07:00.000Z',
+      result: {
+        fileName: 'contoh-bca-lama.pdf',
+        status: 'ok',
+        fingerprint: 'd'.repeat(64),
+        pageFingerprints: ['1'.repeat(64)],
+        pageCount: 1,
+        warnings: [],
+        statements: [
+          {
+            provider: 'BCA',
+            variant: 'rekening-tahapan',
+            currency: 'IDR',
+            account: 'Rekening Tahapan •••• 0000',
+            rows: [
+              {
+                date: '2026-01-15',
+                description: 'TRSF E-BANKING DB 1501/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
+                kind: 'debit',
+                amount: money(-10_000_000),
+                pages: [1],
+              },
+              {
+                date: '2026-01-16',
+                description: 'TRSF E-BANKING CR 1601/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
+                kind: 'credit',
+                amount: money(10_000_000),
+                pages: [1],
+              },
+            ],
+            warnings: [],
+          },
+        ],
+      },
+    };
+    await store.saveReport(legacyBca);
+
+    const loaded = await store.load();
+    const rows = loaded.reports[0]?.result.statements[0]?.rows;
+    expect(rows?.[0]?.transferDestination).toEqual({
+      kind: 'virtual-account',
+      label: '39358/OVO NABUNG 081200000000',
+      externalId: 'VA:39358:081200000000',
+    });
+    expect(rows?.[1]?.transferDestination).toBeUndefined();
+  });
 });

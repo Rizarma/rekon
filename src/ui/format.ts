@@ -35,3 +35,8 @@ export function formatDecisionTime(iso: string): string {
   const pad = (value: number): string => String(value).padStart(2, '0');
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}, ${pad(date.getHours())}.${pad(date.getMinutes())}`;
 }
+
+/** Count with English singular/plural unit label. */
+export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}

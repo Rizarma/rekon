@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { parseBca } from '../src/adapters/bca';
 import { analyzeEvents, type AnalysisReport, type CanonicalEvent } from '../src/analysis/events';
 import { analyzeMatching, applyMatchesToEvents } from '../src/analysis/matching';
 import {
@@ -19,6 +20,7 @@ import {
   type Statement,
 } from '../src/model';
 import { emptyRules, type Rules } from '../src/store';
+import { bcaHeader, bcaRow, makePage } from './support/pages';
 
 interface RowOptions {
   entryType?: MutationEntryType;
@@ -616,19 +618,35 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
     });
   });
 
-  it('menyediakan emptyOwnershipAnalysis sebagai kontrak kosong bersama', () => {
-    expect(emptyOwnershipAnalysis()).toEqual({
-      classifications: {},
-      transfers: [],
-      candidates: [],
-      resolved: [],
-      untracked: [],
-      untrackedCandidates: [],
-      resolvedUntracked: [],
-      internalTransfers: [],
-      pairs: [],
-      rememberedAccounts: [],
-      orphanDecisionKeys: [],
+  it('menghubungkan parseBca langsung ke analyzeEvents dan analyzeOwnership untuk virtual account', () => {
+    const page = makePage(1, [
+      ...bcaHeader(1, 1),
+      bcaRow(686, '01/01/2026', 'SALDO AWAL', { balance: '1,000,000.00' }),
+      bcaRow(
+        672,
+        '02/01/2026',
+        'TRSF E-BANKING DB 0201/FTFVA/WS95271 39358/OVO NABUNG 081200000000',
+        {
+          debit: '100,000.00',
+          balance: '900,000.00',
+        },
+      ),
+      bcaRow(658, '31/01/2026', 'SALDO AKHIR', { balance: '900,000.00' }),
+    ]);
+    const parsedStatements = parseBca([page]);
+    const bcaReport = report('bca-e2e', 'contoh-bca-e2e.pdf', parsedStatements);
+    const analysis = analyzeOwnership(canonicalEvents([bcaReport]), emptyRules());
+
+    expect(analysis.candidates).toHaveLength(1);
+    expect(analysis.candidates[0]).toMatchObject({
+      destinationKind: 'virtual-account',
+      destinationLabel: '39358/OVO NABUNG 081200000000',
+      destinationExternalId: 'VA:39358:081200000000',
+      canRemember: true,
     });
+  });
+
+  it('menyediakan emptyOwnershipAnalysis yang setara dengan hasil analisis kosong', () => {
+    expect(emptyOwnershipAnalysis()).toEqual(analyzeOwnership([], emptyRules()));
   });
 });
