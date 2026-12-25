@@ -245,34 +245,78 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).toMatch(/<button[^>]*class="source-page source-page-btn"[^>]*>Page 3<\/button>/);
   });
 
-  it('menampilkan tabel transaksi dengan prioritas Kategori, sumber, Penanda proyek, bukti, dan baris non-Pengeluaran', () => {
+  it('menampilkan tabel transaksi ringkas lima kolom tanpa bukti, dengan kontrol kategori dan Penanda proyek inline', () => {
     const html = renderTransaksi();
 
     expect(html).not.toContain('view-lead');
     expect(html).toContain('Transactions table');
+    expect(html).toContain('sy-tx-table');
     expect(html).toContain('<span class="sy-select-value">All transaction types</span>');
     expect(html).toContain('aria-label="Transaction views"');
     expect(html).toContain('Showing 1-5 of 5 transactions');
     expect(html).not.toContain('PEMBELIAN NOVEMBER');
     expect(html).not.toContain('No transactions for this filter.');
 
-    expect(html).toContain('category-trigger');
+    expect(html).toContain('sy-tx-category-btn');
     expect(html).toContain('Other');
     expect(html).toContain('Category source: Transaction correction');
     expect(html).toContain('Food &amp; dining');
     expect(html).toContain('Category source: Merchant rule');
     expect(html).toContain('Proyek Contoh A');
-    expect(html).toContain('+ Project tag');
-    expect(html).toContain('project-trigger-empty');
-    expect(html).toContain('Not applicable');
+    expect(html).toContain('sy-tx-tag-empty');
+    expect(html).toContain('Add project tag');
+    expect(html).not.toContain('Not applicable');
     expect(html).toContain('Needs review');
     expect(html).toContain('Untracked funds');
-    expect(html).toContain('evidence-toggle');
-    expect(html).toContain('1 evidence');
+    expect(html).toContain('Income');
+    expect(html).not.toContain('evidence-toggle');
+    expect(html).not.toContain('>Evidence<');
+    expect(html).toContain('Rows per page');
+    expect(html).toContain('aria-label="Rows per page"');
+    expect(html).toContain('<span class="sy-select-value">25</span>');
+    expect(html).toContain('aria-label="Transactions pagination"');
+    expect(html).toContain('aria-label="Page 1"');
+    expect(html).toContain('aria-current="page"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Previous page"/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Next page"/);
+    expect(html).not.toContain('Show 50 more transactions');
     expect(html).not.toContain('kind-filter-label');
     expect(html).not.toContain('>Show<');
     expect(html).toContain('aria-label="Transaction type"');
     expect(html).toContain('Month');
+  });
+
+  it('membagi daftar transaksi menjadi halaman 25 baris dengan tombol halaman', () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row('2026-12-15', -(1_000_000 + index), `PEMBELIAN CONTOH ${index + 1}`, 'payment'),
+    );
+    const rules = emptyRules();
+    const events = analyzeEvents([report('bulk', rows)], rules).events;
+    const ownership = analyzeOwnership(events, rules);
+    const options = buildFilterOptions(events, rules, ownership);
+    const html = renderToStaticMarkup(
+      <TransaksiView
+        events={events}
+        rules={rules}
+        ownershipAnalysis={ownership}
+        filters={normalizeFilters(baseFilters(), options)}
+        filterOptions={options}
+        onFiltersChange={() => undefined}
+        onClearProjectFilter={() => undefined}
+        onSaveCategoryCorrection={async () => true}
+        onRemoveCategoryCorrection={async () => true}
+        onSaveMerchantRule={async () => true}
+        onSaveProjectTag={async () => true}
+      />,
+    );
+
+    expect(html).toContain('Showing 1-25 of 30 transactions');
+    expect(html.match(/<tr class="tx-row"/g)?.length).toBe(25);
+    expect(html).toContain('aria-label="Page 1"');
+    expect(html).toContain('aria-label="Page 2"');
+    expect(html).not.toContain('aria-label="Page 3"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Previous page"/);
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*aria-label="Next page"/);
   });
 
   it('menyaring dengan Penanda proyek dan menyediakan tombol Hapus filter Penanda proyek', () => {

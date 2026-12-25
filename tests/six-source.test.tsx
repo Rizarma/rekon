@@ -1556,7 +1556,9 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
     expect(transaksi).toContain('Category source: Merchant rule');
     expect(transaksi).toContain('Proyek Sintetis A');
     expect(transaksi).toContain('GoFood · Warung Sintetis');
-    expect(transaksi).toContain('2 evidence');
+    expect(transaksi).toContain('Matches Gojek order');
+    expect(transaksi).not.toContain('evidence-toggle');
+    expect(transaksi).not.toContain('2 evidence');
 
     const estimates = renderToStaticMarkup(
       <EstimatesSection

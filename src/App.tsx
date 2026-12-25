@@ -2632,10 +2632,6 @@ export default function App() {
             onRemoveCategoryCorrection={removeCategoryCorrectionFor}
             onSaveMerchantRule={saveMerchantRuleFor}
             onSaveProjectTag={saveProjectTagFor}
-            onOpenPage={(entryKey, page) => {
-              if (lockedRef.current) return;
-              setSourceRequest({ entryKey, page });
-            }}
           />
         </SinyalShell>
       )}

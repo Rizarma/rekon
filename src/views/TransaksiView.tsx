@@ -1,5 +1,6 @@
 import { accountChipLabel } from '../accountLabel';
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Link2, Plus, Tag } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import {
   allProjectTagNames,
@@ -17,10 +18,15 @@ import { ReceiptIcon, UploadIcon } from '../icons';
 import { formatSignedMoney } from '../model';
 import type { Rules } from '../store';
 import { categoryLabel, categorySourceLabel } from '../ui/categories';
-import { EvidenceList } from '../ui/Evidence';
 import { FilterBar } from '../ui/FilterBar';
 import type { FilterOptions, FilterState } from '../ui/filters';
 import { formatDisplayDate } from '../ui/format';
+import {
+  DEFAULT_PAGE_SIZE,
+  PAGE_SIZE_SELECT_OPTIONS,
+  paginate,
+  paginationItems,
+} from '../ui/pagination';
 import { SySelect } from '../ui/SySelect';
 import { DecisionQueue, type DecisionQueueProps } from './DecisionQueue';
 
@@ -73,7 +79,6 @@ export interface TransaksiViewProps {
   onRemoveCategoryCorrection: (eventId: string) => Promise<boolean>;
   onSaveMerchantRule: (eventId: string, categoryId: string) => Promise<boolean>;
   onSaveProjectTag: (eventId: string, tagName: string | null) => Promise<boolean>;
-  onOpenPage?: (reportKey: string, page: number) => void;
 }
 
 function isFeeLike(event: CanonicalEvent): boolean {
@@ -143,7 +148,6 @@ export function TransaksiView({
   onRemoveCategoryCorrection,
   onSaveMerchantRule,
   onSaveProjectTag,
-  onOpenPage,
 }: TransaksiViewProps) {
   const [localKindFilter, setLocalKindFilter] = useState<KindFilter>('semua');
   const kindFilter = controlledKindFilter ?? localKindFilter;
@@ -151,19 +155,24 @@ export function TransaksiView({
     setLocalKindFilter(next);
     onKindFilterChange?.(next);
   };
-  const [visibleCount, setVisibleCount] = useState(50);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<{ type: 'category' | 'tag'; eventId: string } | null>(null);
   const [dialogBusy, setDialogBusy] = useState<'correction' | 'merchant' | 'remove' | 'tag' | null>(
     null,
   );
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const doneRef = useRef<HTMLParagraphElement | null>(null);
+  const tableRef = useRef<HTMLDivElement | null>(null);
   const tableTabRef = useRef<HTMLButtonElement | null>(null);
   const decisionTabRef = useRef<HTMLButtonElement | null>(null);
   const sourcesTabRef = useRef<HTMLButtonElement | null>(null);
   const focusDecisionTabRef = useRef(false);
   const repaymentIds = cardRepaymentEventIds(events);
+
+  // Filter changes return to the first page; page size stays as chosen.
+  useEffect(() => {
+    setPage(1);
+  }, [filters.month, filters.currency, filters.project, kindFilter]);
 
   // Kode lama yang masih memilih Needs review diarahkan ke mode keputusan.
   useEffect(() => {
@@ -234,11 +243,26 @@ export function TransaksiView({
         (b.row.time ?? '').localeCompare(a.row.time ?? '') ||
         a.id.localeCompare(b.id),
     );
-  const visible = filtered.slice(0, visibleCount);
-  const remaining = filtered.length - visible.length;
+  const pageSlice = paginate(filtered, page, pageSize);
+  const visible = pageSlice.items;
 
-  const toggleExpanded = (id: string): void => {
-    setExpanded((previous) => ({ ...previous, [id]: !previous[id] }));
+  const scrollTableToTop = (): void => {
+    tableRef.current?.scrollIntoView?.({ block: 'start' });
+  };
+
+  const goToPage = (next: number): void => {
+    const target = Math.min(Math.max(1, next), pageSlice.totalPages);
+    if (target === pageSlice.page) return;
+    setPage(target);
+    scrollTableToTop();
+  };
+
+  const changePageSize = (value: string): void => {
+    const next = Number.parseInt(value, 10);
+    if (!Number.isFinite(next) || next <= 0 || next === pageSize) return;
+    setPageSize(next);
+    setPage(1);
+    scrollTableToTop();
   };
 
   const openDialog = (type: 'category' | 'tag', eventId: string): void => {
@@ -394,10 +418,13 @@ export function TransaksiView({
             options={filterOptions}
             disabled={locked}
             onChange={(next) => {
-              setVisibleCount(50);
+              setPage(1);
               onFiltersChange(next);
             }}
-            onClearProject={onClearProjectFilter}
+            onClearProject={() => {
+              setPage(1);
+              onClearProjectFilter();
+            }}
             {...(events.length > 0 && filtered.length > 0
               ? {
                   extraFilter: (
@@ -411,8 +438,8 @@ export function TransaksiView({
                           disabled={locked}
                           ariaLabel="Transaction type"
                           onChange={(next) => {
+                            setPage(1);
                             setKindFilter(next as KindFilter);
-                            setVisibleCount(50);
                           }}
                         />
                       </span>
@@ -421,7 +448,8 @@ export function TransaksiView({
                   trailing: (
                     <div className="transaksi-controls sy-tx-controls">
                       <p className="transaksi-range sy-tx-range" aria-live="polite">
-                        Showing 1-{visible.length} of {filtered.length} transactions
+                        Showing {pageSlice.start + 1}-{pageSlice.end} of {filtered.length}{' '}
+                        transactions
                       </p>
                       {pendingReviewCount > 0 && (
                         <button
@@ -479,7 +507,10 @@ export function TransaksiView({
                 <button
                   type="button"
                   className="sy-btn sy-btn--ghost"
-                  onClick={onClearProjectFilter}
+                  onClick={() => {
+                    setPage(1);
+                    onClearProjectFilter();
+                  }}
                 >
                   Clear project filter
                 </button>
@@ -488,6 +519,7 @@ export function TransaksiView({
           ) : (
             <>
               <div
+                ref={tableRef}
                 className="table-scroll transaksi-table-scroll"
                 role="region"
                 aria-label="Transactions table"
@@ -498,6 +530,13 @@ export function TransaksiView({
                     Transaction list. Spending date for Spending rows; transaction date for other
                     rows.
                   </caption>
+                  <colgroup>
+                    <col className="sy-tx-col-date" />
+                    <col />
+                    <col className="sy-tx-col-category" />
+                    <col className="sy-tx-col-project" />
+                    <col className="sy-tx-col-amount" />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th scope="col">Date</th>
@@ -507,7 +546,6 @@ export function TransaksiView({
                       <th scope="col" className="num">
                         Amount
                       </th>
-                      <th scope="col">Evidence</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -517,133 +555,182 @@ export function TransaksiView({
                       const expense = classification === 'expense' && !repaymentIds.has(event.id);
                       const resolution = expense ? resolveCategory(event, rules) : undefined;
                       const tag = expense ? projectTagFor(rules, event.id) : undefined;
-                      const isExpanded = Boolean(expanded[event.id]);
                       const accountLabel = accountChipLabel(event);
+                      const dateLabel = formatDisplayDate(event.date);
+                      const postedLabel =
+                        event.row.postedDate && event.row.postedDate !== event.date
+                          ? `Posted ${formatDisplayDate(event.row.postedDate)}`
+                          : null;
                       return (
-                        <Fragment key={event.id}>
-                          <tr className="tx-row" data-transaction-id={event.id}>
-                            <td className="tx-date" data-label="Date">
-                              <span className="cell-date">{formatDisplayDate(event.date)}</span>
+                        <tr className="tx-row" key={event.id} data-transaction-id={event.id}>
+                          <td className="tx-date" data-label="Date">
+                            <span
+                              className="tx-date-line"
+                              title={postedLabel ? `${dateLabel} · ${postedLabel}` : dateLabel}
+                            >
+                              <span className="cell-date">{dateLabel}</span>
                               {event.row.time && (
                                 <span className="cell-time">{event.row.time}</span>
                               )}
-                              {event.row.postedDate && event.row.postedDate !== event.date && (
-                                <span className="cell-posted">
-                                  Posted {formatDisplayDate(event.row.postedDate)}
-                                </span>
-                              )}
-                            </td>
-                            <td className="tx-description" data-label="Description">
-                              <div className="tx-desc-main">
-                                {event.description || 'Transaction'}
-                              </div>
-                              <div className="tx-tags">
-                                <span className={`entry-tag entry-tag-${display.kind}`}>
-                                  {display.label}
-                                </span>
-                                {event.matchedOrder && (
-                                  <span className="match-chip">Matches Gojek order</span>
-                                )}
-                                <span className="tx-account">{accountLabel}</span>
-                              </div>
-                            </td>
-                            <td className="tx-category" data-label="Category">
-                              {expense && resolution ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="category-trigger sy-chip-btn"
-                                    disabled={locked}
-                                    onClick={() => openDialog('category', event.id)}
-                                  >
-                                    {categoryLabel(resolution.categoryId, resolution.categoryName)}
-                                    <span aria-hidden="true"> ▾</span>
-                                  </button>
-                                  <span className="category-source">
-                                    Category source: {categorySourceLabel(resolution.source)}
-                                  </span>
-                                </>
-                              ) : (
-                                <span className="missing">Not applicable</span>
-                              )}
-                            </td>
-                            <td className="tx-project" data-label="Project tag">
-                              {expense ? (
-                                <button
-                                  type="button"
-                                  className={`project-trigger sy-chip-btn${tag ? '' : ' project-trigger-empty'}`}
-                                  disabled={locked}
-                                  onClick={() => openDialog('tag', event.id)}
-                                  title={tag}
-                                >
-                                  {tag ?? '+ Project tag'}
-                                  {tag && <span aria-hidden="true"> ▾</span>}
-                                </button>
-                              ) : (
-                                <span className="missing">Not applicable</span>
-                              )}
-                            </td>
-                            <td className="num tx-nominal" data-label="Amount">
+                            </span>
+                            {postedLabel && <span className="sr-only">{postedLabel}</span>}
+                          </td>
+                          <td className="tx-description" data-label="Description">
+                            <span className="tx-desc-line">
                               <span
-                                className={
-                                  event.amount.minor < 0 ? 'nominal-debit' : 'nominal-credit'
-                                }
+                                className="tx-desc-main"
+                                title={event.description || 'Transaction'}
                               >
-                                {formatSignedMoney(event.amount)}
+                                {event.description || 'Transaction'}
                               </span>
-                            </td>
-                            <td className="tx-evidence" data-label="Evidence">
+                              {event.matchedOrder && (
+                                <span className="tx-match" title="Matches Gojek order">
+                                  <Link2 size={11} strokeWidth={2} aria-hidden="true" />
+                                  <span className="sr-only">Matches Gojek order</span>
+                                </span>
+                              )}
+                              <span className="tx-account" title={accountLabel}>
+                                {accountLabel}
+                              </span>
+                            </span>
+                          </td>
+                          <td className="tx-category" data-label="Category">
+                            {expense && resolution ? (
                               <button
                                 type="button"
-                                className="evidence-toggle sy-chip-btn"
-                                aria-expanded={isExpanded}
-                                onClick={() => toggleExpanded(event.id)}
+                                className="sy-tx-quiet-btn sy-tx-category-btn"
+                                disabled={locked}
+                                title={`Category source: ${categorySourceLabel(resolution.source)}`}
+                                onClick={() => openDialog('category', event.id)}
                               >
-                                {event.evidence.length} evidence
-                                <span aria-hidden="true"> {isExpanded ? '▴' : '▾'}</span>
-                              </button>
-                            </td>
-                          </tr>
-                          {isExpanded && (
-                            <tr className="tx-evidence-row">
-                              <td colSpan={6}>
-                                <EvidenceList
-                                  items={event.evidence.map((evidence, index) => ({
-                                    label: `Evidence ${index + 1}`,
-                                    evidence,
-                                  }))}
-                                  locked={locked}
-                                  {...(onOpenPage ? { onOpenPage } : {})}
+                                <span className="sy-tx-quiet-text">
+                                  {categoryLabel(resolution.categoryId, resolution.categoryName)}
+                                </span>
+                                <ChevronDown
+                                  size={11}
+                                  strokeWidth={2}
+                                  className="sy-tx-chevron"
+                                  aria-hidden="true"
                                 />
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
+                                <span className="sr-only">
+                                  {' '}
+                                  — Category source: {categorySourceLabel(resolution.source)}
+                                </span>
+                              </button>
+                            ) : (
+                              <span className="sy-tx-kindtag" title={display.label}>
+                                {display.label}
+                              </span>
+                            )}
+                          </td>
+                          <td className="tx-project" data-label="Project tag">
+                            {expense ? (
+                              <button
+                                type="button"
+                                className={`sy-tx-quiet-btn ${
+                                  tag ? 'sy-tx-tag-btn' : 'sy-tx-tag-empty'
+                                }`}
+                                disabled={locked}
+                                title={tag ? `Project tag: ${tag}` : 'Add project tag'}
+                                aria-label={tag ? `Project tag: ${tag}` : 'Add project tag'}
+                                onClick={() => openDialog('tag', event.id)}
+                              >
+                                {tag ? (
+                                  <>
+                                    <Tag size={11} strokeWidth={2} aria-hidden="true" />
+                                    <span className="sy-tx-quiet-text">{tag}</span>
+                                    <ChevronDown
+                                      size={11}
+                                      strokeWidth={2}
+                                      className="sy-tx-chevron"
+                                      aria-hidden="true"
+                                    />
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus size={11} strokeWidth={2.2} aria-hidden="true" />
+                                    <span className="sy-tx-quiet-text">Tag</span>
+                                  </>
+                                )}
+                              </button>
+                            ) : null}
+                          </td>
+                          <td className="num tx-nominal" data-label="Amount">
+                            <span
+                              className={
+                                event.amount.minor < 0 ? 'nominal-debit' : 'nominal-credit'
+                              }
+                            >
+                              {formatSignedMoney(event.amount)}
+                            </span>
+                          </td>
+                        </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
 
-              {remaining > 0 ? (
-                <button
-                  type="button"
-                  className="sy-btn sy-btn--ghost show-more"
-                  onClick={() => {
-                    const next = visibleCount + 50;
-                    setVisibleCount(next);
-                    if (next >= filtered.length) {
-                      window.setTimeout(() => doneRef.current?.focus(), 0);
-                    }
-                  }}
-                >
-                  Show 50 more transactions ({remaining})
-                </button>
-              ) : (
-                <p className="transaksi-done" tabIndex={-1} ref={doneRef}>
-                  All transactions shown.
-                </p>
-              )}
+              <div className="sy-tx-pagination">
+                <div className="sy-page-size">
+                  <span className="sy-page-size__label">Rows per page</span>
+                  <span className="sy-select-wrap sy-page-size__select">
+                    <SySelect
+                      id="tx-page-size"
+                      value={String(pageSize)}
+                      options={PAGE_SIZE_SELECT_OPTIONS}
+                      disabled={locked}
+                      ariaLabel="Rows per page"
+                      onChange={changePageSize}
+                    />
+                  </span>
+                </div>
+                <nav className="sy-page-nav" aria-label="Transactions pagination">
+                  <button
+                    type="button"
+                    className="sy-page-btn sy-page-btn--step"
+                    onClick={() => goToPage(pageSlice.page - 1)}
+                    disabled={locked || pageSlice.page <= 1}
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft size={14} strokeWidth={2} aria-hidden="true" />
+                    <span className="sy-page-btn__label">Previous</span>
+                  </button>
+                  <div className="sy-page-numbers">
+                    {paginationItems(pageSlice.page, pageSlice.totalPages).map((item, index) =>
+                      item === 'gap' ? (
+                        <span key={`gap-${index}`} className="sy-page-gap" aria-hidden="true">
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={`page-${item}`}
+                          type="button"
+                          className={`sy-page-btn sy-page-num${
+                            item === pageSlice.page ? ' is-current' : ''
+                          }`}
+                          aria-label={`Page ${item}`}
+                          aria-current={item === pageSlice.page ? 'page' : undefined}
+                          disabled={locked}
+                          onClick={() => goToPage(item)}
+                        >
+                          {item}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="sy-page-btn sy-page-btn--step"
+                    onClick={() => goToPage(pageSlice.page + 1)}
+                    disabled={locked || pageSlice.page >= pageSlice.totalPages}
+                    aria-label="Next page"
+                  >
+                    <span className="sy-page-btn__label">Next</span>
+                    <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                </nav>
+              </div>
             </>
           )}
         </div>
