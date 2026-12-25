@@ -65,9 +65,14 @@ _Label_: Category
 _Avoid_: Proyek
 
 **Keputusan transaksi**:
-Tindakan pengguna untuk memastikan pasangan catatan yang ambigu: menggabungkan atau memisahkan duplikat, memastikan atau memisahkan pasangan GoPay-Gojek, atau menandai transfer sebagai **Transfer internal** maupun **Pengeluaran**. Keputusan tersimpan di browser dan dapat diurungkan.
+Tindakan pengguna untuk memastikan catatan yang ambigu: menggabungkan atau memisahkan duplikat, memastikan atau memisahkan pasangan GoPay-Gojek, menandai transfer sebagai **Transfer internal** maupun **Pengeluaran**, atau menandai **Dana belum terlacak** sebagai **Transfer internal**, **Penarikan tunai**, maupun **Pengeluaran**. Keputusan tersimpan di browser dan dapat diurungkan.
 _Label_: Needs decision (mode di Transactions)
 _Avoid_: Tinjauan sebagai halaman terpisah, Menghapus transaksi duplikat secara otomatis
+
+**Virtual account**:
+Nomor rekening pembayaran sementara atau tetap yang diterbitkan penyedia layanan untuk menerima tagihan, belanja, atau isi saldo dompet sendiri. Karena bisa milik pihak lain maupun milik sendiri, pembayaran virtual account perlu dipastikan di **Keputusan transaksi** sebelum diingat sebagai **Transfer internal**.
+_Label_: Virtual account
+_Avoid_: Rekening sendiri otomatis
 
 **Deduplikasi**:
 Pengenalan satu transaksi yang tercantum di beberapa laporan tumpang tindih agar dihitung sekali tanpa kehilangan rujukan sumber. Kesamaan tanggal dan nominal saja belum cukup untuk memastikan duplikasi.

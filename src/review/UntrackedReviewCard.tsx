@@ -122,7 +122,7 @@ export function UntrackedReviewCard({
                 )}
               </button>
               <span className="transfer-choice-hint" id={primaryHintId}>
-                {isCash ? 'Cash in hand · not Spending' : 'Internal transfer · not Spending'}
+                {isCash ? 'Cash on hand · not Spending' : 'Internal transfer · not Spending'}
               </span>
             </div>
             <div className="transfer-choice">

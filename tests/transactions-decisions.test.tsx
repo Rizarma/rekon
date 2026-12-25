@@ -200,6 +200,9 @@ describe('Transaksi: mode Needs decision', () => {
       },
     });
     expect(pending).toContain('No reports to review yet');
+    expect(pending).toContain(
+      'Import reports first to check possible duplicates, GoPay-Gojek matches, transfers, and untracked funds.',
+    );
     expect(pending).toContain('Add a report');
     expect(pending).toContain('Browser storage is unavailable.');
   });

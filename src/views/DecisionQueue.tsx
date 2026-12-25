@@ -718,8 +718,8 @@ export function DecisionQueue({
               </span>
               <h2 id="reviews-empty-title">No reports to review yet</h2>
               <p>
-                Import reports first to check possible duplicates, GoPay-Gojek matches, and
-                transfers.
+                Import reports first to check possible duplicates, GoPay-Gojek matches, transfers,
+                and untracked funds.
               </p>
               {onImportReport ? (
                 <button

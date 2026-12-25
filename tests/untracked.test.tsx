@@ -115,7 +115,8 @@ describe('Resolusi Dana belum terlacak', () => {
     expect(cashHtml).toMatch(
       /<button[^>]*class="sy-btn sy-btn--primary review-primary"[^>]*>Cash withdrawal<\/button>/,
     );
-    expect(cashHtml).toContain('Cash in hand · not Spending');
+    expect(cashHtml).toContain('Cash on hand · not Spending');
+    expect(cashHtml).not.toContain('Cash in hand');
     expect(cashHtml).toContain('>Spending</button>');
     expect(cashHtml).toContain('Counts as Spending');
     expect(cashHtml).toContain(

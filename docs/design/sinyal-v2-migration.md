@@ -359,7 +359,9 @@ Halaman `/reviews` tidak lagi berdiri sendiri. Seluruh kartu keputusan, riwayat 
 | Arus kas | Cash flow |
 | Arus kas bersih | Net cash flow |
 | Transfer internal | Internal transfer |
+| Penarikan tunai | Cash withdrawal |
 | Dana belum terlacak | Untracked funds |
+| Virtual account | Virtual account |
 | Penanda proyek | Project tag |
 | Kategori | Category |
 | Pencocokan | Matching |
@@ -447,3 +449,25 @@ Permintaan lanjutan: di desktop, Provisional totals tidak lagi berupa panel leba
 - Tidak ada gradient, kontras AA, dan fokus terlihat.
 
 Mockup acuan: `C:\Users\rizar\OpenBot\Shared\rekon-home-provisional-compact-preview.html`.
+
+## Pembaruan: Penarikan tunai, resolusi Dana belum terlacak, dan Virtual account
+
+Pembaruan ini memperluas aturan terkunci di Checkpoint 2 dan Checkpoint 3 untuk mendukung **Penarikan tunai**, resolusi eksplisit **Dana belum terlacak**, dan pembedaan **Virtual account** tanpa menambah rute baru ([ADR-0003](../adr/0003-gabungkan-laporan-ke-transaksi.md)) atau mengubah skema kunci IndexedDB ([ADR-0001](../adr/0001-data-lokal.md)).
+
+### Perubahan pada mode Needs decision (`Transactions`)
+
+- **Hitungan tertunda (`pendingCount`)** mencakup empat sumber kandidat: `duplicates + GoPay-Gojek matches + transfers + untracked funds`.
+- **Empat seksi terpisah di tab `Pending`**:
+  1. `Possible duplicate transactions`
+  2. `GoPay and Gojek matches`
+  3. `Transfers to review` (`#transfer-section-title`) — rel antrean memisahkan grup `Repeat destinations`, `Virtual accounts`, dan `One-off transfers`.
+  4. `Untracked funds` — menampilkan kartu untuk penarikan tunai (`Cash withdrawal` vs `Spending`, catatan `Cash on hand · not Spending`) dan isi saldo dompet (`My own wallet` vs `Spending`).
+- **Empty state** baik saat belum ada laporan (`no-reports`) maupun saat semua selesai (`nothing-to-review`) menyebut keempat jenis kandidat termasuk `untracked funds`.
+- **Salinan kartu transfer**:
+  - Tag ketiadaan pasangan kredit di laporan impor menjadi `No matching credit` (menggantikan `Not imported`).
+  - Untuk kandidat **Virtual account**, aksi primer memprioritaskan `Payment or bill` agar tagihan tidak salah ditandai sebagai rekening sendiri, sementara aksi sekunder memakai `My own account` (`Only this payment`) dan `Remember as my own account` (`Also future payments to this VA`). Untuk transfer biasa, label `Mark once`, `Remember destination`, dan `Not an internal transfer` tetap berlaku.
+
+### Perubahan pada mode All transactions dan Cashflow
+
+- **Dropdown `Show` (`All transactions`)** menambah opsi ke-8: `Cash withdrawals`, untuk menyaring transaksi **Penarikan tunai** secara terpisah dari `Untracked funds` dan `Spending`.
+- **Legenda Cashflow (`PetaView`)** menambah entri `Cash withdrawal (not Spending)` dan memakai copy konsisten `Cash on hand` di daftar jalur serta detail bukti.
