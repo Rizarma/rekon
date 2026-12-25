@@ -1,8 +1,9 @@
 import type { UntrackedCandidate } from '../analysis/ownership';
-import { formatMinor, formatUnsignedMoney } from '../model';
+import { formatUnsignedMoney } from '../model';
 import type { UntrackedDecision } from '../store';
 import { EvidenceChip } from '../ui/Evidence';
 import { formatDisplayDate } from '../ui/format';
+import { formatRelatedFees } from './relatedFees';
 
 export interface UntrackedReviewCardProps {
   candidate: UntrackedCandidate;
@@ -14,15 +15,6 @@ export interface UntrackedReviewCardProps {
   onDecide: (decision: UntrackedDecision) => void;
   onCancelEdit?: () => void;
   onOpenPage?: (reportKey: string, page: number) => void;
-}
-
-function feeTotal(candidate: UntrackedCandidate) {
-  const currency = candidate.event.amount.currency;
-  let total = 0n;
-  for (const fee of candidate.relatedFees) {
-    total += BigInt(Math.abs(fee.amount.minor));
-  }
-  return { total, currency };
 }
 
 /** Review card for a cash withdrawal or wallet top-up that still needs a marking. */
@@ -44,11 +36,7 @@ export function UntrackedReviewCard({
   const evidence = candidate.event.evidence[0];
   const disabled = locked || busy;
   const isCash = candidate.kind === 'cash-withdrawal';
-  const { total: feeMinor, currency: feeCurrency } = feeTotal(candidate);
-  const feeTotalMoney =
-    feeMinor > 0n && feeMinor <= BigInt(Number.MAX_SAFE_INTEGER)
-      ? formatMinor(feeMinor, feeCurrency)
-      : null;
+  const feeTotalMoney = formatRelatedFees(candidate.event, candidate.relatedFees);
   const primaryDecision: UntrackedDecision = isCash ? 'withdrawal' : 'internal-once';
 
   const saving = (decision: UntrackedDecision) => busy && busyAction === decision;

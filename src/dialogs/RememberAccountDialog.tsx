@@ -2,6 +2,7 @@ import { useRef } from 'react';
 
 import type { TransferCandidate } from '../analysis/ownership';
 import { useModalDialog } from '../dialog';
+import { rememberDialogCopy } from '../review/transferCopy';
 
 export interface RememberAccountDialogProps {
   open: boolean;
@@ -28,7 +29,7 @@ export function RememberAccountDialog({
   onConfirm,
 }: RememberAccountDialogProps) {
   const cancelRef = useRef<HTMLButtonElement | null>(null);
-  const isVirtualAccount = candidate.destinationKind === 'virtual-account';
+  const copy = rememberDialogCopy(candidate);
   const {
     dialogRef,
     onCancel: handleCancel,
@@ -49,7 +50,7 @@ export function RememberAccountDialog({
       onClick={onClick}
     >
       <h2 className="dialog-title" id="remember-account-title">
-        {isVirtualAccount ? 'Remember this VA as your own?' : 'Remember this destination account?'}
+        {copy.title}
       </h2>
       <div className="dialog-body">
         <p className="dialog-subject">
@@ -58,20 +59,11 @@ export function RememberAccountDialog({
             <span className="dialog-subject-meta">Source ID {candidate.destinationExternalId}</span>
           )}
         </p>
-        <p>
-          {isVirtualAccount
-            ? 'This virtual account and future payments to the same VA number will be treated as transfers to your own account. Only save this if the VA belongs to your own wallet or account. This rule is saved in this browser and can be forgotten in Sources.'
-            : 'This transfer and other transfers to the same account will be treated as internal transfers. This rule is saved in this browser and can be forgotten in Sources.'}
-        </p>
+        <p>{copy.body}</p>
         <p className="dialog-note">
           {pendingCount > 0
-            ? `${plural(
-                pendingCount,
-                isVirtualAccount ? 'other undecided payment' : 'other undecided transfer',
-              )} will move with it.`
-            : isVirtualAccount
-              ? 'No other payments to this VA in the current data.'
-              : 'No other transfers to this account in the current data.'}
+            ? `${plural(pendingCount, copy.pendingSingular)} will move with it.`
+            : copy.emptyNote}
         </p>
       </div>
       <div className="dialog-slot" role={error ? 'alert' : undefined}>
@@ -97,10 +89,8 @@ export function RememberAccountDialog({
             <>
               <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
             </>
-          ) : isVirtualAccount ? (
-            'Remember as mine'
           ) : (
-            'Remember account'
+            copy.confirmLabel
           )}
         </button>
       </div>

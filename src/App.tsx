@@ -71,6 +71,7 @@ import {
   createStoredReport,
   emptyRules,
   hasAnyRule,
+  type OwnershipDecision,
   type RekonStore,
   type Rules,
   type TransferOnlyDecision,
@@ -123,7 +124,7 @@ type DecisionBusy = {
     | 'merge'
     | 'separate'
     | 'confirm'
-    | 'once'
+    | 'internal-once'
     | 'remember'
     | 'not-internal'
     | 'withdrawal'
@@ -1701,7 +1702,11 @@ export default function App() {
     return true;
   };
 
-  const decideTransfer = async (key: string, decision: TransferOnlyDecision): Promise<boolean> => {
+  const saveOwnershipDecision = async (
+    key: string,
+    decision: OwnershipDecision,
+    message: string,
+  ): Promise<boolean> => {
     if (busyDecisionRef.current || lockedRef.current) return false;
     const nextRules = withTransferDecision(
       rulesRef.current,
@@ -1709,13 +1714,8 @@ export default function App() {
       decision,
       new Date().toISOString(),
     );
-    const action = decision === 'internal-once' ? 'once' : 'not-internal';
-    const saved = await saveRulesChange(nextRules, key, action);
+    const saved = await saveRulesChange(nextRules, key, decision);
     if (!saved) return false;
-    const message =
-      decision === 'internal-once'
-        ? 'Transfer marked as an Internal transfer.'
-        : 'Transfer marked as not internal.';
     setLiveMessage(message);
     setToast({
       message,
@@ -1729,40 +1729,25 @@ export default function App() {
     return true;
   };
 
-  const decideUntracked = async (key: string, decision: UntrackedDecision): Promise<boolean> => {
-    if (busyDecisionRef.current || lockedRef.current) return false;
-    const nextRules = withTransferDecision(
-      rulesRef.current,
+  const decideTransfer = (key: string, decision: TransferOnlyDecision): Promise<boolean> =>
+    saveOwnershipDecision(
       key,
       decision,
-      new Date().toISOString(),
-    );
-    const action =
       decision === 'internal-once'
-        ? 'once'
-        : decision === 'withdrawal'
-          ? 'withdrawal'
-          : 'not-internal';
-    const saved = await saveRulesChange(nextRules, key, action);
-    if (!saved) return false;
-    const message =
+        ? 'Transfer marked as an Internal transfer.'
+        : 'Transfer marked as not internal.',
+    );
+
+  const decideUntracked = (key: string, decision: UntrackedDecision): Promise<boolean> =>
+    saveOwnershipDecision(
+      key,
+      decision,
       decision === 'internal-once'
         ? 'Marked as an Internal transfer.'
         : decision === 'withdrawal'
           ? 'Marked as a Cash withdrawal.'
-          : 'Marked as Spending.';
-    setLiveMessage(message);
-    setToast({
-      message,
-      actionLabel: 'Undo',
-      onAction: () => {
-        setToast(null);
-        void undoTransfer(key);
-      },
-    });
-    pendingReviewFocusRef.current = true;
-    return true;
-  };
+          : 'Marked as Spending.',
+    );
 
   const forgetRememberedAccount = async (ruleId: string): Promise<boolean> => {
     if (busyDecisionRef.current || lockedRef.current) return false;
@@ -2497,7 +2482,7 @@ export default function App() {
     (busyDecision.action === 'merge' ||
       busyDecision.action === 'separate' ||
       busyDecision.action === 'confirm' ||
-      busyDecision.action === 'once' ||
+      busyDecision.action === 'internal-once' ||
       busyDecision.action === 'remember' ||
       busyDecision.action === 'not-internal' ||
       busyDecision.action === 'withdrawal')

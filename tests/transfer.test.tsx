@@ -187,6 +187,19 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
     expect(html).toContain('Also future transfers');
     expect(html).toContain('>Cancel</button>');
     expect(html).toContain('REK-CONTOH-02');
+
+    const busyHtml = renderToStaticMarkup(
+      <TransferReviewCard
+        candidate={candidate}
+        busy
+        busyAction="internal-once"
+        onMarkOnce={() => undefined}
+        onRemember={() => undefined}
+        onNotInternal={() => undefined}
+      />,
+    );
+    expect(busyHtml).toContain('Saving...');
+    expect(busyHtml).not.toContain('>Mark once</button>');
   });
 
   it('menampilkan kartu virtual account sebagai pembayaran atau rekening sendiri, bukan repeat destination', () => {

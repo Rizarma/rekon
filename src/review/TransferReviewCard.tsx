@@ -1,13 +1,17 @@
+import { Fragment } from 'react';
+
 import type { TransferCandidate } from '../analysis/ownership';
-import { formatMinor, formatUnsignedMoney } from '../model';
+import { formatUnsignedMoney } from '../model';
 import { EvidenceChip } from '../ui/Evidence';
 import { formatDisplayDate } from '../ui/format';
+import { formatRelatedFees } from './relatedFees';
+import { TRANSFER_CARD_COPY, transferCardVariant, type TransferCardAction } from './transferCopy';
 
 export interface TransferReviewCardProps {
   candidate: TransferCandidate;
   locked?: boolean;
   busy?: boolean;
-  busyAction?: 'once' | 'remember' | 'not-internal';
+  busyAction?: TransferCardAction;
   editing?: boolean;
   error?: string | null;
   onMarkOnce: () => void;
@@ -15,19 +19,6 @@ export interface TransferReviewCardProps {
   onNotInternal: () => void;
   onCancelEdit?: () => void;
   onOpenPage?: (reportKey: string, page: number) => void;
-}
-
-function feeTotal(candidate: TransferCandidate) {
-  const currency = candidate.event.amount.currency;
-  const getMinor = (value: { minor: number; currency: string }): bigint => BigInt(value.minor);
-  let total = 0n;
-  for (const fee of candidate.relatedFees) {
-    total += getMinor({
-      minor: Math.abs(fee.amount.minor),
-      currency: fee.amount.currency,
-    });
-  }
-  return { total, currency };
 }
 
 function normalizeCopy(value: string): string {
@@ -58,123 +49,102 @@ export function TransferReviewCard({
   const disabled = locked || busy;
   const rememberDisabled = disabled || !candidate.canRemember;
   const description = candidate.event.description;
-  const isVirtualAccount = candidate.destinationKind === 'virtual-account';
+  const copy = TRANSFER_CARD_COPY[transferCardVariant(candidate)];
   const descriptionShowsDestination =
     candidate.destinationLabel.length > 0 &&
     normalizeCopy(description).includes(normalizeCopy(candidate.destinationLabel));
-  const { total: feeMinor, currency: feeCurrency } = feeTotal(candidate);
-  const feeTotalMoney =
-    feeMinor > 0n && feeMinor <= BigInt(Number.MAX_SAFE_INTEGER)
-      ? formatMinor(feeMinor, feeCurrency)
-      : null;
-  const rememberPrimary = !isVirtualAccount && candidate.canRemember;
-  const markOncePrimary = !isVirtualAccount && !candidate.canRemember;
-  const eyebrow = isVirtualAccount
-    ? 'Virtual account'
-    : candidate.canRemember
-      ? 'Repeat destination'
-      : 'One-off transfer';
-  const eyebrowClass = isVirtualAccount ? ' is-virtual' : candidate.canRemember ? ' is-repeat' : '';
+  const feeTotalMoney = formatRelatedFees(candidate.event, candidate.relatedFees);
 
-  const markOnceChoice = (
-    <div className="transfer-choice">
-      <button
-        type="button"
-        className={markOncePrimary ? 'sy-btn sy-btn--primary review-primary' : 'sy-btn'}
-        onClick={onMarkOnce}
-        disabled={disabled}
-        aria-describedby={onceHintId}
-      >
-        {busy && busyAction === 'once' ? (
-          <>
-            <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
-          </>
-        ) : isVirtualAccount ? (
-          'My own account'
-        ) : (
-          'Mark once'
-        )}
-      </button>
-      <span className="transfer-choice-hint" id={onceHintId}>
-        {isVirtualAccount ? 'Only this payment' : 'Only this transfer'}
-      </span>
-    </div>
-  );
+  const buttonClass = (action: TransferCardAction, quiet = false): string => {
+    if (copy.primaryAction === action) return 'sy-btn sy-btn--primary review-primary';
+    return quiet ? 'sy-btn sy-btn--ghost transfer-choice-quiet' : 'sy-btn';
+  };
 
-  const rememberChoice = (
-    <div className="transfer-choice">
-      <button
-        type="button"
-        className={rememberPrimary ? 'sy-btn sy-btn--primary review-primary' : 'sy-btn'}
-        onClick={onRemember}
-        disabled={rememberDisabled}
-        aria-describedby={
-          candidate.canRemember ? rememberHintId : `${rememberHintId} ${rememberReasonId}`
-        }
-      >
-        {busy && busyAction === 'remember' ? (
-          <>
-            <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
-          </>
-        ) : isVirtualAccount ? (
-          'Remember as my own account'
-        ) : (
-          'Remember destination'
-        )}
-      </button>
-      <span
-        className={`transfer-choice-hint${candidate.canRemember ? '' : ' transfer-choice-hint-warn'}`}
-        id={rememberHintId}
-      >
-        {candidate.canRemember ? (
-          isVirtualAccount ? (
-            'Also future payments to this VA'
+  const saving = (action: TransferCardAction): boolean => busy && busyAction === action;
+
+  const choices: Record<TransferCardAction, ReturnType<typeof Fragment>> = {
+    'internal-once': (
+      <div className="transfer-choice">
+        <button
+          type="button"
+          className={buttonClass('internal-once')}
+          onClick={onMarkOnce}
+          disabled={disabled}
+          aria-describedby={onceHintId}
+        >
+          {saving('internal-once') ? (
+            <>
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+            </>
           ) : (
-            'Also future transfers'
-          )
-        ) : (
-          <>
-            Account not confirmed
-            <span className="sr-only" id={rememberReasonId}>
-              {' '}
-              {isVirtualAccount
-                ? 'The destination virtual account identity cannot be confirmed yet. A similar name alone is not enough to remember this virtual account.'
-                : 'The destination account identity cannot be confirmed yet. A similar name alone is not enough to remember this account.'}
-            </span>
-          </>
-        )}
-      </span>
-    </div>
-  );
-
-  const notInternalChoice = (
-    <div className="transfer-choice">
-      <button
-        type="button"
-        className={
-          isVirtualAccount
-            ? 'sy-btn sy-btn--primary review-primary'
-            : 'sy-btn sy-btn--ghost transfer-choice-quiet'
-        }
-        onClick={onNotInternal}
-        disabled={disabled}
-        aria-describedby={notHintId}
-      >
-        {busy && busyAction === 'not-internal' ? (
-          <>
-            <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
-          </>
-        ) : isVirtualAccount ? (
-          'Payment or bill'
-        ) : (
-          'Not an internal transfer'
-        )}
-      </button>
-      <span className="transfer-choice-hint" id={notHintId}>
-        Counts as Spending
-      </span>
-    </div>
-  );
+            copy.markOnceLabel
+          )}
+        </button>
+        <span className="transfer-choice-hint" id={onceHintId}>
+          {copy.markOnceHint}
+        </span>
+      </div>
+    ),
+    remember: (
+      <div className="transfer-choice">
+        <button
+          type="button"
+          className={buttonClass('remember')}
+          onClick={onRemember}
+          disabled={rememberDisabled}
+          aria-describedby={
+            candidate.canRemember ? rememberHintId : `${rememberHintId} ${rememberReasonId}`
+          }
+        >
+          {saving('remember') ? (
+            <>
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+            </>
+          ) : (
+            copy.rememberLabel
+          )}
+        </button>
+        <span
+          className={`transfer-choice-hint${candidate.canRemember ? '' : ' transfer-choice-hint-warn'}`}
+          id={rememberHintId}
+        >
+          {candidate.canRemember ? (
+            copy.rememberHint
+          ) : (
+            <>
+              Account not confirmed
+              <span className="sr-only" id={rememberReasonId}>
+                {' '}
+                {copy.rememberReason}
+              </span>
+            </>
+          )}
+        </span>
+      </div>
+    ),
+    'not-internal': (
+      <div className="transfer-choice">
+        <button
+          type="button"
+          className={buttonClass('not-internal', copy.notInternalQuiet)}
+          onClick={onNotInternal}
+          disabled={disabled}
+          aria-describedby={notHintId}
+        >
+          {saving('not-internal') ? (
+            <>
+              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+            </>
+          ) : (
+            copy.notInternalLabel
+          )}
+        </button>
+        <span className="transfer-choice-hint" id={notHintId}>
+          Counts as Spending
+        </span>
+      </div>
+    ),
+  };
 
   return (
     <article
@@ -184,7 +154,7 @@ export function TransferReviewCard({
     >
       <div className="transfer-card-canvas">
         <header className="transfer-card-record">
-          <p className={`transfer-group-eyebrow${eyebrowClass}`}>{eyebrow}</p>
+          <p className={`transfer-group-eyebrow${copy.eyebrowClass}`}>{copy.eyebrow}</p>
           <div className="transfer-facts-head">
             <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
             <span
@@ -232,35 +202,12 @@ export function TransferReviewCard({
         </header>
 
         <div className="transfer-card-decision">
-          <h3 id={headingId}>
-            {isVirtualAccount ? 'Payment or your own account?' : 'Transfer to your own account?'}
-          </h3>
-          {isVirtualAccount && (
-            <p className="transfer-decision-note">
-              Virtual accounts can be bills, purchases, or your own wallet top-up. Rekon cannot tell
-              which from the bank line alone.
-            </p>
-          )}
+          <h3 id={headingId}>{copy.heading}</h3>
+          {copy.decisionNote && <p className="transfer-decision-note">{copy.decisionNote}</p>}
           <div className="transfer-actions" role="group" aria-labelledby={headingId}>
-            {isVirtualAccount ? (
-              <>
-                {notInternalChoice}
-                {markOnceChoice}
-                {rememberChoice}
-              </>
-            ) : rememberPrimary ? (
-              <>
-                {rememberChoice}
-                {markOnceChoice}
-                {notInternalChoice}
-              </>
-            ) : (
-              <>
-                {markOnceChoice}
-                {rememberChoice}
-                {notInternalChoice}
-              </>
-            )}
+            {copy.actionOrder.map((action) => (
+              <Fragment key={action}>{choices[action]}</Fragment>
+            ))}
             {editing && (
               <div className="transfer-choice transfer-choice-cancel">
                 <button

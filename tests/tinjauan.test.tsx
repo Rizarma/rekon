@@ -272,7 +272,7 @@ describe('Navigasi Wave 2 dan Tinjauan #9', () => {
     expect(html).not.toContain('view-lead');
     expect(html).toContain('No reports to review yet');
     expect(html).toContain(
-      'Import reports first to check possible duplicates, GoPay-Gojek matches, and transfers.',
+      'Import reports first to check possible duplicates, GoPay-Gojek matches, transfers, and untracked funds.',
     );
     expect(html).toContain('href="transactions?mode=sources"');
     expect(html).toContain('Add a report');
