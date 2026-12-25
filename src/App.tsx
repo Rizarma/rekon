@@ -97,7 +97,18 @@ import { categoryLabel } from './ui/categories';
 import { SinyalShell, type AppView } from './ui/SinyalShell';
 import { Toast, type ToastMessage } from './ui/Toast';
 import { validate } from './validate';
+import {
+  TX_DECISION_HREF,
+  TX_SOURCES_HREF,
+  TX_TABLE_HREF,
+  TX_TRANSFER_HREF,
+  resolveLegacyHashTarget,
+  resolvePathLocation,
+  type AppLocation,
+  type SourceFocus,
+} from './routing';
 import { HomeView, type HomeTransactionKind } from './views/HomeView';
+import { NotFoundView } from './views/NotFoundView';
 import { PetaView } from './views/PetaView';
 import { SourcesView, type ReportEntry, type SaveState } from './views/SourcesView';
 import { TransaksiView, type KindFilter, type TxMode } from './views/TransaksiView';
@@ -120,181 +131,16 @@ type DecisionBusy = {
     | 'undo';
 };
 
-const TX_TABLE_HREF = 'transactions';
-const TX_DECISION_HREF = 'transactions?mode=decisions';
-const TX_SOURCES_HREF = 'transactions?mode=sources';
-const TX_TRANSFER_HREF = 'transactions?mode=decisions&focus=transfers';
-
-const PATH_VIEWS: Record<string, AppView> = {
-  cashflow: 'peta',
-  transactions: 'transaksi',
-};
-
-type SourceFocus = 'estimates' | 'rules';
-
-interface LegacyTarget {
-  view: AppView;
-  href: string;
-  txMode: TxMode;
-  txModeExplicit: boolean;
-}
-
-const LEGACY_PATH_TARGETS: Record<string, LegacyTarget> = {
-  'money-flow': { view: 'peta', href: 'cashflow', txMode: 'table', txModeExplicit: false },
-  ringkasan: { view: 'ringkasan', href: './', txMode: 'table', txModeExplicit: false },
-  peta: { view: 'peta', href: 'cashflow', txMode: 'table', txModeExplicit: false },
-  transaksi: { view: 'transaksi', href: TX_TABLE_HREF, txMode: 'table', txModeExplicit: false },
-  laporan: {
-    view: 'transaksi',
-    href: TX_SOURCES_HREF,
-    txMode: 'sources',
-    txModeExplicit: true,
-  },
-  reports: {
-    view: 'transaksi',
-    href: TX_SOURCES_HREF,
-    txMode: 'sources',
-    txModeExplicit: true,
-  },
-};
-
-const LEGACY_HASH_TARGETS: Record<string, LegacyTarget> = {
-  ...LEGACY_PATH_TARGETS,
-  cashflow: { view: 'peta', href: 'cashflow', txMode: 'table', txModeExplicit: false },
-  transactions: {
-    view: 'transaksi',
-    href: TX_TABLE_HREF,
-    txMode: 'table',
-    txModeExplicit: false,
-  },
-};
-
-const REVIEW_SEGMENTS = new Set(['reviews', 'tinjauan']);
-
-type AppLocation = {
-  view: AppView;
-  txMode: TxMode;
-  txModeExplicit: boolean;
-  focusTransfers: boolean;
-  focusSources: SourceFocus | null;
-};
-
-function targetLocation(target: LegacyTarget): AppLocation {
-  return {
-    view: target.view,
-    txMode: target.txMode,
-    txModeExplicit: target.txModeExplicit,
-    focusTransfers: false,
-    focusSources: null,
-  };
-}
-
-function transactionsLocation(params: URLSearchParams): AppLocation {
-  const modeParam = params.get('mode');
-  const txMode: TxMode =
-    modeParam === 'decisions' ? 'decisions' : modeParam === 'sources' ? 'sources' : 'table';
-  const txModeExplicit =
-    modeParam === 'decisions' || modeParam === 'sources' || modeParam === 'table';
-  const focus = params.get('focus');
-  const focusTransfers = txMode === 'decisions' && focus === 'transfers';
-  const focusSources: SourceFocus | null =
-    txMode === 'sources' && (focus === 'estimates' || focus === 'rules') ? focus : null;
-  return { view: 'transaksi', txMode, txModeExplicit, focusTransfers, focusSources };
-}
-
-function lastPathSegment(pathname: string): string {
-  const trimmed = pathname.replace(/\/+$/, '');
-  return trimmed.slice(trimmed.lastIndexOf('/') + 1);
-}
-
-function readLegacyHashTarget(): { location: AppLocation; href: string } | null {
-  if (typeof window === 'undefined') return null;
-  const hash = window.location.hash;
-  if (!hash.startsWith('#/')) return null;
-  const route = hash.slice(2).split(/[?/]/, 1)[0] ?? '';
-  if (REVIEW_SEGMENTS.has(route)) {
-    return {
-      location: {
-        view: 'transaksi',
-        txMode: 'decisions',
-        txModeExplicit: true,
-        focusTransfers: false,
-        focusSources: null,
-      },
-      href: TX_DECISION_HREF,
-    };
-  }
-  const target = LEGACY_HASH_TARGETS[route];
-  if (!target) return null;
-  return { location: targetLocation(target), href: target.href };
-}
-
-function readPathLocation(): { location: AppLocation; hrefToReplace: string | null } {
-  const segment = lastPathSegment(window.location.pathname);
-  const params = new URLSearchParams(window.location.search);
-  if (REVIEW_SEGMENTS.has(segment)) {
-    return {
-      location: {
-        view: 'transaksi',
-        txMode: 'decisions',
-        txModeExplicit: true,
-        focusTransfers: false,
-        focusSources: null,
-      },
-      hrefToReplace: TX_DECISION_HREF,
-    };
-  }
-  if (segment === '' || segment === 'index.html') {
-    return {
-      location: {
-        view: 'ringkasan',
-        txMode: 'table',
-        txModeExplicit: false,
-        focusTransfers: false,
-        focusSources: null,
-      },
-      hrefToReplace: null,
-    };
-  }
-  const legacy = LEGACY_PATH_TARGETS[segment];
-  if (legacy) {
-    return { location: targetLocation(legacy), hrefToReplace: legacy.href };
-  }
-  const view = PATH_VIEWS[segment];
-  if (view === 'transaksi') {
-    return { location: transactionsLocation(params), hrefToReplace: null };
-  }
-  if (view) {
-    return {
-      location: {
-        view,
-        txMode: 'table',
-        txModeExplicit: false,
-        focusTransfers: false,
-        focusSources: null,
-      },
-      hrefToReplace: null,
-    };
-  }
-  return {
-    location: {
-      view: 'ringkasan',
-      txMode: 'table',
-      txModeExplicit: false,
-      focusTransfers: false,
-      focusSources: null,
-    },
-    hrefToReplace: null,
-  };
-}
-
 function readLocation(): AppLocation {
-  const hashTarget = readLegacyHashTarget();
+  const hashTarget = resolveLegacyHashTarget(window.location.hash);
   if (hashTarget) {
     window.history.replaceState(null, '', hashTarget.href);
     return hashTarget.location;
   }
-  const { location, hrefToReplace } = readPathLocation();
+  const { location, hrefToReplace } = resolvePathLocation(
+    window.location.pathname,
+    window.location.search,
+  );
   if (hrefToReplace) window.history.replaceState(null, '', hrefToReplace);
   return location;
 }
@@ -1504,6 +1350,9 @@ export default function App() {
   const [rules, setRules] = useState<Rules>(emptyRules);
   const rulesRef = useRef<Rules>(emptyRules());
   const [view, setView] = useState<AppView>(() => initialLocation?.view ?? 'ringkasan');
+  const [notFoundPath, setNotFoundPath] = useState<string>(
+    () => initialLocation?.notFoundPath ?? '/',
+  );
   const [txMode, setTxMode] = useState<TxMode>(() => initialLocation?.txMode ?? 'table');
   const [txModeExplicit, setTxModeExplicit] = useState(
     () => initialLocation?.txModeExplicit ?? false,
@@ -1626,6 +1475,7 @@ export default function App() {
     const applyLocationView = (): void => {
       const next = readLocation();
       setView(next.view);
+      setNotFoundPath(next.notFoundPath ?? '/');
       setTxMode(next.txMode);
       setTxModeExplicit(next.txModeExplicit);
       setReviewFocusRequest(next.focusTransfers ? 'transfer' : null);
@@ -1683,7 +1533,9 @@ export default function App() {
         ? 'Monthly overview - Rekon'
         : view === 'peta'
           ? 'Cashflow - Rekon'
-          : 'Transactions - Rekon';
+          : view === 'not-found'
+            ? 'Page not found - Rekon'
+            : 'Transactions - Rekon';
     if (!initial && pendingNavFocusRef.current) {
       pendingNavFocusRef.current = false;
       document
@@ -1692,7 +1544,9 @@ export default function App() {
             ? 'home-heading'
             : view === 'peta'
               ? 'peta-heading'
-              : 'transaksi-heading',
+              : view === 'not-found'
+                ? 'not-found-heading'
+                : 'transaksi-heading',
         )
         ?.focus();
     }
@@ -2573,6 +2427,30 @@ export default function App() {
     url.searchParams.delete('focus');
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   };
+  const navigateToHref = (href: string): void => {
+    if (typeof window === 'undefined') return;
+    const nextUrl = new URL(href, window.location.origin);
+    window.history.pushState(null, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+    const next = readLocation();
+    setView(next.view);
+    setNotFoundPath(next.notFoundPath ?? '/');
+    setTxMode(next.txMode);
+    setTxModeExplicit(next.txModeExplicit);
+    setReviewFocusRequest(next.focusTransfers ? 'transfer' : null);
+    setSourceFocusRequest(next.focusSources);
+    setRevealSourceKey(null);
+    if (next.view === 'transaksi') setTxKindFilter('semua');
+    pendingNavFocusRef.current = !next.focusTransfers && !next.focusSources;
+    pendingReviewFocusRef.current = false;
+  };
+  const goBackFromNotFound = (): void => {
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+    navigateToHref('/');
+  };
+
   const reviewBusyAction =
     busyDecision &&
     (busyDecision.action === 'merge' ||
@@ -2646,6 +2524,20 @@ export default function App() {
               setSourceRequest({ entryKey, page });
             }}
             onOpenReview={goToTransferDecision}
+          />
+        </SinyalShell>
+      ) : view === 'not-found' ? (
+        <SinyalShell
+          view="not-found"
+          title="Page not found"
+          headingId="not-found-heading"
+          pendingReview={pendingReviewCount}
+          hidePageHead
+        >
+          <NotFoundView
+            missingPath={notFoundPath}
+            onNavigate={navigateToHref}
+            onBack={goBackFromNotFound}
           />
         </SinyalShell>
       ) : (

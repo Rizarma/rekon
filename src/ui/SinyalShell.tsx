@@ -1,7 +1,7 @@
 import { House, ReceiptText, Waypoints } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
-export type AppView = 'transaksi' | 'ringkasan' | 'peta';
+export type AppView = 'transaksi' | 'ringkasan' | 'peta' | 'not-found';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -58,9 +58,9 @@ const NAV_ITEMS = [
   },
 ] as const;
 
-function Brand() {
+function Brand({ rootRelative = false }: { rootRelative?: boolean }) {
   return (
-    <a href="./" className="sy-brand" aria-label="Rekon">
+    <a href={rootRelative ? '/' : './'} className="sy-brand" aria-label="Rekon">
       <span className="sy-brand__mark" aria-hidden="true">
         r
       </span>
@@ -76,12 +76,25 @@ export interface SinyalShellProps {
   title: string;
   headingId: string;
   pendingReview: number;
+  hidePageHead?: boolean;
   children: ReactNode;
 }
 
 /** Kerangka Sinyal v2 bersama: floating dock navbar desktop dan bottom nav ponsel. */
-export function SinyalShell({ view, title, headingId, pendingReview, children }: SinyalShellProps) {
+export function SinyalShell({
+  view,
+  title,
+  headingId,
+  pendingReview,
+  hidePageHead = false,
+  children,
+}: SinyalShellProps) {
   const badgeText = pendingReview > 99 ? '99+' : String(pendingReview);
+  const rootRelative = view === 'not-found';
+  const navHref = (href: string): string => {
+    if (!rootRelative) return href;
+    return href === './' ? '/' : `/${href}`;
+  };
   const navRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
   const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
@@ -89,8 +102,14 @@ export function SinyalShell({ view, title, headingId, pendingReview, children }:
   useIsomorphicLayoutEffect(() => {
     const navEl = navRef.current;
     const pillEl = pillRef.current;
+    if (!navEl || !pillEl) return;
     const activeEl = itemRefs.current[view];
-    if (!navEl || !pillEl || !activeEl) return;
+    if (!activeEl) {
+      navEl.removeAttribute('data-measured');
+      pillEl.style.width = '0px';
+      lastDockPill = null;
+      return;
+    }
 
     const width = activeEl.offsetWidth;
     const left = activeEl.offsetLeft;
@@ -155,7 +174,7 @@ export function SinyalShell({ view, title, headingId, pendingReview, children }:
         <header className="sy-top">
           <div className="sy-top__inner">
             <div className="sy-top__lead">
-              <Brand />
+              <Brand rootRelative={rootRelative} />
             </div>
 
             <nav ref={navRef} className="sy-dock-nav" aria-label="Primary navigation">
@@ -170,7 +189,7 @@ export function SinyalShell({ view, title, headingId, pendingReview, children }:
                       itemRefs.current[itemView] = el;
                     }}
                     className={`sy-dock__item${active ? ' is-active' : ''}`}
-                    href={href}
+                    href={navHref(href)}
                     aria-current={active ? 'page' : undefined}
                     aria-label={
                       showBadge ? `Transactions, ${pendingReview} pending decisions` : undefined
@@ -192,11 +211,13 @@ export function SinyalShell({ view, title, headingId, pendingReview, children }:
 
         <div className="sy-main">
           <main className="sy-content">
-            <div className="sy-page-head">
-              <h1 id={headingId} tabIndex={-1} className="sy-top__title">
-                {title}
-              </h1>
-            </div>
+            {!hidePageHead && (
+              <div className="sy-page-head">
+                <h1 id={headingId} tabIndex={-1} className="sy-top__title">
+                  {title}
+                </h1>
+              </div>
+            )}
             {children}
           </main>
         </div>
@@ -210,7 +231,7 @@ export function SinyalShell({ view, title, headingId, pendingReview, children }:
             <a
               key={href}
               className={`sy-bottomnav__item${active ? ' is-active' : ''}`}
-              href={href}
+              href={navHref(href)}
               aria-current={active ? 'page' : undefined}
               aria-label={
                 showBadge ? `Transactions, ${pendingReview} pending decisions` : undefined
