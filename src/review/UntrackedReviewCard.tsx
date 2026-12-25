@@ -1,6 +1,6 @@
 import type { UntrackedCandidate } from '../analysis/ownership';
 import { formatMinor, formatUnsignedMoney } from '../model';
-import type { TransferDecision } from '../store';
+import type { UntrackedDecision } from '../store';
 import { EvidenceChip } from '../ui/Evidence';
 import { formatDisplayDate } from '../ui/format';
 
@@ -8,10 +8,10 @@ export interface UntrackedReviewCardProps {
   candidate: UntrackedCandidate;
   locked?: boolean;
   busy?: boolean;
-  busyAction?: TransferDecision;
+  busyAction?: UntrackedDecision;
   editing?: boolean;
   error?: string | null;
-  onDecide: (decision: TransferDecision) => void;
+  onDecide: (decision: UntrackedDecision) => void;
   onCancelEdit?: () => void;
   onOpenPage?: (reportKey: string, page: number) => void;
 }
@@ -49,9 +49,9 @@ export function UntrackedReviewCard({
     feeMinor > 0n && feeMinor <= BigInt(Number.MAX_SAFE_INTEGER)
       ? formatMinor(feeMinor, feeCurrency)
       : null;
-  const primaryDecision: TransferDecision = isCash ? 'withdrawal' : 'internal-once';
+  const primaryDecision: UntrackedDecision = isCash ? 'withdrawal' : 'internal-once';
 
-  const saving = (decision: TransferDecision) => busy && busyAction === decision;
+  const saving = (decision: UntrackedDecision) => busy && busyAction === decision;
 
   return (
     <article

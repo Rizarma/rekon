@@ -331,8 +331,6 @@ describe('Ringkasan bulanan #13: Tanggal belanja vs Arus kas', () => {
     expect(summary.untracked.totalMinor).toBe(BigInt(rp(100_000)));
     expect(summary.withdrawal).toEqual({
       totalMinor: BigInt(rp(200_000)),
-      transactionCount: 1,
-      accounts: [{ label: 'Rekening Contoh A', amountMinor: BigInt(rp(200_000)), count: 1 }],
     });
     expect(summary.cashFlow.combined.outflowMinor).toBe(BigInt(rp(345_000)));
   });

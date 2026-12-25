@@ -7,7 +7,11 @@ import {
   type CategoryResolution,
 } from '../src/analysis/categories';
 import { analyzeEvents, type AnalysisReport, type CanonicalEvent } from '../src/analysis/events';
-import { analyzeOwnership, type OwnershipAnalysis } from '../src/analysis/ownership';
+import {
+  analyzeOwnership,
+  emptyOwnershipAnalysis,
+  type OwnershipAnalysis,
+} from '../src/analysis/ownership';
 import { CategoryDialog } from '../src/dialogs/CategoryDialog';
 import { ProjectTagDialog } from '../src/dialogs/ProjectTagDialog';
 import { RuleDeleteDialog } from '../src/dialogs/RuleDeleteDialog';
@@ -353,20 +357,7 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
       <TransaksiView
         events={[]}
         rules={emptyRules()}
-        ownershipAnalysis={{
-          classifications: {},
-          transfers: [],
-          candidates: [],
-          resolved: [],
-          untracked: [],
-          untrackedCandidates: [],
-          resolvedUntracked: [],
-          withdrawals: [],
-          internalTransfers: [],
-          pairs: [],
-          rememberedAccounts: [],
-          orphanDecisionKeys: [],
-        }}
+        ownershipAnalysis={emptyOwnershipAnalysis()}
         filters={{ month: null, currency: 'IDR', project: 'semua' }}
         filterOptions={emptyOptions}
         onFiltersChange={() => undefined}
@@ -528,20 +519,7 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     const empty = renderToStaticMarkup(
       <StoredRulesPanel
         rules={emptyRules()}
-        ownershipAnalysis={{
-          classifications: {},
-          transfers: [],
-          candidates: [],
-          resolved: [],
-          untracked: [],
-          untrackedCandidates: [],
-          resolvedUntracked: [],
-          withdrawals: [],
-          internalTransfers: [],
-          pairs: [],
-          rememberedAccounts: [],
-          orphanDecisionKeys: [],
-        }}
+        ownershipAnalysis={emptyOwnershipAnalysis()}
         canonicalEvents={[]}
         onForgetAccount={() => undefined}
         onRemoveMerchantRule={() => undefined}

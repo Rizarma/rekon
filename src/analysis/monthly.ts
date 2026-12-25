@@ -121,8 +121,6 @@ export interface MonthlySummaryVM {
   };
   withdrawal: {
     totalMinor: bigint;
-    transactionCount: number;
-    accounts: MonthlyUntrackedAccount[];
   };
   provisionalReasons: MonthlyProvisionalReason[];
   coverage: {
@@ -268,7 +266,6 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
 
   const categoryAmounts = new Map<string, { amountMinor: bigint; count: number }>();
   const untrackedByAccount = new Map<string, { amountMinor: bigint; count: number }>();
-  const withdrawalByAccount = new Map<string, { amountMinor: bigint; count: number }>();
 
   let expenseTotal = 0n;
   let expenseCount = 0;
@@ -280,7 +277,6 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
   let untrackedTotal = 0n;
   let untrackedCount = 0;
   let withdrawalTotal = 0n;
-  let withdrawalCount = 0;
   let bungaDibayar = 0n;
   let biaya = 0n;
   let bungaDiterima = 0n;
@@ -392,14 +388,6 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
 
     if (role === 'withdrawal') {
       withdrawalTotal += magnitude;
-      withdrawalCount += 1;
-      const bucket = withdrawalByAccount.get(account.accountKey) ?? {
-        amountMinor: 0n,
-        count: 0,
-      };
-      bucket.amountMinor += magnitude;
-      bucket.count += 1;
-      withdrawalByAccount.set(account.accountKey, bucket);
       account.outflowMinor += magnitude;
       combinedOutflow += magnitude;
       recordDailyOut(event, magnitude);
@@ -527,17 +515,6 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
     }));
 
   const untrackedAccounts: MonthlyUntrackedAccount[] = [...untrackedByAccount.entries()]
-    .map(([accountKey, bucket]) => ({
-      label: accounts.get(accountKey)?.label ?? accountKey,
-      amountMinor: bucket.amountMinor,
-      count: bucket.count,
-    }))
-    .sort(
-      (a, b) =>
-        (b.amountMinor > a.amountMinor ? 1 : b.amountMinor < a.amountMinor ? -1 : 0) ||
-        a.label.localeCompare(b.label, 'id'),
-    );
-  const withdrawalAccounts: MonthlyUntrackedAccount[] = [...withdrawalByAccount.entries()]
     .map(([accountKey, bucket]) => ({
       label: accounts.get(accountKey)?.label ?? accountKey,
       amountMinor: bucket.amountMinor,
@@ -794,8 +771,6 @@ export function analyzeMonthly(input: MonthlyAnalysisInput): MonthlySummaryVM {
     },
     withdrawal: {
       totalMinor: withdrawalTotal,
-      transactionCount: withdrawalCount,
-      accounts: withdrawalAccounts,
     },
     provisionalReasons,
     coverage: {

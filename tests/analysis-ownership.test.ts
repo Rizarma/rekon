@@ -4,6 +4,7 @@ import { analyzeEvents, type AnalysisReport, type CanonicalEvent } from '../src/
 import { analyzeMatching, applyMatchesToEvents } from '../src/analysis/matching';
 import {
   analyzeOwnership,
+  emptyOwnershipAnalysis,
   withRememberedAccount,
   withTransferDecision,
   withoutRememberedAccount,
@@ -545,7 +546,7 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
     );
     const afterWithdrawal = analyzeOwnership(events, withdrawalRules);
     expect(afterWithdrawal.classifications[cash.id]).toBe('withdrawal');
-    expect(afterWithdrawal.withdrawals.map((event) => event.id)).toEqual([cash.id]);
+    expect('withdrawals' in afterWithdrawal).toBe(false);
     expect(afterWithdrawal.untracked.map((event) => event.id)).toEqual([topup.id]);
     expect(afterWithdrawal.untrackedCandidates.map((candidate) => candidate.id)).toEqual([
       topup.id,
@@ -612,6 +613,22 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
     expect(restored.resolvedUntracked[0]).toMatchObject({
       key: topup.id,
       decision: 'not-internal',
+    });
+  });
+
+  it('menyediakan emptyOwnershipAnalysis sebagai kontrak kosong bersama', () => {
+    expect(emptyOwnershipAnalysis()).toEqual({
+      classifications: {},
+      transfers: [],
+      candidates: [],
+      resolved: [],
+      untracked: [],
+      untrackedCandidates: [],
+      resolvedUntracked: [],
+      internalTransfers: [],
+      pairs: [],
+      rememberedAccounts: [],
+      orphanDecisionKeys: [],
     });
   });
 });

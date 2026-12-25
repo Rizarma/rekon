@@ -73,7 +73,8 @@ import {
   hasAnyRule,
   type RekonStore,
   type Rules,
-  type TransferDecision,
+  type TransferOnlyDecision,
+  type UntrackedDecision,
 } from './store';
 import {
   classifyResult,
@@ -1700,7 +1701,7 @@ export default function App() {
     return true;
   };
 
-  const decideTransfer = async (key: string, decision: TransferDecision): Promise<boolean> => {
+  const decideTransfer = async (key: string, decision: TransferOnlyDecision): Promise<boolean> => {
     if (busyDecisionRef.current || lockedRef.current) return false;
     const nextRules = withTransferDecision(
       rulesRef.current,
@@ -1728,7 +1729,7 @@ export default function App() {
     return true;
   };
 
-  const decideUntracked = async (key: string, decision: TransferDecision): Promise<boolean> => {
+  const decideUntracked = async (key: string, decision: UntrackedDecision): Promise<boolean> => {
     if (busyDecisionRef.current || lockedRef.current) return false;
     const nextRules = withTransferDecision(
       rulesRef.current,

@@ -7,6 +7,7 @@ import {
   type AnalysisReport,
   type EventsAnalysis,
 } from '../src/analysis/events';
+import { emptyOwnershipAnalysis } from '../src/analysis/ownership';
 import { money, type ImportResult, type Row, type Statement } from '../src/model';
 import { emptyRules } from '../src/store';
 import { buildFilterOptions, normalizeFilters, type FilterState } from '../src/ui/filters';
@@ -70,20 +71,7 @@ function renderTransactions(
   const rules = emptyRules();
   const eventsAnalysis = analyzeEvents(reports, rules);
   const events = eventsAnalysis.events;
-  const filterOptions = buildFilterOptions(events, rules, {
-    classifications: {},
-    transfers: [],
-    candidates: [],
-    resolved: [],
-    untracked: [],
-    untrackedCandidates: [],
-    resolvedUntracked: [],
-    withdrawals: [],
-    internalTransfers: [],
-    pairs: [],
-    rememberedAccounts: [],
-    orphanDecisionKeys: [],
-  });
+  const filterOptions = buildFilterOptions(events, rules, emptyOwnershipAnalysis());
   const filters = normalizeFilters(
     { month: null, currency: 'IDR', project: 'semua', ...options.filters },
     filterOptions,
@@ -92,20 +80,7 @@ function renderTransactions(
     <TransaksiView
       events={events}
       rules={rules}
-      ownershipAnalysis={{
-        classifications: {},
-        transfers: [],
-        candidates: [],
-        resolved: [],
-        untracked: [],
-        untrackedCandidates: [],
-        resolvedUntracked: [],
-        withdrawals: [],
-        internalTransfers: [],
-        pairs: [],
-        rememberedAccounts: [],
-        orphanDecisionKeys: [],
-      }}
+      ownershipAnalysis={emptyOwnershipAnalysis()}
       filters={filters}
       filterOptions={filterOptions}
       mode={options.mode ?? 'table'}

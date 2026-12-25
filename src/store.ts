@@ -11,7 +11,9 @@ const RULES_VERSION = 4;
 
 export type DedupeDecision = 'merge' | 'separate';
 export type MatchDecision = 'confirmed' | 'separated';
-export type TransferDecision = 'internal-once' | 'not-internal' | 'withdrawal';
+export type TransferOnlyDecision = 'internal-once' | 'not-internal';
+export type UntrackedDecision = 'internal-once' | 'not-internal' | 'withdrawal';
+export type OwnershipDecision = TransferOnlyDecision | UntrackedDecision;
 
 interface DecisionRecord<Decision extends string> {
   decision: Decision;
@@ -20,7 +22,7 @@ interface DecisionRecord<Decision extends string> {
 
 type DedupeDecisionRecord = DecisionRecord<DedupeDecision>;
 type MatchDecisionRecord = DecisionRecord<MatchDecision>;
-type TransferDecisionRecord = DecisionRecord<TransferDecision>;
+type OwnershipDecisionRecord = DecisionRecord<OwnershipDecision>;
 
 export interface RememberedAccountRecord {
   id: string;
@@ -47,7 +49,7 @@ export interface Rules {
   projectTags: Record<string, string>;
   dedupe: Record<string, DedupeDecisionRecord>;
   matches: Record<string, MatchDecisionRecord>;
-  transferDecisions: Record<string, TransferDecisionRecord>;
+  transferDecisions: Record<string, OwnershipDecisionRecord>;
   rememberedAccounts: Record<string, RememberedAccountRecord>;
   categoryCorrections: Record<string, string>;
   merchantRules: MerchantRuleRecord[];

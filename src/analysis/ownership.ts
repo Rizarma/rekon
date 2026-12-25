@@ -1,17 +1,27 @@
 import { accountChipLabel } from '../accountLabel';
 import type { CanonicalEvent } from './events';
 import { FEE_LIKE_WORD, dayNumber } from './shared';
-import type { RememberedAccountRecord, Rules, TransferDecision } from '../store';
+import {
+  isCashWithdrawal,
+  isTopupOutgoing,
+  resolveUntrackedEvent,
+  type ResolvedUntrackedItem,
+  type UntrackedCandidate,
+} from './untracked';
+import type {
+  OwnershipDecision,
+  RememberedAccountRecord,
+  Rules,
+  TransferOnlyDecision,
+} from '../store';
+
+export type { ResolvedUntrackedItem, UntrackedCandidate };
 
 type OwnershipClassification =
   'expense' | 'income' | 'internal-transfer' | 'untracked' | 'withdrawal' | 'needs-review';
 
 type TransferState =
   'pending' | 'internal-once' | 'not-internal' | 'internal-remembered' | 'paired';
-
-type UntrackedKind = 'cash-withdrawal' | 'wallet-topup';
-
-type UntrackedState = 'pending' | 'internal-once' | 'not-internal' | 'withdrawal';
 
 type TransferDestinationKind = 'account' | 'virtual-account' | 'unknown';
 
@@ -33,28 +43,11 @@ export interface TransferCandidate {
 
 export interface ResolvedTransferItem {
   key: string;
-  decision: TransferDecision | 'internal-remembered';
+  decision: TransferOnlyDecision | 'internal-remembered';
   decidedAt: string;
   candidate: TransferCandidate;
   canUndo: boolean;
   rememberedRuleId?: string;
-}
-
-export interface UntrackedCandidate {
-  id: string;
-  event: CanonicalEvent;
-  sourceLabel: string;
-  kind: UntrackedKind;
-  relatedFees: CanonicalEvent[];
-  state: UntrackedState;
-}
-
-export interface ResolvedUntrackedItem {
-  key: string;
-  decision: TransferDecision;
-  decidedAt: string;
-  candidate: UntrackedCandidate;
-  canUndo: boolean;
 }
 
 interface RememberedAccountView extends RememberedAccountRecord {
@@ -74,19 +67,32 @@ export interface OwnershipAnalysis {
   untracked: CanonicalEvent[];
   untrackedCandidates: UntrackedCandidate[];
   resolvedUntracked: ResolvedUntrackedItem[];
-  withdrawals: CanonicalEvent[];
   internalTransfers: CanonicalEvent[];
   pairs: TransferPair[];
   rememberedAccounts: RememberedAccountView[];
   orphanDecisionKeys: string[];
 }
 
+export function emptyOwnershipAnalysis(): OwnershipAnalysis {
+  return {
+    classifications: {},
+    transfers: [],
+    candidates: [],
+    resolved: [],
+    untracked: [],
+    untrackedCandidates: [],
+    resolvedUntracked: [],
+    internalTransfers: [],
+    pairs: [],
+    rememberedAccounts: [],
+    orphanDecisionKeys: [],
+  };
+}
+
 const TRANSFER_REMEMBER_DISABLED_REASON =
   'Identitas rekening tujuan belum bisa dipastikan. Kemiripan nama saja belum cukup untuk mengingat rekening ini.';
 
 const TRANSFER_WORD = /\b(?:TRANSFER|TRSF|TRF|BI-?FAST|RTGS|SKN|KIRIM|PINDAH)\b/i;
-const CASH_WITHDRAWAL_WORD = /\b(?:TARIK\s+TUNAI|PENARIKAN\s+TUNAI|ATM|CASH\s+WITHDRAWAL)\b/i;
-const TOPUP_WORD = /\b(?:TOP\s*UP|TOPUP|ISI\s+SALDO)\b/i;
 const INCOMING_TRANSFER_WORD =
   /\b(?:TRANSFER|TRSF|TRF|BI-?FAST|RTGS|SKN|TERIMA|MASUK|TOP\s*UP|TOPUP|SETORAN)\b/i;
 const DESTINATION_ALNUM_TOKEN = /\b(?:REK|ACCT|AKUN|ACCOUNT)[-_][A-Z0-9-]{3,}\b/i;
@@ -102,30 +108,15 @@ function isAdminFeeEvent(event: CanonicalEvent): boolean {
   return FEE_LIKE_WORD.test(event.description);
 }
 
-function isCashWithdrawal(event: CanonicalEvent): boolean {
-  return (
-    event.kind === 'debit' &&
-    !isAdminFeeEvent(event) &&
-    CASH_WITHDRAWAL_WORD.test(event.description)
-  );
-}
-
-function isTopupOutgoing(event: CanonicalEvent): boolean {
-  return (
-    event.kind === 'debit' &&
-    !isAdminFeeEvent(event) &&
-    (event.entryType === 'topup' || TOPUP_WORD.test(event.description))
-  );
-}
-
 function isOutgoingTransferLike(event: CanonicalEvent): boolean {
-  if (event.kind !== 'debit' || isAdminFeeEvent(event)) return false;
-  if (isCashWithdrawal(event)) return true;
+  const isFee = isAdminFeeEvent(event);
+  if (event.kind !== 'debit' || isFee) return false;
+  if (isCashWithdrawal(event, isFee)) return true;
   if (event.entryType === 'payment' || event.entryType === 'purchase') return false;
   return (
     event.entryType === 'transfer' ||
     event.entryType === 'topup' ||
-    isTopupOutgoing(event) ||
+    isTopupOutgoing(event, isFee) ||
     (event.entryType === undefined && TRANSFER_WORD.test(event.description))
   );
 }
@@ -214,7 +205,7 @@ function sourceLabel(event: CanonicalEvent): string {
 export function withTransferDecision(
   rules: Rules,
   eventId: string,
-  decision: TransferDecision,
+  decision: OwnershipDecision,
   decidedAt: string,
 ): Rules {
   return {
@@ -347,7 +338,8 @@ export function analyzeOwnership(
   };
 
   for (const event of outgoing) {
-    const isTopup = isTopupOutgoing(event);
+    const isTopup = isTopupOutgoing(event, false);
+    const isCash = isCashWithdrawal(event, false);
     const pairedCreditId = debitToCredit.get(event.id);
     const info = destinationInfo(event);
     const rememberedRule = info.canRemember ? rememberedRules[info.key] : undefined;
@@ -387,41 +379,22 @@ export function analyzeOwnership(
       continue;
     }
 
-    if (isTopup || isCashWithdrawal(event)) {
-      const kind: UntrackedKind = isCashWithdrawal(event) ? 'cash-withdrawal' : 'wallet-topup';
-      const untrackedCandidate: UntrackedCandidate = {
-        id: event.id,
+    if (isTopup || isCash) {
+      processed.add(event.id);
+      const resolution = resolveUntrackedEvent({
         event,
         sourceLabel: sourceLabel(event),
-        kind,
+        kind: isCash ? 'cash-withdrawal' : 'wallet-topup',
         relatedFees: relatedFeesFor(event),
-        state: 'pending',
-      };
-      processed.add(event.id);
-
-      if (!decisionRecord) {
-        classifications[event.id] = 'untracked';
-        untrackedCandidates.push(untrackedCandidate);
-        continue;
-      }
-
-      untrackedCandidate.state = decisionRecord.decision;
-      resolvedUntracked.push({
-        key: event.id,
-        decision: decisionRecord.decision,
-        decidedAt: decisionRecord.decidedAt,
-        candidate: untrackedCandidate,
-        canUndo: true,
+        ...(decisionRecord ? { decisionRecord } : {}),
       });
-      if (decisionRecord.decision === 'internal-once') {
-        classifications[event.id] = 'internal-transfer';
+      classifications[event.id] = resolution.classification;
+      if (resolution.pending) untrackedCandidates.push(resolution.pending);
+      if (resolution.resolved) resolvedUntracked.push(resolution.resolved);
+      if (resolution.promoteToInternalTransfer) {
         const transferCandidate = baseCandidate(event);
         transferCandidate.state = 'internal-once';
         transfers.push(transferCandidate);
-      } else if (decisionRecord.decision === 'withdrawal') {
-        classifications[event.id] = 'withdrawal';
-      } else {
-        classifications[event.id] = 'expense';
       }
       continue;
     }
@@ -487,7 +460,6 @@ export function analyzeOwnership(
   }
 
   const untracked = events.filter((event) => classifications[event.id] === 'untracked');
-  const withdrawals = events.filter((event) => classifications[event.id] === 'withdrawal');
   const internalTransfers = events.filter(
     (event) => classifications[event.id] === 'internal-transfer',
   );
@@ -519,7 +491,6 @@ export function analyzeOwnership(
     untracked,
     untrackedCandidates,
     resolvedUntracked,
-    withdrawals,
     internalTransfers,
     pairs,
     rememberedAccounts,

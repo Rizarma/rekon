@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import type { EventsAnalysis, ResolvedDedupeDecision } from '../analysis/events';
 import type { MatchingAnalysis, ResolvedMatchDecision } from '../analysis/matching';
-import type {
-  OwnershipAnalysis,
-  ResolvedTransferItem,
-  ResolvedUntrackedItem,
-  TransferCandidate,
-  UntrackedCandidate,
+import {
+  emptyOwnershipAnalysis,
+  type OwnershipAnalysis,
+  type ResolvedTransferItem,
+  type ResolvedUntrackedItem,
+  type TransferCandidate,
+  type UntrackedCandidate,
 } from '../analysis/ownership';
 import type { StorageStatus } from '../Data';
 import { RememberAccountDialog } from '../dialogs/RememberAccountDialog';
@@ -17,7 +18,7 @@ import { DuplicateReviewCard } from '../review/DuplicateReviewCard';
 import { GoPayGojekReviewCard } from '../review/GoPayGojekReviewCard';
 import { TransferReviewCard } from '../review/TransferReviewCard';
 import { UntrackedReviewCard } from '../review/UntrackedReviewCard';
-import type { TransferDecision } from '../store';
+import type { TransferOnlyDecision, UntrackedDecision } from '../store';
 import { formatDecisionTime, formatDisplayDate } from '../ui/format';
 
 type ReviewTab = 'pending' | 'resolved';
@@ -32,20 +33,7 @@ const EMPTY_MATCHING: MatchingAnalysis = {
   orphanDecisionKeys: [],
 };
 
-const EMPTY_OWNERSHIP: OwnershipAnalysis = {
-  classifications: {},
-  transfers: [],
-  candidates: [],
-  resolved: [],
-  untracked: [],
-  untrackedCandidates: [],
-  resolvedUntracked: [],
-  withdrawals: [],
-  internalTransfers: [],
-  pairs: [],
-  rememberedAccounts: [],
-  orphanDecisionKeys: [],
-};
+const EMPTY_OWNERSHIP: OwnershipAnalysis = emptyOwnershipAnalysis();
 
 export interface DecisionQueueProps {
   hasReports: boolean;
@@ -68,13 +56,13 @@ export interface DecisionQueueProps {
   onUndoMatch?: (key: string) => void;
   onTransferDecision?: (
     key: string,
-    decision: TransferDecision,
+    decision: TransferOnlyDecision,
   ) => Promise<boolean | void> | boolean | void;
   onUndoTransfer?: (key: string) => Promise<boolean | void> | boolean | void;
   onRememberTransfer?: (candidate: TransferCandidate) => Promise<boolean | void> | boolean | void;
   onUntrackedDecision?: (
     key: string,
-    decision: TransferDecision,
+    decision: UntrackedDecision,
   ) => Promise<boolean | void> | boolean | void;
   onUndoUntracked?: (key: string) => Promise<boolean | void> | boolean | void;
   onOpenPage?: (reportKey: string, page: number) => void;
@@ -142,7 +130,7 @@ function transferResultCopy(decision: ResolvedTransferItem['decision']): string 
   return 'Not an internal transfer';
 }
 
-function untrackedResultCopy(decision: TransferDecision): string {
+function untrackedResultCopy(decision: UntrackedDecision): string {
   if (decision === 'withdrawal') return 'Cash withdrawal · not Spending';
   if (decision === 'internal-once') return 'Internal transfer';
   return 'Marked as Spending';
@@ -554,7 +542,7 @@ export function DecisionQueue({
 
   const decideActiveTransfer = async (
     candidate: TransferCandidate,
-    decision: TransferDecision,
+    decision: TransferOnlyDecision,
   ): Promise<void> => {
     const nextId = nextTransferIdAfterRemoval(ownershipAnalysis.candidates, candidate.id);
     const result = await onTransferDecision?.(candidate.id, decision);
