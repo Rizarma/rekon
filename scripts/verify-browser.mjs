@@ -632,26 +632,49 @@ async function main() {
       await page.locator('.ct-sidecar__head h3').innerText(),
       'selisih-saldo-sintetis.pdf',
     );
-    assert.equal(await page.locator('.ct-raw').count(), 0, 'Raw rows are collapsed by default.');
-    assert.ok((await page.locator('.ct-sidecar').innerText()).includes('Balance mismatch'));
-    await page.locator('.ct-sidecar__foot .sy-btn').first().click();
-    await page.waitForSelector('.ct-raw .ledger-table');
-    assert.ok(
-      (await page.locator('.ct-sidecar__foot .sy-btn').first().innerText()).includes(
-        'Hide raw rows',
-      ),
+    assert.equal(
+      await page.locator('.raw-rows-dialog[open]').count(),
+      0,
+      'Raw rows dialog is closed by default.',
     );
-    await page.locator('.ct-raw .source-page-btn').first().click();
-    await page.waitForSelector('dialog[open]');
+    assert.ok((await page.locator('.ct-sidecar').innerText()).includes('Balance mismatch'));
+    const inspectRawButton = page.locator('.ct-sidecar__foot .sy-btn').first();
+    assert.ok((await inspectRawButton.innerText()).includes('Inspect raw rows'));
+    await inspectRawButton.click();
+    await page.waitForSelector('.raw-rows-dialog[open] .ledger-table');
+    assert.equal(
+      await page.locator('.raw-rows-dialog').evaluate((element) => element.matches(':modal')),
+      true,
+      'Raw rows open as a native modal dialog.',
+    );
+    assert.equal(await page.locator('.ct-raw').count(), 0, 'Raw rows no longer render inline.');
+    await page.locator('.raw-rows-dialog .source-page-btn').first().click();
+    await page.waitForSelector('.dialog-picker[open]');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(200);
+    assert.equal(
+      await page.locator('.raw-rows-dialog[open]').count(),
+      1,
+      'Closing the page source picker keeps the raw rows dialog open.',
+    );
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(
+      () => !document.querySelector('.raw-rows-dialog')?.hasAttribute('open'),
+    );
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.textContent?.includes('Inspect raw rows')),
+      true,
+      'Closing the raw rows dialog returns focus to its trigger.',
+    );
 
     // Gojek estimate group and browser data view.
     await page.locator('.tp-rail .split-nav__btn', { hasText: 'Gojek' }).click();
     await page.waitForSelector('#estimates-heading');
     assert.equal(await page.locator('#estimates-heading').innerText(), 'Gojek · Order history');
     assert.ok(
-      (await page.locator('.src-est-meta').innerText()).includes('Not included in verified totals'),
+      (await page.locator('.src-inline-note--est').innerText()).includes(
+        'Not included in verified totals',
+      ),
     );
     assert.ok((await page.locator('.ct-sidecar').innerText()).includes('Estimate'));
     await page.screenshot({ path: path.join(workDir, 'rekon-sources-desktop.png') });
@@ -690,11 +713,7 @@ async function main() {
     await page.locator('#transactions-mode-decision').click();
     await page.waitForSelector('#transactions-panel-decision');
     assert.equal(new URL(page.url()).search, '?mode=decisions');
-    assert.ok(
-      (await page.locator('.sy-content').innerText()).includes(
-        'Decisions apply to all loaded reports, not only the selected month.',
-      ),
-    );
+    await page.waitForSelector('#review-tab-pending');
     await page.locator('#transactions-mode-sources').click();
     await page.waitForSelector('.tp-layout');
     assert.equal(new URL(page.url()).search, '?mode=sources');
@@ -867,13 +886,22 @@ async function main() {
       'Closing column is hidden on mobile statement rows.',
     );
     await mobilePage.locator('.ct-sidecar__foot .sy-btn').first().click();
-    await mobilePage.waitForSelector('.ct-raw .ledger-table');
-    await assertNoHorizontalOverflow(mobilePage, 'Mobile Sources raw rows');
-    await assertTouchTargets(mobilePage, 'Mobile Sources raw rows', ['.source-page-btn']);
+    await mobilePage.waitForSelector('.raw-rows-dialog[open] .ledger-table');
+    await assertNoHorizontalOverflow(mobilePage, 'Mobile Sources raw rows dialog');
+    await assertNoGradients(mobilePage, 'Mobile Sources raw rows dialog');
+    await assertContrast(mobilePage, 'Mobile Sources raw rows dialog');
+    await assertTouchTargets(mobilePage, 'Mobile Sources raw rows dialog', [
+      '.raw-rows-dialog .source-page-btn',
+      '.raw-rows-dialog__close',
+    ]);
     await mobilePage.screenshot({
       path: path.join(workDir, 'rekon-sources-mobile.png'),
       fullPage: false,
     });
+    await mobilePage.keyboard.press('Escape');
+    await mobilePage.waitForFunction(
+      () => !document.querySelector('.raw-rows-dialog')?.hasAttribute('open'),
+    );
     assertCleanRuntime(mobile.tracker, mobile.cspViolations, origin, 'Mobile Sources');
     await mobile.context.close();
 

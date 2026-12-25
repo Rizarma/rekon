@@ -13,7 +13,7 @@ import type { OwnershipAnalysis } from '../analysis/ownership';
 import { FEE_LIKE_WORD, cardRepaymentEventIds } from '../analysis/shared';
 import { CategoryDialog } from '../dialogs/CategoryDialog';
 import { ProjectTagDialog } from '../dialogs/ProjectTagDialog';
-import { UploadIcon } from '../icons';
+import { ReceiptIcon, UploadIcon } from '../icons';
 import { formatSignedMoney } from '../model';
 import type { Rules } from '../store';
 import { categoryLabel, categorySourceLabel } from '../ui/categories';
@@ -357,16 +357,6 @@ export function TransaksiView({
           aria-labelledby="transactions-mode-decision"
           tabIndex={-1}
         >
-          <FilterBar
-            filters={filters}
-            options={filterOptions}
-            disabled
-            onChange={onFiltersChange}
-            onClearProject={onClearProjectFilter}
-          />
-          <p className="sy-decision-note">
-            Decisions apply to all loaded reports, not only the selected month.
-          </p>
           <DecisionQueue
             hasReports={false}
             eventsAnalysis={{
@@ -461,6 +451,9 @@ export function TransaksiView({
               data-empty-state="no-transactions"
               aria-labelledby="transactions-empty-title"
             >
+              <span className="sy-empty-icon" aria-hidden="true">
+                <ReceiptIcon size={18} />
+              </span>
               <h2 id="transactions-empty-title">No transactions yet.</h2>
               <p>Import a report first.</p>
               {onImportPdf ? (

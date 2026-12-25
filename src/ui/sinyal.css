@@ -611,11 +611,16 @@ body.sinyal-mode {
   line-height: 1;
   cursor: pointer;
   transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease;
+    transform 160ms var(--sy-ease-out),
+    background-color 160ms ease,
+    border-color 160ms ease;
 }
 
-@media (hover: hover) {
+.sy-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
   .sy-btn:hover:not(:disabled) {
     border-color: var(--sy-accent);
     background-color: rgba(255, 255, 255, 0.07);
@@ -644,7 +649,7 @@ body.sinyal-mode {
   color: var(--sy-accent-ink);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .sy-btn--primary:hover:not(:disabled) {
     border-color: #d6ff55;
     background-color: #d6ff55;
@@ -688,28 +693,32 @@ body.sinyal-mode {
 .sy-empty-state {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 24px;
+  align-items: center;
+  gap: 10px;
+  padding: 48px 24px;
+  text-align: center;
+  animation: sy-empty-enter 220ms var(--sy-ease-out) both;
 }
 
 .sy-empty-state h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
 .sy-empty-state p {
-  max-width: 520px;
+  max-width: 42ch;
   margin: 0;
   color: var(--sy-muted);
   font-size: 12.5px;
   line-height: 1.55;
+  text-wrap: balance;
 }
 
 .sy-empty-state .sy-btn {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .sy-empty-state .sy-btn--primary {
@@ -721,12 +730,16 @@ body.sinyal-mode {
 .sy-empty-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
 }
 
-.sy-empty-actions .sy-btn {
+.sy-empty-state .sy-empty-actions .sy-btn {
+  min-height: 40px;
   margin-top: 0;
+  padding: 0 16px;
+  font-size: 13px;
 }
 
 .sy-btn--small {
@@ -2302,19 +2315,45 @@ body.sinyal-mode {
   color: var(--sy-text);
   text-align: center;
   box-shadow: none;
-  transform: none;
   cursor: pointer;
   transition:
-    border-color 0.16s ease,
-    background-color 0.16s ease;
+    transform 160ms var(--sy-ease-out),
+    border-color 180ms ease,
+    background-color 180ms ease;
 }
 
-.rk--sinyal .sy-dropzone:hover:not(:disabled),
+.rk--sinyal .sy-dropzone:active:not(:disabled) {
+  transform: scale(0.992);
+}
+
+.rk--sinyal .sy-dropzone:active:not(:disabled) .sy-dropzone__cta {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rk--sinyal .sy-dropzone:hover:not(:disabled) {
+    border-color: var(--sy-accent);
+    background-color: #131a20;
+    box-shadow: none;
+  }
+
+  .rk--sinyal .sy-dropzone:hover:not(:disabled) .sy-dropzone__icon {
+    transform: translateY(-2px);
+    border-color: rgba(200, 245, 63, 0.34);
+    background-color: rgba(200, 245, 63, 0.08);
+  }
+}
+
 .rk--sinyal .sy-dropzone.is-dragging {
   border-color: var(--sy-accent);
   background-color: #131a20;
   box-shadow: none;
-  transform: none;
+}
+
+.rk--sinyal .sy-dropzone.is-dragging .sy-dropzone__icon {
+  transform: translateY(-2px) scale(1.06);
+  border-color: rgba(200, 245, 63, 0.45);
+  background-color: rgba(200, 245, 63, 0.12);
 }
 
 .rk--sinyal .sy-dropzone:disabled {
@@ -2333,6 +2372,10 @@ body.sinyal-mode {
   background-color: rgba(255, 255, 255, 0.035);
   color: var(--sy-accent);
   flex-shrink: 0;
+  transition:
+    transform 180ms var(--sy-ease-out),
+    border-color 180ms ease,
+    background-color 180ms ease;
 }
 
 .rk--sinyal .sy-dropzone__title {
@@ -2352,9 +2395,13 @@ body.sinyal-mode {
 
 .rk--sinyal .sy-dropzone__cta {
   min-height: 40px;
-  margin-top: 6px;
+  margin-top: 8px;
   padding: 0 18px;
   font-size: 13px;
+  transition:
+    transform 160ms var(--sy-ease-out),
+    background-color 160ms ease,
+    border-color 160ms ease;
 }
 
 .rk--sinyal .sy-picker-hint {
@@ -2977,6 +3024,18 @@ body.sinyal-mode {
 .rk--sinyal .ledger-table tbody tr:last-child td,
 .rk--sinyal .estimate-table tbody tr:last-child td {
   border-bottom: 0;
+}
+
+.rk--sinyal .ledger-table tbody tr:hover td,
+.rk--sinyal .estimate-table tbody tr:hover td {
+  background-color: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rk--sinyal .ledger-table tbody tr:hover td,
+  .rk--sinyal .estimate-table tbody tr:hover td {
+    background-color: rgba(255, 255, 255, 0.03);
+  }
 }
 
 .rk--sinyal .ledger-table .num,
@@ -4051,7 +4110,7 @@ body.sinyal-mode {
   }
 
   .rk--sinyal .sy-empty-state {
-    padding: 18px 15px;
+    padding: 32px 18px;
   }
 
   .rk--sinyal .sy-empty-state .sy-btn--primary {
@@ -4152,18 +4211,11 @@ body.sinyal-mode {
   outline-offset: 2px;
 }
 
-.rk--sinyal .sy-decision-note {
-  margin: -6px 0 0;
-  color: var(--sy-muted);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
 .rk--sinyal .sy-empty-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .rk--sinyal .sy-page-lead {
@@ -6580,18 +6632,62 @@ body.sinyal-mode {
   color: var(--sy-amber);
 }
 
+@keyframes sy-empty-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sy-empty-badge-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.rk--sinyal .sy-empty-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border: 1px solid var(--sy-line);
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.035);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.02);
+  color: var(--sy-muted);
+  animation: sy-empty-badge-enter 200ms var(--sy-ease-out) 50ms both;
+}
+
 .rk--sinyal .sy-empty-check {
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  margin-bottom: 2px;
-  border: 1px solid rgba(200, 245, 63, 0.35);
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border: 1px solid rgba(200, 245, 63, 0.34);
   border-radius: 50%;
-  background-color: rgba(200, 245, 63, 0.09);
+  background-color: rgba(200, 245, 63, 0.08);
+  box-shadow: 0 0 0 4px rgba(200, 245, 63, 0.045);
   color: var(--sy-accent);
-  font-size: 14px;
-  font-weight: 600;
+  animation: sy-empty-badge-enter 200ms var(--sy-ease-out) 50ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rk--sinyal .sy-empty-state,
+  .rk--sinyal .sy-empty-icon,
+  .rk--sinyal .sy-empty-check {
+    animation: none;
+  }
 }
 
 .rk--sinyal .resolved-list {

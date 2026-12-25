@@ -9,6 +9,7 @@ import type {
 } from '../analysis/ownership';
 import type { StorageStatus } from '../Data';
 import { RememberAccountDialog } from '../dialogs/RememberAccountDialog';
+import { ArchiveIcon, CheckIcon, FileIcon } from '../icons';
 import { formatUnsignedMoney } from '../model';
 import { DuplicateReviewCard } from '../review/DuplicateReviewCard';
 import { GoPayGojekReviewCard } from '../review/GoPayGojekReviewCard';
@@ -516,7 +517,9 @@ export function DecisionQueue({
               data-empty-state="no-reports"
               aria-labelledby="reviews-empty-title"
             >
-              <span className="sy-eyebrow">NO DATA YET</span>
+              <span className="sy-empty-icon" aria-hidden="true">
+                <FileIcon size={18} />
+              </span>
               <h2 id="reviews-empty-title">No reports to review yet</h2>
               <p>
                 Import reports first to check possible duplicates, GoPay-Gojek matches, and
@@ -544,7 +547,7 @@ export function DecisionQueue({
               aria-labelledby="reviews-nothing-title"
             >
               <span className="empty-check sy-empty-check" aria-hidden="true">
-                ✓
+                <CheckIcon size={18} />
               </span>
               <h2 id="reviews-nothing-title">Nothing needs decision</h2>
               <p>
@@ -736,6 +739,9 @@ export function DecisionQueue({
               data-empty-state="no-decisions"
               aria-labelledby="reviews-no-decisions-title"
             >
+              <span className="sy-empty-icon" aria-hidden="true">
+                <ArchiveIcon size={18} />
+              </span>
               <h2 id="reviews-no-decisions-title">No saved decisions yet</h2>
               <p>Decisions you save will appear here and can be undone.</p>
             </section>

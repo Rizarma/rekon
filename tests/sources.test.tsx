@@ -205,16 +205,74 @@ describe('SourcesView (Tri-Pane Audit)', () => {
     expect(html).toContain('Statement audit');
     expect(html).toContain('Balance mismatch');
     expect(html).toContain('Inspect raw rows (1)');
+    expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain('Delete report');
     expect(html).not.toContain('class="ct-raw"');
+
+    const detailHead =
+      /<header class="detail-head src-detail-head">([\s\S]*?)<\/header>/.exec(html)?.[1] ?? '';
+    expect(detailHead).toContain('<h2 id="sources-table-heading" tabindex="-1">BCA</h2>');
+    expect(detailHead.match(/<p[\s>]/g)?.length).toBe(1);
+    expect(detailHead).not.toContain('sy-eyebrow');
+    expect(detailHead).not.toContain('src-est-meta');
+    expect(detailHead).not.toContain('click a row to audit');
+    expect(detailHead).not.toContain('newest period first');
+    expect(detailHead).toContain('2 statements · newest first</p>');
+
+    const sidecarHead =
+      /<header class="ct-sidecar__head">([\s\S]*?)<\/header>/.exec(html)?.[1] ?? '';
+    expect(sidecarHead).toContain('<h3>bca-selisih.pdf</h3>');
+    expect(sidecarHead).not.toContain('<p');
+    expect(sidecarHead).not.toContain('Bank account');
   });
 
   it('menampilkan grup perkiraan Gojek terpisah saat dipilih', () => {
     const html = renderSources({ entries: [gojekEntry] });
     expect(html).toContain('id="estimates-heading"');
     expect(html).toContain('Gojek · Order history');
+    expect(html).toContain('Outside verified totals · 1 statement · newest first');
+    expect(html).not.toContain('src-est-meta');
     expect(html).toContain('Not included in verified totals');
     expect(html).toContain('Inspect raw rows (1)');
+  });
+
+  it('tidak menampilkan label positif validasi dan menyiapkan raw rows sebagai dialog modal', () => {
+    const balancedEntry = entry(
+      'bca-balanced',
+      result('bca-balanced.pdf', {
+        statements: [
+          statement({
+            openingBalance: money(1_000_000),
+            closingBalance: money(955_000),
+            rows: [
+              {
+                date: '2026-12-02',
+                description: 'KOPI SINTETIS',
+                kind: 'debit',
+                entryType: 'payment',
+                amount: money(-45_000),
+                balance: money(955_000),
+                pages: [1],
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const html = renderSources({ entries: [balancedEntry] });
+
+    expect(html).toContain('Inspect raw rows (1)');
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toContain(
+      '<dialog class="dialog raw-rows-dialog sy-dialog" aria-labelledby="raw-rows-title">',
+    );
+    expect(html).toContain('aria-label="Close raw rows"');
+    expect(html).toMatch(
+      /<dialog class="dialog raw-rows-dialog sy-dialog"[^>]*>[\s\S]*<table class="ledger-table">/,
+    );
+    expect(html).not.toContain('Balances and totals match this file');
+    expect(html).not.toContain('Hide raw rows');
+    expect(html).not.toContain('class="ct-raw"');
   });
 
   it('menampilkan alasan penolakan tanpa raw rows untuk berkas gagal baca', () => {

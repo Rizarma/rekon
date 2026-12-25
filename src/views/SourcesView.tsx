@@ -5,7 +5,16 @@ import { evidenceId, type CanonicalEvent } from '../analysis/events';
 import type { EstimateOrder, MatchingAnalysis } from '../analysis/matching';
 import type { OwnershipAnalysis } from '../analysis/ownership';
 import { StoragePanel, type StorageStatus } from '../Data';
-import { CheckIcon, InfoIcon, LockIcon, TrashIcon, UploadIcon, WarningIcon } from '../icons';
+import { useModalDialog } from '../dialog';
+import {
+  CheckIcon,
+  CloseIcon,
+  InfoIcon,
+  LockIcon,
+  TrashIcon,
+  UploadIcon,
+  WarningIcon,
+} from '../icons';
 import {
   formatMinor,
   formatMoney,
@@ -865,24 +874,18 @@ function WarningBlock({ warnings }: { warnings: Warning[] }) {
 
 interface SourceAuditProps {
   entry: ReportEntry;
-  group: SourceGroup;
   locked: boolean;
-  rawOpen: boolean;
   matchingAnalysis?: MatchingAnalysis;
-  onToggleRaw: () => void;
+  onInspectRaw: () => void;
   onRequestDelete: (entryKey: string) => void;
-  onOpenPage?: (entryKey: string, page: number) => void;
 }
 
 function SourceInspector({
   entry,
-  group,
   locked,
-  rawOpen,
   matchingAnalysis,
-  onToggleRaw,
+  onInspectRaw,
   onRequestDelete,
-  onOpenPage,
 }: SourceAuditProps) {
   const { result } = entry;
   const estimate = isEstimateResult(result);
@@ -895,13 +898,6 @@ function SourceInspector({
   const warnings = collectWarnings(result);
   const duplicateNote = entry.duplicate ? 'This file has already been imported.' : null;
   const showRawToggle = !rejected && (estimate ? rows.visible.length > 0 : totalRows > 0);
-  const visibleStatements = statements.filter(
-    (statement) =>
-      statement.rows.length > 0 ||
-      statement.openingBalance !== undefined ||
-      statement.closingBalance !== undefined ||
-      statement.warnings.length > 0,
-  );
   return (
     <aside className="sy-panel ct-sidecar" aria-label="Statement audit">
       <header className="ct-sidecar__head">
@@ -910,9 +906,6 @@ function SourceInspector({
           <FileStatusBadge entry={entry} />
         </div>
         <h3>{result.fileName}</h3>
-        <p>
-          {group.label} · {group.productTag}
-        </p>
       </header>
       <div className="ct-sidecar__body">
         {duplicateNote && (
@@ -1037,11 +1030,6 @@ function SourceInspector({
           </div>
         )}
         {!rejected && <WarningBlock warnings={warnings} />}
-        {!rejected && !estimate && warnings.length === 0 && (
-          <p className="src-inline-note src-inline-note--ok">
-            <CheckIcon size={13} /> Balances and totals match this file.
-          </p>
-        )}
       </div>
       <div className="ct-sidecar__foot">
         <div>
@@ -1049,11 +1037,10 @@ function SourceInspector({
             <button
               type="button"
               className="sy-btn sy-btn--small"
-              aria-expanded={rawOpen}
-              aria-controls={`source-raw-${entry.key}`}
-              onClick={onToggleRaw}
+              aria-haspopup="dialog"
+              onClick={onInspectRaw}
             >
-              {rawOpen ? 'Hide raw rows' : `Inspect raw rows (${totalRows})`}
+              Inspect raw rows ({totalRows})
             </button>
           ) : (
             <span className="ct-no-rows">
@@ -1076,49 +1063,111 @@ function SourceInspector({
           Delete report
         </button>
       </div>
-      {rawOpen && !rejected && (
-        <div className="ct-raw" id={`source-raw-${entry.key}`}>
-          {estimate ? (
-            rows.visible.length > 0 ? (
-              <EstimateOrdersTable orders={rows.visible} fileName={result.fileName} />
-            ) : (
-              <p className="src-no-raw">No estimate orders to inspect.</p>
-            )
-          ) : (
-            visibleStatements.map((statement, index) => (
-              <div
-                className="ct-raw-block"
-                key={`${statement.provider}-${statement.variant}-${statement.currency}-${index}`}
-              >
-                {visibleStatements.length > 1 && (
-                  <div className="ct-raw-title">
-                    <strong>{statementDisplayName(statement)}</strong>
-                    <span className="chip">{statement.currency}</span>
-                  </div>
-                )}
-                {statement.billing !== undefined ? (
-                  <CardRawTable
-                    statement={statement}
-                    fileName={result.fileName}
-                    entryKey={entry.key}
-                    locked={locked}
-                    onOpenPage={onOpenPage}
-                  />
-                ) : (
-                  <LedgerRawTable
-                    statement={statement}
-                    fileName={result.fileName}
-                    entryKey={entry.key}
-                    locked={locked}
-                    onOpenPage={onOpenPage}
-                  />
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      )}
     </aside>
+  );
+}
+
+interface RawRowsDialogProps {
+  open: boolean;
+  entry: ReportEntry;
+  locked: boolean;
+  matchingAnalysis?: MatchingAnalysis;
+  onClose: () => void;
+  onOpenPage?: (entryKey: string, page: number) => void;
+}
+
+function RawRowsDialog({
+  open,
+  entry,
+  locked,
+  matchingAnalysis,
+  onClose,
+  onOpenPage,
+}: RawRowsDialogProps) {
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const { dialogRef, onCancel, onClick } = useModalDialog({
+    open,
+    onRequestClose: onClose,
+    initialFocusRef: closeRef,
+  });
+  const { result } = entry;
+  const estimate = isEstimateResult(result);
+  const rows = resolvedOrders(entry, estimate ? matchingAnalysis : undefined);
+  const visibleStatements = result.statements.filter(
+    (statement) =>
+      statement.rows.length > 0 ||
+      statement.openingBalance !== undefined ||
+      statement.closingBalance !== undefined ||
+      statement.warnings.length > 0,
+  );
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="dialog raw-rows-dialog sy-dialog"
+      aria-labelledby="raw-rows-title"
+      onCancel={onCancel}
+      onClick={onClick}
+    >
+      <header className="raw-rows-dialog__head">
+        <div className="raw-rows-dialog__title">
+          <span className="sy-eyebrow">Source audit</span>
+          <h2 id="raw-rows-title">Raw rows</h2>
+          <p>{result.fileName}</p>
+        </div>
+        <button
+          type="button"
+          ref={closeRef}
+          className="sy-icon-btn raw-rows-dialog__close"
+          aria-label="Close raw rows"
+          onClick={onClose}
+        >
+          <CloseIcon size={16} />
+        </button>
+      </header>
+      <div className="raw-rows-dialog__body">
+        {estimate ? (
+          rows.visible.length > 0 ? (
+            <div className="ct-raw-block">
+              <EstimateOrdersTable orders={rows.visible} fileName={result.fileName} />
+            </div>
+          ) : (
+            <p className="src-no-raw">No estimate orders to inspect.</p>
+          )
+        ) : (
+          visibleStatements.map((statement, index) => (
+            <div
+              className="ct-raw-block"
+              key={`${statement.provider}-${statement.variant}-${statement.currency}-${index}`}
+            >
+              {visibleStatements.length > 1 && (
+                <div className="ct-raw-title">
+                  <strong>{statementDisplayName(statement)}</strong>
+                  <span className="chip">{statement.currency}</span>
+                </div>
+              )}
+              {statement.billing !== undefined ? (
+                <CardRawTable
+                  statement={statement}
+                  fileName={result.fileName}
+                  entryKey={entry.key}
+                  locked={locked}
+                  onOpenPage={onOpenPage}
+                />
+              ) : (
+                <LedgerRawTable
+                  statement={statement}
+                  fileName={result.fileName}
+                  entryKey={entry.key}
+                  locked={locked}
+                  onOpenPage={onOpenPage}
+                />
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </dialog>
   );
 }
 
@@ -1157,7 +1206,7 @@ export function SourcesView({
   const [view, setView] = useState<'files' | 'browser'>('files');
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
   const [selectedEntryKey, setSelectedEntryKey] = useState<string | null>(null);
-  const [rawOpen, setRawOpen] = useState<Record<string, boolean>>({});
+  const [rawDialogEntryKey, setRawDialogEntryKey] = useState<string | null>(null);
   const pendingFocusRef = useRef<string | null>(null);
   const hasEntries = entries.length > 0;
 
@@ -1167,6 +1216,10 @@ export function SourcesView({
     ? (activeGroup.entries.find((entry) => entry.key === selectedEntryKey) ??
       defaultEntry(activeGroup))
     : null;
+  const rawDialogEntry =
+    rawDialogEntryKey !== null
+      ? (entries.find((entry) => entry.key === rawDialogEntryKey) ?? null)
+      : null;
 
   useEffect(() => {
     if (entries.length === 0) {
@@ -1330,10 +1383,7 @@ export function SourcesView({
                   : 'BCA, SeaBank, Jenius, GoPay, or Gojek · several files at once'}
               </span>
               {!busy && (
-                <span className="sy-btn sy-btn--primary sy-dropzone__cta">
-                  <UploadIcon />
-                  Choose files
-                </span>
+                <span className="sy-btn sy-btn--primary sy-dropzone__cta">Choose files</span>
               )}
             </button>
             <p id="dropzone-hint" className="picker-hint sy-picker-hint">
@@ -1457,13 +1507,6 @@ export function SourcesView({
                 <section className="sy-panel ct-table-panel tp-table">
                   <header className="detail-head src-detail-head">
                     <div>
-                      <span className="sy-eyebrow">
-                        {activeGroup.kind === 'estimate' ? (
-                          <>Outside verified totals</>
-                        ) : (
-                          activeGroup.productTag
-                        )}
-                      </span>
                       <h2
                         id={
                           activeGroup.kind === 'estimate'
@@ -1475,17 +1518,9 @@ export function SourcesView({
                         {activeGroup.label}
                       </h2>
                       <p>
-                        {plural(activeGroup.entries.length, 'statement')} · newest period first ·
-                        click a row to audit
+                        {activeGroup.productTag} · {plural(activeGroup.entries.length, 'statement')}{' '}
+                        · newest first
                       </p>
-                      {activeGroup.kind === 'estimate' && (
-                        <p className="src-est-meta">
-                          <span className="status-badge status-est">
-                            <span aria-hidden="true">≈</span> Estimate
-                          </span>{' '}
-                          Not included in verified totals.
-                        </p>
-                      )}
                     </div>
                   </header>
                   <div className="ct-table-scroll">
@@ -1552,17 +1587,17 @@ export function SourcesView({
                 </section>
                 <SourceInspector
                   entry={activeEntry}
-                  group={activeGroup}
                   locked={locked}
-                  rawOpen={Boolean(rawOpen[activeEntry.key])}
                   {...(matchingAnalysis ? { matchingAnalysis } : {})}
-                  onToggleRaw={() =>
-                    setRawOpen((previous) => ({
-                      ...previous,
-                      [activeEntry.key]: !previous[activeEntry.key],
-                    }))
-                  }
+                  onInspectRaw={() => setRawDialogEntryKey(activeEntry.key)}
                   onRequestDelete={onRequestDelete}
+                />
+                <RawRowsDialog
+                  open={rawDialogEntry !== null}
+                  entry={rawDialogEntry ?? activeEntry}
+                  locked={locked}
+                  {...(matchingAnalysis ? { matchingAnalysis } : {})}
+                  onClose={() => setRawDialogEntryKey(null)}
                   {...(onOpenPage ? { onOpenPage } : {})}
                 />
               </>

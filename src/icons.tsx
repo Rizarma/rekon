@@ -111,3 +111,11 @@ export function ReceiptIcon({ size = 20 }: { size?: number }) {
     </Svg>
   );
 }
+
+export function CloseIcon({ size = 16 }: { size?: number }) {
+  return (
+    <Svg size={size} strokeWidth={2}>
+      <path d="m6 6 12 12M18 6 6 18" />
+    </Svg>
+  );
+}

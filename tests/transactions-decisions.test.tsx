@@ -140,13 +140,13 @@ describe('Transaksi: mode Needs decision', () => {
     expect(html).toContain('id="transactions-panel-decision"');
     expect(html).toContain('role="tabpanel" aria-labelledby="transactions-mode-decision"');
     expect(html).toContain('role="tabpanel" aria-labelledby="review-tab-pending"');
-    expect(html).toContain('Decisions apply to all loaded reports, not only the selected month.');
+    expect(html).not.toContain('sy-decision-note');
     expect(html).toContain('Possible duplicate transactions');
     expect(html).not.toContain('Showing 1-');
     expect(html).not.toContain('id="transactions-panel-table"');
-
-    const disabledSelects = html.match(/<select[^>]*disabled=""/g) ?? [];
-    expect(disabledSelects.length).toBeGreaterThanOrEqual(3);
+    expect(html).not.toContain('class="filter-bar');
+    expect(html).not.toContain('id="filter-month"');
+    expect(html).not.toContain('id="filter-project"');
   });
 
   it('menyembunyikan seksi kosong, menampilkan empty state, dan menyediakan jalan kembali ke tabel', () => {
