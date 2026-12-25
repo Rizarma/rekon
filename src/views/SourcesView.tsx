@@ -627,14 +627,17 @@ function LedgerRawTable({
                 <time dateTime={row.date}>{formatDisplayDate(row.date)}</time>
                 {row.time && <span className="time-sub">{row.time}</span>}
               </td>
-              <td className="cell-desc">
-                <EntryTypeTag type={row.entryType} /> {row.description || 'No description'}
-                {(row.paymentMethod || row.externalId) && (
-                  <span className="desc-meta">
-                    {row.paymentMethod && <span className="method-tag">{row.paymentMethod}</span>}
-                    {row.externalId && <span className="id-sub">ID {row.externalId}</span>}
-                  </span>
-                )}
+              <td className="cell-desc" title={row.description || 'No description'}>
+                <div className="raw-desc-line">
+                  <EntryTypeTag type={row.entryType} />
+                  <span className="raw-desc-text">{row.description || 'No description'}</span>
+                  {(row.paymentMethod || row.externalId) && (
+                    <span className="desc-meta">
+                      {row.paymentMethod && <span className="method-tag">{row.paymentMethod}</span>}
+                      {row.externalId && <span className="id-sub">ID {row.externalId}</span>}
+                    </span>
+                  )}
+                </div>
               </td>
               <td className="num cell-debit">
                 {row.kind === 'debit' ? (
@@ -665,7 +668,9 @@ function LedgerRawTable({
                 )}
               </td>
               <td className="cell-source">
-                <span className="source-file">{fileName}</span>
+                <span className="source-file" title={fileName}>
+                  {fileName}
+                </span>
                 <span className="source-pages">
                   <SourcePageButtons
                     row={row}
@@ -737,7 +742,9 @@ function CardRawTable({
                     <span className="date-sub">Posted {formatDisplayDate(row.postedDate)}</span>
                   )}
                 </td>
-                <td className="cell-desc">{row.description || 'No description'}</td>
+                <td className="cell-desc" title={row.description || 'No description'}>
+                  <span className="raw-desc-text">{row.description || 'No description'}</span>
+                </td>
                 <td className={`num cell-nominal nominal-${row.kind}`}>
                   {formatSignedMoney(row.amount)}
                 </td>
@@ -749,7 +756,9 @@ function CardRawTable({
                   )}
                 </td>
                 <td className="cell-source">
-                  <span className="source-file">{fileName}</span>
+                  <span className="source-file" title={fileName}>
+                    {fileName}
+                  </span>
                   <span className="source-pages">
                     <SourcePageButtons
                       row={row}
@@ -1111,9 +1120,12 @@ function RawRowsDialog({
     >
       <header className="raw-rows-dialog__head">
         <div className="raw-rows-dialog__title">
-          <span className="sy-eyebrow">Source audit</span>
-          <h2 id="raw-rows-title">Raw rows</h2>
-          <p>{result.fileName}</p>
+          <h2 id="raw-rows-title">
+            Raw rows
+            <span className="raw-rows-dialog__file" title={result.fileName}>
+              {result.fileName}
+            </span>
+          </h2>
         </div>
         <button
           type="button"
