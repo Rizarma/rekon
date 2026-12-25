@@ -7102,75 +7102,456 @@ body.sinyal-mode {
   font-size: 11.5px;
 }
 
-.rk--sinyal .transfer-card .review-actions {
+.rk--sinyal .transfer-review-section {
+  width: 100%;
+  min-width: 0;
+}
+
+.rk--sinyal .transfer-split {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.rk--sinyal .transfer-rail {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--sy-line);
+  border-radius: 16px;
+  background-color: var(--sy-surface);
+}
+
+.rk--sinyal .transfer-rail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 10px;
+}
+
+.rk--sinyal .transfer-rail-head h2 {
+  margin: 0;
+  color: var(--sy-text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.rk--sinyal .transfer-rail-head h2:focus-visible {
+  outline: 2px solid var(--sy-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.rk--sinyal .transfer-rail-group {
+  margin-top: 4px;
+}
+
+.rk--sinyal .transfer-rail-group + .transfer-rail-group {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sy-line-soft);
+}
+
+.rk--sinyal .transfer-rail-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 6px;
+  color: var(--sy-faint);
+  font-family: var(--sy-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.rk--sinyal .transfer-rail-dot {
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+.rk--sinyal .transfer-rail-dot--repeat {
+  background-color: var(--sy-accent);
+}
+
+.rk--sinyal .transfer-rail-count {
+  margin-left: auto;
+  color: var(--sy-faint);
+}
+
+.rk--sinyal .transfer-rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rk--sinyal .transfer-rail-item {
+  position: relative;
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 11px 10px 13px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background-color: transparent;
+  color: var(--sy-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 160ms var(--sy-ease-out);
+}
+
+.rk--sinyal .transfer-rail-item:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.rk--sinyal .transfer-rail-item:focus-visible {
+  outline: 2px solid var(--sy-accent);
+  outline-offset: 2px;
+}
+
+.rk--sinyal .transfer-rail-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rk--sinyal .transfer-rail-item:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.035);
+  }
+}
+
+.rk--sinyal .transfer-rail-item.is-active {
+  border-color: rgba(200, 245, 63, 0.24);
+  background-color: rgba(200, 245, 63, 0.075);
+}
+
+.rk--sinyal .transfer-rail-item.is-active::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background-color: var(--sy-accent);
+}
+
+.rk--sinyal .transfer-rail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
 }
 
-.rk--sinyal .transfer-source-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 11px 12px;
-  border: 1px solid var(--sy-line);
-  border-radius: 11px;
-  background-color: rgba(255, 255, 255, 0.022);
+.rk--sinyal .transfer-rail-amount {
+  color: var(--sy-text);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
-.rk--sinyal .transfer-route {
-  margin: 0;
+.rk--sinyal .transfer-rail-date {
+  color: var(--sy-faint);
+  font-family: var(--sy-mono);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.rk--sinyal .transfer-rail-short {
+  overflow: hidden;
   color: var(--sy-muted);
-  font-size: 11.5px;
-  line-height: 1.5;
+  font-size: 11px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rk--sinyal .transfer-card {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.rk--sinyal .transfer-card-canvas {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.rk--sinyal .transfer-card-record {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  padding: 24px 26px;
+}
+
+.rk--sinyal .transfer-group-eyebrow {
+  margin: 0 0 12px;
+  color: var(--sy-muted);
+  font-family: var(--sy-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.rk--sinyal .transfer-group-eyebrow.is-repeat {
+  color: var(--sy-accent);
+}
+
+.rk--sinyal .transfer-facts-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  width: 100%;
+}
+
+.rk--sinyal .transfer-amount {
+  margin: 0;
+  color: var(--sy-text);
+  font-size: 30px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
   overflow-wrap: anywhere;
 }
 
-.rk--sinyal .transfer-route strong {
+.rk--sinyal .transfer-import-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 180, 84, 0.3);
+  border-radius: 5px;
+  background-color: rgba(255, 180, 84, 0.07);
+  color: var(--sy-amber);
+  font-family: var(--sy-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.rk--sinyal .transfer-date {
+  margin: 0;
+  color: var(--sy-muted);
+  font-family: var(--sy-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.rk--sinyal .transfer-source-label {
+  color: var(--sy-text);
+}
+
+.rk--sinyal .transfer-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  margin: 8px 0 0;
+  color: var(--sy-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.rk--sinyal .transfer-route-source {
+  color: var(--sy-muted);
+}
+
+.rk--sinyal .transfer-route-arrow {
+  color: var(--sy-faint);
+}
+
+.rk--sinyal .transfer-route-destination {
   color: var(--sy-text);
   font-weight: 600;
 }
 
 .rk--sinyal .transfer-description {
-  margin: 0;
-  color: var(--sy-text);
-  font-size: 11px;
+  margin: 2px 0 0;
+  color: var(--sy-muted);
+  font-family: var(--sy-mono);
+  font-size: 10.5px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
+.rk--sinyal .transfer-description-primary {
+  margin-top: 8px;
+  color: var(--sy-text);
+  font-family: var(--sy-font);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.rk--sinyal .transfer-evidence {
+  max-width: 100%;
+  margin-top: 9px;
+}
+
+.rk--sinyal .transfer-evidence .sy-evidence-chip {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  gap: 4px 8px;
+}
+
+.rk--sinyal .transfer-evidence .sy-evidence-main {
+  flex: 0 1 auto;
+  gap: 2px 8px;
+}
+
+.rk--sinyal .transfer-evidence .sy-evidence-pages {
+  width: auto;
+  margin-left: 0;
+}
+
+.rk--sinyal .transfer-evidence .sy-evidence-file {
+  color: var(--sy-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.rk--sinyal .transfer-evidence .sy-evidence-meta {
+  font-size: 10px;
+}
+
+.rk--sinyal .transfer-evidence .source-page-btn {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 9.5px;
+}
+
 .rk--sinyal .transfer-fee-note {
-  padding: 10px 12px;
-  border: 1px solid rgba(255, 180, 84, 0.34);
-  border-radius: 10px;
-  background-color: rgba(255, 180, 84, 0.06);
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--sy-muted);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .rk--sinyal .transfer-fee-note strong {
-  display: block;
-  margin-bottom: 3px;
+  display: inline;
+  margin: 0 4px 0 0;
   color: var(--sy-amber);
   font-family: var(--sy-mono);
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  vertical-align: 1px;
 }
 
-.rk--sinyal .transfer-fee-note p {
+.rk--sinyal .transfer-card-decision {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 24px 26px;
+  border-left: 1px solid var(--sy-line-soft);
+  background-color: rgba(255, 255, 255, 0.012);
+}
+
+.rk--sinyal .transfer-card-decision h3 {
   margin: 0;
-  color: #e0d5c4;
+  color: var(--sy-text);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.rk--sinyal .transfer-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  margin: 0;
+}
+
+.rk--sinyal .transfer-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rk--sinyal .transfer-choice .sy-btn {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 15px;
+  font-size: 12px;
+}
+
+.rk--sinyal .transfer-choice-quiet:not(:disabled) {
+  color: var(--sy-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rk--sinyal .transfer-choice-quiet:hover:not(:disabled) {
+    color: var(--sy-text);
+  }
+}
+
+.rk--sinyal .transfer-choice-hint {
+  max-width: none;
+  padding-inline: 2px;
+  color: var(--sy-muted);
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 1.35;
 }
 
-.rk--sinyal .transfer-help {
-  margin: 0;
-  color: var(--sy-faint);
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-.rk--sinyal .transfer-help-warn {
+.rk--sinyal .transfer-choice-hint-warn {
   color: var(--sy-amber);
+}
+
+.rk--sinyal .transfer-card-error {
+  margin: 0 26px 22px;
 }
 
 @keyframes sy-empty-enter {
@@ -7359,6 +7740,86 @@ body.sinyal-mode {
     font-size: 16px;
   }
 
+  .rk--sinyal .transfer-card {
+    gap: 0;
+    padding: 0;
+  }
+
+  .rk--sinyal .transfer-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rk--sinyal .transfer-rail {
+    position: static;
+    display: block;
+  }
+
+  .rk--sinyal .transfer-rail-head {
+    display: flex;
+    padding: 8px 8px;
+  }
+
+  .rk--sinyal .transfer-rail-group {
+    margin-top: 0;
+  }
+
+  .rk--sinyal .transfer-rail-group + .transfer-rail-group {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--sy-line-soft);
+  }
+
+  .rk--sinyal .transfer-rail-label {
+    padding: 4px 4px 6px;
+  }
+
+  .rk--sinyal .transfer-rail-list {
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scroll-snap-type: x proximity;
+  }
+
+  .rk--sinyal .transfer-rail-item {
+    flex: 0 0 176px;
+    scroll-snap-align: start;
+  }
+
+  .rk--sinyal .transfer-rail-item.is-active::before {
+    display: none;
+  }
+
+  .rk--sinyal .transfer-card-canvas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rk--sinyal .transfer-card-record {
+    padding: 20px;
+  }
+
+  .rk--sinyal .transfer-card-decision {
+    justify-content: flex-start;
+    padding: 20px;
+    border-top: 1px solid var(--sy-line-soft);
+    border-left: 0;
+  }
+
+  .rk--sinyal .transfer-card-error {
+    margin: 0 20px 18px;
+  }
+
+  .rk--sinyal .transfer-choice .sy-btn {
+    min-height: 44px;
+  }
+
+  .rk--sinyal .transfer-evidence .source-page-btn {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 10px;
+  }
+
   .rk--sinyal .review-actions {
     align-items: stretch;
   }
@@ -7398,6 +7859,23 @@ body.sinyal-mode {
 
   .rk--sinyal .review-actions .sy-btn {
     width: 100%;
+  }
+
+  .rk--sinyal .transfer-amount {
+    font-size: 26px;
+  }
+
+  .rk--sinyal .transfer-card-record,
+  .rk--sinyal .transfer-card-decision {
+    padding: 18px 15px;
+  }
+
+  .rk--sinyal .transfer-card-decision h3 {
+    font-size: 19px;
+  }
+
+  .rk--sinyal .transfer-card-error {
+    margin: 0 15px 16px;
   }
 
   .rk--sinyal .resolved-meta {

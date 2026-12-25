@@ -30,6 +30,10 @@ function feeTotal(candidate: TransferCandidate) {
   return { total, currency };
 }
 
+function normalizeCopy(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().toUpperCase();
+}
+
 /** Review card for an outgoing transfer whose destination statement has not been imported. */
 export function TransferReviewCard({
   candidate,
@@ -44,16 +48,87 @@ export function TransferReviewCard({
   onCancelEdit,
   onOpenPage,
 }: TransferReviewCardProps) {
-  const headingId = `transfer-title-${candidate.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
-  const rememberReasonId = `remember-reason-${candidate.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  const idBase = candidate.id.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const headingId = `transfer-title-${idBase}`;
+  const rememberReasonId = `remember-reason-${idBase}`;
+  const onceHintId = `once-hint-${idBase}`;
+  const rememberHintId = `remember-hint-${idBase}`;
+  const notHintId = `not-hint-${idBase}`;
   const evidence = candidate.event.evidence[0];
   const disabled = locked || busy;
   const rememberDisabled = disabled || !candidate.canRemember;
+  const description = candidate.event.description;
+  const descriptionShowsDestination =
+    candidate.destinationLabel.length > 0 &&
+    normalizeCopy(description).includes(normalizeCopy(candidate.destinationLabel));
   const { total: feeMinor, currency: feeCurrency } = feeTotal(candidate);
   const feeTotalMoney =
     feeMinor > 0n && feeMinor <= BigInt(Number.MAX_SAFE_INTEGER)
       ? formatMinor(feeMinor, feeCurrency)
       : null;
+  const rememberPrimary = candidate.canRemember;
+
+  const markOnceChoice = (
+    <div className="transfer-choice">
+      <button
+        type="button"
+        className={rememberPrimary ? 'sy-btn' : 'sy-btn sy-btn--primary review-primary'}
+        onClick={onMarkOnce}
+        disabled={disabled}
+        aria-describedby={onceHintId}
+      >
+        {busy && busyAction === 'once' ? (
+          <>
+            <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+          </>
+        ) : (
+          'Mark once'
+        )}
+      </button>
+      <span className="transfer-choice-hint" id={onceHintId}>
+        Only this transfer
+      </span>
+    </div>
+  );
+
+  const rememberChoice = (
+    <div className="transfer-choice">
+      <button
+        type="button"
+        className={rememberPrimary ? 'sy-btn sy-btn--primary review-primary' : 'sy-btn'}
+        onClick={onRemember}
+        disabled={rememberDisabled}
+        aria-describedby={
+          candidate.canRemember ? rememberHintId : `${rememberHintId} ${rememberReasonId}`
+        }
+      >
+        {busy && busyAction === 'remember' ? (
+          <>
+            <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+          </>
+        ) : (
+          'Remember destination'
+        )}
+      </button>
+      <span
+        className={`transfer-choice-hint${candidate.canRemember ? '' : ' transfer-choice-hint-warn'}`}
+        id={rememberHintId}
+      >
+        {candidate.canRemember ? (
+          'Also future transfers'
+        ) : (
+          <>
+            Account not confirmed
+            <span className="sr-only" id={rememberReasonId}>
+              {' '}
+              The destination account identity cannot be confirmed yet. A similar name alone is not
+              enough to remember this account.
+            </span>
+          </>
+        )}
+      </span>
+    </div>
+  );
 
   return (
     <article
@@ -61,106 +136,106 @@ export function TransferReviewCard({
       aria-labelledby={headingId}
       data-review-key={candidate.id}
     >
-      <header className="review-head">
-        <div>
-          <p className="review-eyebrow sy-eyebrow">Transfer to review</p>
+      <div className="transfer-card-canvas">
+        <header className="transfer-card-record">
+          <p className={`transfer-group-eyebrow${candidate.canRemember ? ' is-repeat' : ''}`}>
+            {candidate.canRemember ? 'Repeat destination' : 'One-off transfer'}
+          </p>
+          <div className="transfer-facts-head">
+            <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
+            <span className="transfer-import-tag">Not imported</span>
+          </div>
+          {descriptionShowsDestination ? (
+            <>
+              <p className="transfer-date">
+                {formatDisplayDate(candidate.event.date)} · From{' '}
+                <span className="transfer-source-label">{candidate.sourceLabel}</span>
+              </p>
+              <p className="transfer-description transfer-description-primary">{description}</p>
+            </>
+          ) : (
+            <>
+              <p className="transfer-date">{formatDisplayDate(candidate.event.date)}</p>
+              <p className="transfer-route">
+                <span className="transfer-route-source">{candidate.sourceLabel}</span>
+                <span className="transfer-route-arrow" aria-hidden="true">
+                  →
+                </span>
+                <span className="transfer-route-destination">{candidate.destinationLabel}</span>
+              </p>
+              <p className="transfer-description">{description}</p>
+            </>
+          )}
+          {evidence && (
+            <div className="transfer-evidence">
+              <EvidenceChip
+                evidence={evidence}
+                locked={locked}
+                {...(onOpenPage ? { onOpenPage } : {})}
+              />
+            </div>
+          )}
+          {feeTotalMoney && (
+            <p className="transfer-fee-note">
+              <strong>Admin fee</strong> {feeTotalMoney} still counts as Spending.
+            </p>
+          )}
+        </header>
+
+        <div className="transfer-card-decision">
           <h3 id={headingId}>Transfer to your own account?</h3>
-          <p className="review-meta">
-            {formatUnsignedMoney(candidate.event.amount)} ·{' '}
-            {formatDisplayDate(candidate.event.date)}
-          </p>
+          <div className="transfer-actions" role="group" aria-labelledby={headingId}>
+            {rememberPrimary ? (
+              <>
+                {rememberChoice}
+                {markOnceChoice}
+              </>
+            ) : (
+              <>
+                {markOnceChoice}
+                {rememberChoice}
+              </>
+            )}
+            <div className="transfer-choice">
+              <button
+                type="button"
+                className="sy-btn sy-btn--ghost transfer-choice-quiet"
+                onClick={onNotInternal}
+                disabled={disabled}
+                aria-describedby={notHintId}
+              >
+                {busy && busyAction === 'not-internal' ? (
+                  <>
+                    <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+                  </>
+                ) : (
+                  'Not an internal transfer'
+                )}
+              </button>
+              <span className="transfer-choice-hint" id={notHintId}>
+                Counts as Spending
+              </span>
+            </div>
+            {editing && (
+              <div className="transfer-choice transfer-choice-cancel">
+                <button
+                  type="button"
+                  className="sy-btn sy-btn--ghost"
+                  onClick={onCancelEdit}
+                  disabled={busy}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-        <span className="review-warn-badge sy-count-chip">Needs review</span>
-      </header>
-      <p className="review-description">
-        The destination account statement has not been imported. If this destination is yours, mark
-        it as an internal transfer.
-      </p>
-      <section className="transfer-source-panel" aria-label="Outgoing source">
-        <p className="transfer-route">
-          <strong>{candidate.sourceLabel}</strong>
-          <span aria-hidden="true"> → </span>
-          <span>destination: {candidate.destinationLabel} (not imported)</span>
-        </p>
-        <p className="transfer-description">{candidate.event.description}</p>
-        {evidence && (
-          <EvidenceChip
-            evidence={evidence}
-            locked={locked}
-            {...(onOpenPage ? { onOpenPage } : {})}
-          />
-        )}
-      </section>
-      {feeTotalMoney && (
-        <div className="transfer-fee-note">
-          <strong>Fee info</strong>
-          <p>
-            The transfer amount does not add to combined Spending. Admin fees still count as
-            Spending ({feeTotalMoney}).
-          </p>
-        </div>
-      )}
+      </div>
+
       {error && (
-        <div className="review-error" role="alert">
+        <div className="review-error transfer-card-error" role="alert">
           {error}
         </div>
-      )}
-      <div className="review-actions transfer-actions">
-        <button
-          type="button"
-          className="sy-btn sy-btn--primary review-primary"
-          onClick={onMarkOnce}
-          disabled={disabled}
-        >
-          {busy && busyAction === 'once' ? (
-            <>
-              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
-            </>
-          ) : (
-            'Mark once'
-          )}
-        </button>
-        <button
-          type="button"
-          className="sy-btn"
-          onClick={onRemember}
-          disabled={rememberDisabled}
-          aria-describedby={!candidate.canRemember ? rememberReasonId : undefined}
-        >
-          {busy && busyAction === 'remember' ? (
-            <>
-              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
-            </>
-          ) : (
-            'Remember destination'
-          )}
-        </button>
-        <button type="button" className="sy-btn" onClick={onNotInternal} disabled={disabled}>
-          {busy && busyAction === 'not-internal' ? (
-            <>
-              <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
-            </>
-          ) : (
-            'Not an internal transfer'
-          )}
-        </button>
-        {editing && (
-          <button type="button" className="sy-btn" onClick={onCancelEdit} disabled={busy}>
-            Cancel
-          </button>
-        )}
-      </div>
-      <p className="transfer-help">Mark only this transfer as an internal transfer.</p>
-      {candidate.canRemember ? (
-        <p className="transfer-help">
-          Mark this transfer as an internal transfer and remember the destination as yours in this
-          browser.
-        </p>
-      ) : (
-        <p className="transfer-help transfer-help-warn" id={rememberReasonId}>
-          The destination account identity cannot be confirmed yet. A similar name alone is not
-          enough to remember this account.
-        </p>
       )}
     </article>
   );

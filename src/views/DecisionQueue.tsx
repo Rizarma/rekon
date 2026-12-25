@@ -74,6 +74,28 @@ function plural(count: number, singular: string, pluralForm = `${singular}s`): s
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
+function orderTransfersForReview(candidates: TransferCandidate[]): TransferCandidate[] {
+  return [
+    ...candidates.filter((candidate) => candidate.canRemember),
+    ...candidates.filter((candidate) => !candidate.canRemember),
+  ];
+}
+
+function nextTransferIdAfterRemoval(
+  candidates: TransferCandidate[],
+  removedId: string,
+  excludeDestinationKey?: string,
+): string | null {
+  const ordered = orderTransfersForReview(candidates);
+  const position = ordered.findIndex((candidate) => candidate.id === removedId);
+  const remaining = ordered.filter(
+    (candidate) => candidate.id !== removedId && candidate.destinationKey !== excludeDestinationKey,
+  );
+  if (remaining.length === 0) return null;
+  if (position < 0) return remaining[0]?.id ?? null;
+  return remaining[Math.min(position, remaining.length - 1)]?.id ?? null;
+}
+
 function dedupeResultCopy(decision: 'merge' | 'separate'): string {
   return decision === 'merge'
     ? 'Transactions merged. All source evidence is available.'
@@ -324,7 +346,7 @@ export function DecisionQueue({
   const [tab, setTab] = useState<ReviewTab>(initialTab);
   const [visibleDuplicates, setVisibleDuplicates] = useState(CANDIDATE_LIMIT);
   const [visibleMatches, setVisibleMatches] = useState(CANDIDATE_LIMIT);
-  const [visibleTransfers, setVisibleTransfers] = useState(CANDIDATE_LIMIT);
+  const [selectedTransferId, setSelectedTransferId] = useState<string | null>(null);
   const [rememberTarget, setRememberTarget] = useState<TransferCandidate | null>(null);
   const [rememberBusy, setRememberBusy] = useState(false);
   const [rememberError, setRememberError] = useState<string | null>(null);
@@ -391,8 +413,50 @@ export function DecisionQueue({
   const remainingCandidates = duplicateCount - visibleCandidates.length;
   const visibleMatchCandidates = matchingAnalysis.candidates.slice(0, visibleMatches);
   const remainingMatches = matchCount - visibleMatchCandidates.length;
-  const visibleTransferCandidates = ownershipAnalysis.candidates.slice(0, visibleTransfers);
-  const remainingTransfers = transferCount - visibleTransferCandidates.length;
+  const repeatTransfers = ownershipAnalysis.candidates.filter((candidate) => candidate.canRemember);
+  const oneOffTransfers = ownershipAnalysis.candidates.filter(
+    (candidate) => !candidate.canRemember,
+  );
+  const activeTransfer =
+    ownershipAnalysis.candidates.find((candidate) => candidate.id === selectedTransferId) ??
+    repeatTransfers[0] ??
+    ownershipAnalysis.candidates[0];
+  const activeTransferBusy = activeTransfer ? busyKey === activeTransfer.id : false;
+  const railBusy = locked || Boolean(busyKey);
+
+  const railItem = (candidate: TransferCandidate) => {
+    const isActive = candidate.id === activeTransfer?.id;
+    return (
+      <button
+        key={candidate.id}
+        type="button"
+        className={`transfer-rail-item${isActive ? ' is-active' : ''}`}
+        aria-pressed={isActive}
+        disabled={railBusy}
+        onClick={() => setSelectedTransferId(candidate.id)}
+      >
+        <span className="transfer-rail-row">
+          <span className="transfer-rail-amount">
+            {formatUnsignedMoney(candidate.event.amount)}
+          </span>
+          <span className="transfer-rail-date">{formatDisplayDate(candidate.event.date)}</span>
+        </span>
+        <span className="transfer-rail-short" title={candidate.destinationLabel}>
+          {candidate.destinationLabel}
+        </span>
+      </button>
+    );
+  };
+
+  const decideActiveTransfer = async (
+    candidate: TransferCandidate,
+    decision: TransferDecision,
+  ): Promise<void> => {
+    const nextId = nextTransferIdAfterRemoval(ownershipAnalysis.candidates, candidate.id);
+    const result = await onTransferDecision?.(candidate.id, decision);
+    if (result === false) return;
+    setSelectedTransferId(nextId);
+  };
 
   const resolvedRows = [
     ...eventsAnalysis.resolved.map((item) => ({
@@ -445,6 +509,12 @@ export function DecisionQueue({
         return;
       }
       if (editingTransferKey === rememberTarget.id) setEditingTransferKey(null);
+      const nextId = nextTransferIdAfterRemoval(
+        ownershipAnalysis.candidates,
+        rememberTarget.id,
+        rememberTarget.destinationKey,
+      );
+      setSelectedTransferId(nextId);
       setRememberTarget(null);
     } catch {
       setRememberError(
@@ -638,53 +708,82 @@ export function DecisionQueue({
                   )}
                 </section>
               )}
-              {visibleTransferCandidates.length > 0 && (
-                <section className="review-section" aria-labelledby="transfer-section-title">
-                  <div className="review-section-head">
-                    <h2 id="transfer-section-title" tabIndex={-1}>
-                      Transfers to review
-                    </h2>
-                    <span className="review-section-count">
-                      {plural(transferCount, 'candidate')}
-                    </span>
+              {activeTransfer && (
+                <section
+                  className="review-section transfer-review-section"
+                  aria-labelledby="transfer-section-title"
+                >
+                  <div className="transfer-split">
+                    <aside className="transfer-rail" aria-label="Transfer queue">
+                      <div className="transfer-rail-head">
+                        <h2 id="transfer-section-title" tabIndex={-1}>
+                          Transfers to review
+                        </h2>
+                        <span className="review-section-count">
+                          {plural(transferCount, 'candidate')}
+                        </span>
+                      </div>
+                      {repeatTransfers.length > 0 && (
+                        <div
+                          className="transfer-rail-group"
+                          role="group"
+                          aria-label="Repeat destinations"
+                        >
+                          <p className="transfer-rail-label">
+                            <span
+                              className="transfer-rail-dot transfer-rail-dot--repeat"
+                              aria-hidden="true"
+                            />
+                            <span>Repeat destinations</span>
+                            <span className="transfer-rail-count">{repeatTransfers.length}</span>
+                          </p>
+                          <div className="transfer-rail-list">
+                            {repeatTransfers.map((candidate) => railItem(candidate))}
+                          </div>
+                        </div>
+                      )}
+                      {oneOffTransfers.length > 0 && (
+                        <div
+                          className="transfer-rail-group"
+                          role="group"
+                          aria-label="One-off transfers"
+                        >
+                          <p className="transfer-rail-label">
+                            <span className="transfer-rail-dot" aria-hidden="true" />
+                            <span>One-off transfers</span>
+                            <span className="transfer-rail-count">{oneOffTransfers.length}</span>
+                          </p>
+                          <div className="transfer-rail-list">
+                            {oneOffTransfers.map((candidate) => railItem(candidate))}
+                          </div>
+                        </div>
+                      )}
+                    </aside>
+                    <TransferReviewCard
+                      key={activeTransfer.id}
+                      candidate={activeTransfer}
+                      locked={locked}
+                      busy={activeTransferBusy}
+                      {...(activeTransferBusy &&
+                      (busyAction === 'once' ||
+                        busyAction === 'remember' ||
+                        busyAction === 'not-internal')
+                        ? { busyAction }
+                        : {})}
+                      error={errors[activeTransfer.id] ?? null}
+                      onMarkOnce={() => {
+                        void decideActiveTransfer(activeTransfer, 'internal-once');
+                      }}
+                      onRemember={() => {
+                        setRememberError(null);
+                        setRememberTarget(activeTransfer);
+                      }}
+                      onNotInternal={() => {
+                        void decideActiveTransfer(activeTransfer, 'not-internal');
+                      }}
+                      {...(onOpenPage ? { onOpenPage } : {})}
+                    />
                   </div>
-                  <div className="review-card-list">
-                    {visibleTransferCandidates.map((candidate) => (
-                      <TransferReviewCard
-                        key={candidate.id}
-                        candidate={candidate}
-                        locked={locked}
-                        busy={busyKey === candidate.id}
-                        {...(busyKey === candidate.id &&
-                        (busyAction === 'once' ||
-                          busyAction === 'remember' ||
-                          busyAction === 'not-internal')
-                          ? { busyAction }
-                          : {})}
-                        error={errors[candidate.id] ?? null}
-                        onMarkOnce={() => {
-                          void onTransferDecision?.(candidate.id, 'internal-once');
-                        }}
-                        onRemember={() => {
-                          setRememberError(null);
-                          setRememberTarget(candidate);
-                        }}
-                        onNotInternal={() => {
-                          void onTransferDecision?.(candidate.id, 'not-internal');
-                        }}
-                        {...(onOpenPage ? { onOpenPage } : {})}
-                      />
-                    ))}
-                  </div>
-                  {remainingTransfers > 0 && (
-                    <button
-                      type="button"
-                      className="sy-btn sy-btn--ghost show-more"
-                      onClick={() => setVisibleTransfers((count) => count + CANDIDATE_LIMIT)}
-                    >
-                      Show {remainingTransfers} more candidates
-                    </button>
-                  )}
                 </section>
               )}
             </>
@@ -698,7 +797,10 @@ export function DecisionQueue({
           aria-labelledby="review-tab-resolved"
         >
           {editingCandidate && (
-            <section className="review-section" aria-labelledby="editing-transfer-title">
+            <section
+              className="review-section transfer-review-section"
+              aria-labelledby="editing-transfer-title"
+            >
               <div className="review-section-head">
                 <h2 id="editing-transfer-title">Change marking</h2>
               </div>

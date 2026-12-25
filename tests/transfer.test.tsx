@@ -124,30 +124,34 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
       />,
     );
 
-    expect(html).toContain('Transfer to review');
     expect(html).toContain('Transfer to your own account?');
+    expect(html).toContain('transfer-card-canvas');
+    expect(html).toContain('One-off transfer');
     expect(html).toContain('Rp500.000,00');
     expect(html).toContain('10/12/2026');
+    expect(html).toContain('Not imported');
     expect(html).toContain(
-      'The destination account statement has not been imported. If this destination is yours, mark it as an internal transfer.',
+      'From <span class="transfer-source-label">BCA · Rekening Contoh A</span>',
     );
-    expect(html).toContain('BCA · Rekening Contoh A');
     expect(html).toContain('REKENING CONTOH B');
+    expect(html.match(/REKENING CONTOH B/g)).toHaveLength(1);
+    expect(html).not.toContain('transfer-route');
+    expect(html).not.toContain('transfer-details');
     expect(html).toContain('contoh-mutasi-utama-des.pdf');
     expect(html).toContain('Open page 5 of contoh-mutasi-utama-des.pdf');
     expect(html).toContain('>Mark once</button>');
     expect(html).toContain('>Remember destination</button>');
     expect(html).toContain('>Not an internal transfer</button>');
-    expect(html).toContain('Mark only this transfer as an internal transfer.');
+    expect(html).toContain('Only this transfer');
+    expect(html).toContain('Account not confirmed');
+    expect(html).toContain('Counts as Spending');
     expect(html).toContain(
       'The destination account identity cannot be confirmed yet. A similar name alone is not enough to remember this account.',
     );
     expect(html).toMatch(
       /<button[^>]*disabled[^>]*>Remember destination<\/button>|<button[^>]*disabled[^>]*aria-describedby="[^"]+"[^>]*>Remember destination<\/button>/,
     );
-    expect(html).toContain(
-      'The transfer amount does not add to combined Spending. Admin fees still count as Spending (Rp2.500,00).',
-    );
+    expect(html).toContain('Admin fee</strong> Rp2.500,00 still counts as Spending.');
   });
 
   it('mengaktifkan Ingat rekening tujuan hanya saat identitas pasti dan menampilkan Batal saat Ubah penandaan', () => {
@@ -164,9 +168,11 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
       />,
     );
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Remember destination<\/button>/);
-    expect(html).toContain(
-      'Mark this transfer as an internal transfer and remember the destination as yours in this browser.',
+    expect(html).toMatch(
+      /<button[^>]*class="sy-btn sy-btn--primary review-primary"[^>]*>Remember destination<\/button>/,
     );
+    expect(html).toContain('Repeat destination');
+    expect(html).toContain('Also future transfers');
     expect(html).toContain('>Cancel</button>');
     expect(html).toContain('REK-CONTOH-02');
   });
@@ -266,6 +272,38 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
     expect(resolvedHtml).toContain('Internal transfer once');
     expect(resolvedHtml).toContain('>Change marking</button>');
     expect(resolvedHtml).toContain('>Undo</button>');
+  });
+
+  it('mengelompokkan antrean transfer di rel kiri dan menampilkan detail di kanvas dua kolom', () => {
+    const reports = [
+      report('sumber', [
+        row('2026-12-10', -50_000_000, 'TRANSFER KE REKENING CONTOH B', 'transfer'),
+        row(
+          '2026-12-11',
+          -25_000_000,
+          'TRANSFER KE REK-CONTOH-02 A/N REKENING CONTOH C',
+          'transfer',
+        ),
+      ]),
+    ];
+    const events = canonical(reports);
+    const ownership = analyzeOwnership(events, emptyRules());
+    expect(ownership.candidates).toHaveLength(2);
+    expect(ownership.candidates.some((candidate) => candidate.canRemember)).toBe(true);
+    expect(ownership.candidates.some((candidate) => !candidate.canRemember)).toBe(true);
+
+    const html = renderTransferDecisions(reports, ownership);
+    expect(html).toContain('2 candidates');
+    expect(html).toContain('transfer-split');
+    expect(html).toContain('Repeat destinations');
+    expect(html).toContain('One-off transfers');
+    expect(html.match(/class="transfer-rail-item/g)).toHaveLength(2);
+    expect(html).toContain('transfer-rail-item is-active');
+    expect(html.match(/class="review-card transfer-card sy-panel"/g)).toHaveLength(1);
+    expect(html).toContain('Repeat destination');
+    expect(html).not.toContain('transfer-queue-bar');
+    expect(html).not.toContain('Previous transfer');
+    expect(html).not.toContain('Show 1 more candidates');
   });
 
   it('menampilkan rekening diingat di panel Aturan tersimpan dan riwayat transfer remembered', () => {
