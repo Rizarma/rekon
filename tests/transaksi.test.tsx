@@ -204,11 +204,11 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
     expect(html).toContain('Project tag');
     expect(html).toContain('aria-label="Previous month: November 2026"');
     expect(html).toContain('aria-label="Next month" disabled=""');
-    expect(html).toContain('December 2026');
-    expect(html).toMatch(/<option[^>]*value="IDR"[^>]*selected/);
-    expect(html).toContain('All transactions');
-    expect(html).toContain('No project tag');
-    expect(html).toContain('Proyek Contoh A');
+    expect(html).toContain('<span class="sy-select-value">December 2026</span>');
+    expect(html).toContain('<span class="sy-select-value">IDR</span>');
+    expect(html).toContain('<span class="sy-select-value">All transactions</span>');
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('<span class="filter-extra-test">Type filter</span>');
     expect(html).toContain('<span class="filter-trailing-test">Status and actions</span>');
     expect(html.indexOf('filter-extra-test')).toBeGreaterThan(html.indexOf('id="filter-project"'));
@@ -250,7 +250,7 @@ describe('Transaksi, filter bersama, dan Kategori #12', () => {
 
     expect(html).not.toContain('view-lead');
     expect(html).toContain('Transactions table');
-    expect(html).not.toContain('<option value="perlu-ditinjau"');
+    expect(html).toContain('<span class="sy-select-value">All transaction types</span>');
     expect(html).toContain('aria-label="Transaction views"');
     expect(html).toContain('Showing 1-5 of 5 transactions');
     expect(html).not.toContain('PEMBELIAN NOVEMBER');

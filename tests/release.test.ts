@@ -85,9 +85,11 @@ const SOURCE_ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost']);
 // index.html memuat namespace SVG inline pada favicon data URL.
 const HTML_ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', 'www.w3.org']);
 
-// Hanya host dokumentasi/namespace yang memang dibawa React dan PDF.js di dalam bundle.
+// Hanya host dokumentasi/namespace yang memang dibawa React, PDF.js, dan Base UI di dalam bundle.
+// Host Base UI hanya muncul di pesan error produksi, bukan permintaan jaringan.
 const BENIGN_BUNDLE_HOSTS = new Set([
   '127.0.0.1',
+  'base-ui.com',
   'example.com',
   'foo.bar',
   'localhost',

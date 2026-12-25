@@ -9,6 +9,7 @@ import type { MonthlyDailyCashFlow, MonthlySummaryVM } from '../analysis/monthly
 import type { StorageStatus } from '../Data';
 import type { FilterOptions, FilterState } from '../ui/filters';
 import { CircleAlertIcon, SinyalShell, SvgIcon } from '../ui/SinyalShell';
+import { SySelect, type SySelectOption } from '../ui/SySelect';
 
 export type HomeTransactionKind =
   | 'semua'
@@ -1023,6 +1024,19 @@ export function HomeView({
     monthIndex >= 0 && monthIndex < filterOptions.months.length - 1
       ? filterOptions.months[monthIndex + 1]
       : undefined;
+  const periodOptions: SySelectOption[] =
+    filterOptions.months.length === 0
+      ? [{ value: '', label: 'No period' }]
+      : filterOptions.months.map((month) => ({ value: month, label: monthLabel(month) }));
+  const currencyOptions = filterOptions.currencies.map((currency) => ({
+    value: currency,
+    label: currency,
+  }));
+  const projectOptions: SySelectOption[] = [
+    { value: 'semua', label: 'All transactions' },
+    { value: 'tanpa', label: 'No project tag' },
+    ...filterOptions.projectTags.map((tag) => ({ value: tag, label: tag })),
+  ];
   const reasonActions = {
     addReport: summary.provisionalReasons.some((reason) => reason.action === 'tambah-laporan'),
     viewSource: summary.provisionalReasons.some((reason) => reason.action === 'lihat-laporan'),
@@ -1093,22 +1107,14 @@ export function HomeView({
                 <label className="sr-only" htmlFor="home-period">
                   Report period
                 </label>
-                <select
+                <SySelect
                   id="home-period"
-                  className="sy-select hp-month-nav__select"
+                  className="hp-month-nav__select"
                   value={filters.month ?? ''}
+                  options={periodOptions}
                   disabled={filterDisabled || filterOptions.months.length === 0}
-                  onChange={(event) =>
-                    onFiltersChange({ ...filters, month: event.target.value || null })
-                  }
-                >
-                  {filterOptions.months.length === 0 && <option value="">No period</option>}
-                  {filterOptions.months.map((month) => (
-                    <option key={month} value={month}>
-                      {monthLabel(month)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(month) => onFiltersChange({ ...filters, month: month || null })}
+                />
               </span>
               <button
                 type="button"
@@ -1122,40 +1128,28 @@ export function HomeView({
             </div>
             <div className="hp-toolbar__controls">
               <span className="sy-select-wrap hp-toolbar__select">
-                <select
+                <SySelect
                   id="home-currency"
-                  className="sy-select"
-                  aria-label="Currency"
                   value={filters.currency}
+                  options={currencyOptions}
                   disabled={filterDisabled}
-                  onChange={(event) =>
-                    onFiltersChange({ ...filters, currency: event.target.value })
-                  }
-                >
-                  {filterOptions.currencies.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel="Currency"
+                  onChange={(currency) => onFiltersChange({ ...filters, currency })}
+                />
               </span>
               <span className="sy-select-wrap hp-toolbar__select">
-                <select
+                <SySelect
                   id="home-project"
-                  className={`sy-select${projectActive ? ' is-filtered' : ''}`}
-                  aria-label="Project tag"
+                  className={projectActive ? 'is-filtered' : undefined}
                   value={filters.project}
+                  options={projectOptions}
                   disabled={filterDisabled}
-                  onChange={(event) => onFiltersChange({ ...filters, project: event.target.value })}
-                >
-                  <option value="semua">All transactions</option>
-                  <option value="tanpa">No project tag</option>
-                  {filterOptions.projectTags.map((tag) => (
-                    <option key={tag} value={tag}>
-                      {tag}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel="Project tag"
+                  onChange={(project) => onFiltersChange({ ...filters, project })}
+                  filterable
+                  filterLabel="Filter project tags"
+                  emptyLabel="No matching project tags"
+                />
               </span>
               {projectActive && (
                 <button

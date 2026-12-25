@@ -246,8 +246,8 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(html).toContain('Report period');
     expect(html).toContain('for="home-period"');
     expect(html).toContain('id="home-period"');
-    expect(html).toContain('>December 2026</option>');
-    expect(html).toContain('>November 2026</option>');
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain('<span class="sy-select-value">December 2026</span>');
 
     // Topbar tidak lagi memuat pemilih bulan; navigasi bulan ada di toolbar Home.
     const header = html.slice(html.indexOf('<header class="sy-top">'), html.indexOf('</header>'));
@@ -409,8 +409,7 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(data.filters.currency).toBe('USD');
     const html = renderHome(data);
 
-    expect(html).toContain('<option value="USD" selected="">USD</option>');
-    expect(html).toContain('<option value="IDR">IDR</option>');
+    expect(html).toContain('<span class="sy-select-value">USD</span>');
     expect(html).toContain('December 2026');
     expect(html).toContain('USD 1,250.00');
     expect(html).toContain('-USD 1,250.00');

@@ -21,6 +21,7 @@ import { EvidenceList } from '../ui/Evidence';
 import { FilterBar } from '../ui/FilterBar';
 import type { FilterOptions, FilterState } from '../ui/filters';
 import { formatDisplayDate } from '../ui/format';
+import { SySelect } from '../ui/SySelect';
 import { DecisionQueue, type DecisionQueueProps } from './DecisionQueue';
 
 export type TxMode = 'table' | 'decisions' | 'sources';
@@ -402,23 +403,18 @@ export function TransaksiView({
                   extraFilter: (
                     <div className="sy-kind-control">
                       <span className="sy-select-wrap">
-                        <select
+                        <SySelect
                           id="filter-kind"
-                          className="kind-filter sy-select"
-                          aria-label="Transaction type"
+                          className="kind-filter"
                           value={kindFilter}
+                          options={KIND_OPTIONS}
                           disabled={locked}
-                          onChange={(event) => {
-                            setKindFilter(event.target.value as KindFilter);
+                          ariaLabel="Transaction type"
+                          onChange={(next) => {
+                            setKindFilter(next as KindFilter);
                             setVisibleCount(50);
                           }}
-                        >
-                          {KIND_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       </span>
                     </div>
                   ),

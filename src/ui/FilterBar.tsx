@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { formatMonthLabel } from './format';
 import type { FilterOptions, FilterState } from './filters';
+import { SySelect, type SySelectOption } from './SySelect';
 
 export interface FilterBarProps {
   filters: FilterState;
@@ -32,6 +33,19 @@ export function FilterBar({
     monthIndex >= 0 && monthIndex < options.months.length - 1
       ? options.months[monthIndex + 1]
       : undefined;
+  const monthOptions: SySelectOption[] =
+    options.months.length === 0
+      ? [{ value: '', label: 'No data yet' }]
+      : options.months.map((month) => ({ value: month, label: formatMonthLabel(month) }));
+  const currencyOptions = options.currencies.map((currency) => ({
+    value: currency,
+    label: currency,
+  }));
+  const projectOptions: SySelectOption[] = [
+    { value: 'semua', label: 'All transactions' },
+    { value: 'tanpa', label: 'No project tag' },
+    ...options.projectTags.map((tag) => ({ value: tag, label: tag })),
+  ];
 
   return (
     <div className="filter-bar sy-filterbar" role="group" aria-label="View filters">
@@ -54,20 +68,13 @@ export function FilterBar({
             <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
           </button>
           <span className="sy-select-wrap month-stepper__select">
-            <select
+            <SySelect
               id="filter-month"
-              className="sy-select"
               value={filters.month ?? ''}
+              options={monthOptions}
               disabled={disabled}
-              onChange={(event) => onChange({ ...filters, month: event.target.value || null })}
-            >
-              {options.months.length === 0 && <option value="">No data yet</option>}
-              {options.months.map((month) => (
-                <option key={month} value={month}>
-                  {formatMonthLabel(month)}
-                </option>
-              ))}
-            </select>
+              onChange={(month) => onChange({ ...filters, month: month || null })}
+            />
           </span>
           <button
             type="button"
@@ -85,40 +92,29 @@ export function FilterBar({
         <label className="sr-only" htmlFor="filter-currency">
           Currency
         </label>
-        <select
+        <SySelect
           id="filter-currency"
-          className="sy-select"
           value={filters.currency}
+          options={currencyOptions}
           disabled={disabled}
-          onChange={(event) => onChange({ ...filters, currency: event.target.value })}
-        >
-          {options.currencies.map((currency) => (
-            <option key={currency} value={currency}>
-              {currency}
-            </option>
-          ))}
-        </select>
+          onChange={(currency) => onChange({ ...filters, currency })}
+        />
       </span>
 
       <span className="sy-select-wrap filter-project">
         <label className="sr-only" htmlFor="filter-project">
           Project tag
         </label>
-        <select
+        <SySelect
           id="filter-project"
-          className="sy-select"
           value={filters.project}
+          options={projectOptions}
           disabled={disabled}
-          onChange={(event) => onChange({ ...filters, project: event.target.value })}
-        >
-          <option value="semua">All transactions</option>
-          <option value="tanpa">No project tag</option>
-          {options.projectTags.map((tag) => (
-            <option key={tag} value={tag}>
-              {tag}
-            </option>
-          ))}
-        </select>
+          onChange={(project) => onChange({ ...filters, project })}
+          filterable
+          filterLabel="Filter project tags"
+          emptyLabel="No matching project tags"
+        />
       </span>
 
       {filters.project !== 'semua' && (
