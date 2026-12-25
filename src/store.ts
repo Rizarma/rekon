@@ -11,7 +11,7 @@ const RULES_VERSION = 4;
 
 export type DedupeDecision = 'merge' | 'separate';
 export type MatchDecision = 'confirmed' | 'separated';
-export type TransferDecision = 'internal-once' | 'not-internal';
+export type TransferDecision = 'internal-once' | 'not-internal' | 'withdrawal';
 
 interface DecisionRecord<Decision extends string> {
   decision: Decision;
@@ -208,7 +208,11 @@ function normalizeRules(value: unknown): Rules {
       raw.projectTags && typeof raw.projectTags === 'object' ? { ...raw.projectTags } : {},
     dedupe: normalizeDecisions(raw.dedupe, ['merge', 'separate']),
     matches: normalizeDecisions(raw.matches, ['confirmed', 'separated']),
-    transferDecisions: normalizeDecisions(raw.transferDecisions, ['internal-once', 'not-internal']),
+    transferDecisions: normalizeDecisions(raw.transferDecisions, [
+      'internal-once',
+      'not-internal',
+      'withdrawal',
+    ]),
     rememberedAccounts: normalizeRememberedAccounts(raw.rememberedAccounts),
     categoryCorrections: normalizeStringMap(raw.categoryCorrections),
     merchantRules: normalizeMerchantRules(raw.merchantRules),

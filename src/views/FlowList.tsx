@@ -68,6 +68,11 @@ export function FlowList({ map, selectedLinkId = null, onSelectLink }: FlowListP
                               Does not add to Spending
                             </span>
                           )}
+                          {link.kind === 'withdrawal' && (
+                            <span className="flow-list-transfer-note">
+                              Cash on hand · not Spending
+                            </span>
+                          )}
                           {link.mixedFunding && (
                             <span className="flow-mixed-badge">
                               <span aria-hidden="true">?</span> Mixed funding

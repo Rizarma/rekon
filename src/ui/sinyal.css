@@ -6064,6 +6064,11 @@ body.sinyal-mode {
   stroke-dasharray: 5 4;
 }
 
+.rk--sinyal .flow-node--withdrawal .flow-node-box {
+  fill: var(--sy-panel-2);
+  stroke: var(--sy-muted);
+}
+
 .rk--sinyal .flow-node--interest-fee .flow-node-box {
   fill: #1c1710;
   stroke: rgba(255, 180, 84, 0.7);
@@ -6334,7 +6339,8 @@ body.sinyal-mode {
   color: var(--sy-amber);
 }
 
-.rk--sinyal .flow-kind-chip--principal-repayment {
+.rk--sinyal .flow-kind-chip--principal-repayment,
+.rk--sinyal .flow-kind-chip--withdrawal {
   border-color: var(--sy-line);
   background-color: rgba(255, 255, 255, 0.035);
   color: var(--sy-muted);
@@ -7189,6 +7195,10 @@ body.sinyal-mode {
   background-color: var(--sy-accent);
 }
 
+.rk--sinyal .transfer-rail-dot--va {
+  background-color: var(--sy-cyan);
+}
+
 .rk--sinyal .transfer-rail-count {
   margin-left: auto;
   color: var(--sy-faint);
@@ -7323,6 +7333,14 @@ body.sinyal-mode {
 
 .rk--sinyal .transfer-group-eyebrow.is-repeat {
   color: var(--sy-accent);
+}
+
+.rk--sinyal .transfer-group-eyebrow.is-virtual {
+  color: var(--sy-cyan);
+}
+
+.rk--sinyal .transfer-group-eyebrow.is-untracked {
+  color: var(--sy-amber);
 }
 
 .rk--sinyal .transfer-facts-head {
@@ -7503,6 +7521,20 @@ body.sinyal-mode {
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.2;
+}
+
+.rk--sinyal .transfer-decision-note {
+  margin: -4px 0 0;
+  color: var(--sy-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.rk--sinyal .transfer-auto-note {
+  margin: 0;
+  color: var(--sy-faint);
+  font-size: 10.5px;
+  line-height: 1.45;
 }
 
 .rk--sinyal .transfer-actions {

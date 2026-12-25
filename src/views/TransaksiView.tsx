@@ -42,6 +42,7 @@ export type KindFilter =
   | 'pelunasan-pokok'
   | 'bunga-biaya'
   | 'dana-belum-terlacak'
+  | 'penarikan-tunai'
   | 'perlu-ditinjau';
 
 const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
@@ -52,6 +53,7 @@ const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
   { value: 'pelunasan-pokok', label: 'Card principal repayments' },
   { value: 'bunga-biaya', label: 'Interest & fees' },
   { value: 'dana-belum-terlacak', label: 'Untracked funds' },
+  { value: 'penarikan-tunai', label: 'Cash withdrawals' },
 ];
 
 export interface TransaksiViewProps {
@@ -102,6 +104,7 @@ function displayKind(
     return { kind: 'transfer-internal', label: 'Internal transfer' };
   if (classification === 'untracked')
     return { kind: 'dana-belum-terlacak', label: 'Untracked funds' };
+  if (classification === 'withdrawal') return { kind: 'penarikan-tunai', label: 'Cash withdrawal' };
   if (classification === 'needs-review') return { kind: 'perlu-ditinjau', label: 'Needs review' };
   if (isFeeLike(event)) return { kind: 'bunga-biaya', label: 'Interest & fees' };
   if (classification === 'income') return { kind: 'pemasukan', label: 'Income' };
@@ -215,8 +218,7 @@ export function TransaksiView({
     if (event.key === 'ArrowRight') {
       next = order[(Math.max(index, 0) + 1) % order.length] ?? 'sources';
     } else if (event.key === 'ArrowLeft') {
-      next =
-        order[(Math.max(index, 0) - 1 + order.length) % order.length] ?? 'sources';
+      next = order[(Math.max(index, 0) - 1 + order.length) % order.length] ?? 'sources';
     } else if (event.key === 'Home') {
       next = 'sources';
     } else if (event.key === 'End') {

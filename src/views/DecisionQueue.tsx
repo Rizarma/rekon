@@ -5,7 +5,9 @@ import type { MatchingAnalysis, ResolvedMatchDecision } from '../analysis/matchi
 import type {
   OwnershipAnalysis,
   ResolvedTransferItem,
+  ResolvedUntrackedItem,
   TransferCandidate,
+  UntrackedCandidate,
 } from '../analysis/ownership';
 import type { StorageStatus } from '../Data';
 import { RememberAccountDialog } from '../dialogs/RememberAccountDialog';
@@ -14,11 +16,13 @@ import { formatUnsignedMoney } from '../model';
 import { DuplicateReviewCard } from '../review/DuplicateReviewCard';
 import { GoPayGojekReviewCard } from '../review/GoPayGojekReviewCard';
 import { TransferReviewCard } from '../review/TransferReviewCard';
+import { UntrackedReviewCard } from '../review/UntrackedReviewCard';
 import type { TransferDecision } from '../store';
 import { formatDecisionTime, formatDisplayDate } from '../ui/format';
 
 type ReviewTab = 'pending' | 'resolved';
-type ReviewBusyAction = 'merge' | 'separate' | 'confirm' | 'once' | 'remember' | 'not-internal';
+type ReviewBusyAction =
+  'merge' | 'separate' | 'confirm' | 'once' | 'remember' | 'not-internal' | 'withdrawal';
 
 const EMPTY_MATCHING: MatchingAnalysis = {
   matchedPairs: [],
@@ -34,6 +38,9 @@ const EMPTY_OWNERSHIP: OwnershipAnalysis = {
   candidates: [],
   resolved: [],
   untracked: [],
+  untrackedCandidates: [],
+  resolvedUntracked: [],
+  withdrawals: [],
   internalTransfers: [],
   pairs: [],
   rememberedAccounts: [],
@@ -65,6 +72,11 @@ export interface DecisionQueueProps {
   ) => Promise<boolean | void> | boolean | void;
   onUndoTransfer?: (key: string) => Promise<boolean | void> | boolean | void;
   onRememberTransfer?: (candidate: TransferCandidate) => Promise<boolean | void> | boolean | void;
+  onUntrackedDecision?: (
+    key: string,
+    decision: TransferDecision,
+  ) => Promise<boolean | void> | boolean | void;
+  onUndoUntracked?: (key: string) => Promise<boolean | void> | boolean | void;
   onOpenPage?: (reportKey: string, page: number) => void;
 }
 
@@ -74,10 +86,19 @@ function plural(count: number, singular: string, pluralForm = `${singular}s`): s
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
+function isVirtualAccountTransfer(candidate: TransferCandidate): boolean {
+  return candidate.destinationKind === 'virtual-account';
+}
+
 function orderTransfersForReview(candidates: TransferCandidate[]): TransferCandidate[] {
   return [
-    ...candidates.filter((candidate) => candidate.canRemember),
-    ...candidates.filter((candidate) => !candidate.canRemember),
+    ...candidates.filter(
+      (candidate) => !isVirtualAccountTransfer(candidate) && candidate.canRemember,
+    ),
+    ...candidates.filter(isVirtualAccountTransfer),
+    ...candidates.filter(
+      (candidate) => !isVirtualAccountTransfer(candidate) && !candidate.canRemember,
+    ),
   ];
 }
 
@@ -119,6 +140,12 @@ function transferResultCopy(decision: ResolvedTransferItem['decision']): string 
   if (decision === 'internal-once') return 'Internal transfer once';
   if (decision === 'internal-remembered') return 'Internal transfer · account remembered';
   return 'Not an internal transfer';
+}
+
+function untrackedResultCopy(decision: TransferDecision): string {
+  if (decision === 'withdrawal') return 'Cash withdrawal · not Spending';
+  if (decision === 'internal-once') return 'Internal transfer';
+  return 'Marked as Spending';
 }
 
 function ResolvedDedupeRow({
@@ -318,6 +345,70 @@ function ResolvedTransferRow({
   );
 }
 
+function ResolvedUntrackedRow({
+  item,
+  onlySession,
+  locked,
+  busy,
+  error,
+  onUndo,
+  onEdit,
+}: {
+  item: ResolvedUntrackedItem;
+  onlySession: boolean;
+  locked: boolean;
+  busy: boolean;
+  error?: string;
+  onUndo?: () => void;
+  onEdit?: () => void;
+}) {
+  const undoDisabled = locked || busy || !item.canUndo;
+  return (
+    <li className="resolved-item sy-panel" data-decision-key={item.key}>
+      <div className="resolved-head">
+        <span className="resolved-kind sy-eyebrow">
+          {item.candidate.kind === 'cash-withdrawal' ? 'Cash withdrawal' : 'Wallet top-up'}
+        </span>
+        <time className="resolved-time" dateTime={item.decidedAt}>
+          {formatDecisionTime(item.decidedAt)}
+        </time>
+        {onlySession && <span className="session-chip">This session only</span>}
+      </div>
+      <p className="resolved-subject">
+        {formatDisplayDate(item.candidate.event.date)} · {item.candidate.event.description} ·{' '}
+        {formatUnsignedMoney(item.candidate.event.amount)}
+      </p>
+      <p className="resolved-result">{untrackedResultCopy(item.decision)}</p>
+      <div className="resolved-meta">
+        <span className="resolved-evidence">
+          {plural(item.candidate.event.evidence.length, 'source evidence', 'source evidence')}
+        </span>
+        <button
+          type="button"
+          className="sy-btn sy-btn--small resolved-undo"
+          onClick={onEdit}
+          disabled={locked || busy}
+        >
+          Change marking
+        </button>
+        <button
+          type="button"
+          className="sy-btn sy-btn--small resolved-undo"
+          onClick={onUndo}
+          disabled={undoDisabled}
+        >
+          Undo
+        </button>
+      </div>
+      {error && (
+        <div className="review-error" role="alert">
+          {error}
+        </div>
+      )}
+    </li>
+  );
+}
+
 /** Decision queue reused inside the Transactions decision mode. */
 export function DecisionQueue({
   hasReports,
@@ -341,16 +432,20 @@ export function DecisionQueue({
   onTransferDecision,
   onUndoTransfer,
   onRememberTransfer,
+  onUntrackedDecision,
+  onUndoUntracked,
   onOpenPage,
 }: DecisionQueueProps) {
   const [tab, setTab] = useState<ReviewTab>(initialTab);
   const [visibleDuplicates, setVisibleDuplicates] = useState(CANDIDATE_LIMIT);
   const [visibleMatches, setVisibleMatches] = useState(CANDIDATE_LIMIT);
+  const [visibleUntracked, setVisibleUntracked] = useState(CANDIDATE_LIMIT);
   const [selectedTransferId, setSelectedTransferId] = useState<string | null>(null);
   const [rememberTarget, setRememberTarget] = useState<TransferCandidate | null>(null);
   const [rememberBusy, setRememberBusy] = useState(false);
   const [rememberError, setRememberError] = useState<string | null>(null);
   const [editingTransferKey, setEditingTransferKey] = useState<string | null>(null);
+  const [editingUntrackedKey, setEditingUntrackedKey] = useState<string | null>(null);
   const pendingTabRef = useRef<HTMLButtonElement | null>(null);
   const resolvedTabRef = useRef<HTMLButtonElement | null>(null);
 
@@ -381,11 +476,13 @@ export function DecisionQueue({
   const duplicateCount = eventsAnalysis.candidates.length;
   const matchCount = matchingAnalysis.candidates.length;
   const transferCount = ownershipAnalysis.candidates.length;
-  const pendingCount = duplicateCount + matchCount + transferCount;
+  const untrackedCount = ownershipAnalysis.untrackedCandidates.length;
+  const pendingCount = duplicateCount + matchCount + transferCount + untrackedCount;
   const resolvedCount =
     eventsAnalysis.resolved.length +
     matchingAnalysis.resolved.length +
-    ownershipAnalysis.resolved.length;
+    ownershipAnalysis.resolved.length +
+    ownershipAnalysis.resolvedUntracked.length;
   const onlySession = storageStatus === 'unavailable';
 
   const selectTab = (next: ReviewTab): void => {
@@ -413,14 +510,21 @@ export function DecisionQueue({
   const remainingCandidates = duplicateCount - visibleCandidates.length;
   const visibleMatchCandidates = matchingAnalysis.candidates.slice(0, visibleMatches);
   const remainingMatches = matchCount - visibleMatchCandidates.length;
-  const repeatTransfers = ownershipAnalysis.candidates.filter((candidate) => candidate.canRemember);
+  const visibleUntrackedCandidates = ownershipAnalysis.untrackedCandidates.slice(
+    0,
+    visibleUntracked,
+  );
+  const remainingUntracked = untrackedCount - visibleUntrackedCandidates.length;
+  const repeatTransfers = ownershipAnalysis.candidates.filter(
+    (candidate) => !isVirtualAccountTransfer(candidate) && candidate.canRemember,
+  );
+  const virtualAccountTransfers = ownershipAnalysis.candidates.filter(isVirtualAccountTransfer);
   const oneOffTransfers = ownershipAnalysis.candidates.filter(
-    (candidate) => !candidate.canRemember,
+    (candidate) => !isVirtualAccountTransfer(candidate) && !candidate.canRemember,
   );
   const activeTransfer =
     ownershipAnalysis.candidates.find((candidate) => candidate.id === selectedTransferId) ??
-    repeatTransfers[0] ??
-    ownershipAnalysis.candidates[0];
+    orderTransfersForReview(ownershipAnalysis.candidates)[0];
   const activeTransferBusy = activeTransfer ? busyKey === activeTransfer.id : false;
   const railBusy = locked || Boolean(busyKey);
 
@@ -477,11 +581,26 @@ export function DecisionQueue({
       decidedAt: item.decidedAt,
       key: `transfer-${item.key}`,
     })),
+    ...ownershipAnalysis.resolvedUntracked.map((item) => ({
+      kind: 'untracked' as const,
+      item,
+      decidedAt: item.decidedAt,
+      key: `untracked-${item.key}`,
+    })),
   ].sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || a.key.localeCompare(b.key));
 
   const editingCandidate = editingTransferKey
     ? ownershipAnalysis.transfers.find((item) => item.id === editingTransferKey)
     : undefined;
+  const editingUntrackedCandidate = editingUntrackedKey
+    ? ownershipAnalysis.resolvedUntracked.find((item) => item.key === editingUntrackedKey)
+    : undefined;
+  const untrackedBusyAction =
+    busyAction === 'once'
+      ? ('internal-once' as const)
+      : busyAction === 'not-internal' || busyAction === 'withdrawal'
+        ? busyAction
+        : undefined;
 
   const pendingRememberCount = rememberTarget
     ? ownershipAnalysis.candidates.filter(
@@ -530,6 +649,13 @@ export function DecisionQueue({
   ): Promise<void> => {
     const result = await action?.();
     if (result !== false) setEditingTransferKey(null);
+  };
+
+  const runEditingUntrackedAction = async (
+    action: (() => Promise<boolean | void> | boolean | void) | undefined,
+  ): Promise<void> => {
+    const result = await action?.();
+    if (result !== false) setEditingUntrackedKey(null);
   };
 
   return (
@@ -621,7 +747,8 @@ export function DecisionQueue({
               </span>
               <h2 id="reviews-nothing-title">Nothing needs decision</h2>
               <p>
-                All duplicate candidates, GoPay-Gojek matches, and outgoing transfers are decided.
+                All duplicate candidates, GoPay-Gojek matches, outgoing transfers, and untracked
+                funds are decided.
               </p>
               <div className="sy-empty-actions">
                 <a className="sy-btn sy-btn--primary" href="transactions?mode=sources">
@@ -708,6 +835,43 @@ export function DecisionQueue({
                   )}
                 </section>
               )}
+              {visibleUntrackedCandidates.length > 0 && (
+                <section className="review-section" aria-labelledby="untracked-section-title">
+                  <div className="review-section-head">
+                    <h2 id="untracked-section-title">Untracked funds</h2>
+                    <span className="review-section-count">
+                      {plural(untrackedCount, 'candidate')}
+                    </span>
+                  </div>
+                  <div className="review-card-list">
+                    {visibleUntrackedCandidates.map((candidate: UntrackedCandidate) => (
+                      <UntrackedReviewCard
+                        key={candidate.id}
+                        candidate={candidate}
+                        locked={locked}
+                        busy={busyKey === candidate.id}
+                        {...(busyKey === candidate.id && untrackedBusyAction
+                          ? { busyAction: untrackedBusyAction }
+                          : {})}
+                        error={errors[candidate.id] ?? null}
+                        onDecide={(decision) => {
+                          void onUntrackedDecision?.(candidate.id, decision);
+                        }}
+                        {...(onOpenPage ? { onOpenPage } : {})}
+                      />
+                    ))}
+                  </div>
+                  {remainingUntracked > 0 && (
+                    <button
+                      type="button"
+                      className="sy-btn sy-btn--ghost show-more"
+                      onClick={() => setVisibleUntracked((count) => count + CANDIDATE_LIMIT)}
+                    >
+                      Show {remainingUntracked} more candidates
+                    </button>
+                  )}
+                </section>
+              )}
               {activeTransfer && (
                 <section
                   className="review-section transfer-review-section"
@@ -739,6 +903,27 @@ export function DecisionQueue({
                           </p>
                           <div className="transfer-rail-list">
                             {repeatTransfers.map((candidate) => railItem(candidate))}
+                          </div>
+                        </div>
+                      )}
+                      {virtualAccountTransfers.length > 0 && (
+                        <div
+                          className="transfer-rail-group"
+                          role="group"
+                          aria-label="Virtual accounts"
+                        >
+                          <p className="transfer-rail-label">
+                            <span
+                              className="transfer-rail-dot transfer-rail-dot--va"
+                              aria-hidden="true"
+                            />
+                            <span>Virtual accounts</span>
+                            <span className="transfer-rail-count">
+                              {virtualAccountTransfers.length}
+                            </span>
+                          </p>
+                          <div className="transfer-rail-list">
+                            {virtualAccountTransfers.map((candidate) => railItem(candidate))}
                           </div>
                         </div>
                       )}
@@ -835,6 +1020,34 @@ export function DecisionQueue({
               />
             </section>
           )}
+          {editingUntrackedCandidate && (
+            <section
+              className="review-section transfer-review-section"
+              aria-labelledby="editing-untracked-title"
+            >
+              <div className="review-section-head">
+                <h2 id="editing-untracked-title">Change marking</h2>
+              </div>
+              <UntrackedReviewCard
+                key={editingUntrackedCandidate.key}
+                candidate={editingUntrackedCandidate.candidate}
+                editing
+                locked={locked}
+                busy={busyKey === editingUntrackedCandidate.key}
+                {...(busyKey === editingUntrackedCandidate.key && untrackedBusyAction
+                  ? { busyAction: untrackedBusyAction }
+                  : {})}
+                error={errors[editingUntrackedCandidate.key] ?? null}
+                onDecide={(decision) => {
+                  void runEditingUntrackedAction(() =>
+                    onUntrackedDecision?.(editingUntrackedCandidate.key, decision),
+                  );
+                }}
+                onCancelEdit={() => setEditingUntrackedKey(null)}
+                {...(onOpenPage ? { onOpenPage } : {})}
+              />
+            </section>
+          )}
           {resolvedCount === 0 ? (
             <section
               className="sy-panel sy-empty-state"
@@ -878,6 +1091,24 @@ export function DecisionQueue({
                         busy={busyKey === row.item.key}
                         error={errors[row.item.key]}
                         onUndo={() => onUndoMatch?.(row.item.key)}
+                      />
+                    );
+                  }
+                  if (row.kind === 'untracked') {
+                    return (
+                      <ResolvedUntrackedRow
+                        key={row.key}
+                        item={row.item}
+                        onlySession={onlySession}
+                        locked={locked}
+                        busy={busyKey === row.item.key}
+                        error={errors[row.item.key]}
+                        onUndo={() => {
+                          void onUndoUntracked?.(row.item.key);
+                        }}
+                        onEdit={() => {
+                          setEditingUntrackedKey(row.item.key);
+                        }}
                       />
                     );
                   }

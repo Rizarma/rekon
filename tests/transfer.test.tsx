@@ -129,7 +129,8 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
     expect(html).toContain('One-off transfer');
     expect(html).toContain('Rp500.000,00');
     expect(html).toContain('10/12/2026');
-    expect(html).toContain('Not imported');
+    expect(html).toContain('No matching credit');
+    expect(html).not.toContain('Not imported');
     expect(html).toContain(
       'From <span class="transfer-source-label">BCA · Rekening Contoh A</span>',
     );
@@ -175,6 +176,58 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
     expect(html).toContain('Also future transfers');
     expect(html).toContain('>Cancel</button>');
     expect(html).toContain('REK-CONTOH-02');
+  });
+
+  it('menampilkan kartu virtual account sebagai pembayaran atau rekening sendiri, bukan repeat destination', () => {
+    const vaReports = transferReports(
+      'TRSF E-BANKING DB 0101/FTFVA/WS00000 12345/CONTOH TAGIHAN 081234567890',
+    );
+    const candidate = analyzeOwnership(canonical(vaReports), emptyRules()).candidates[0]!;
+    expect(candidate.destinationKind).toBe('virtual-account');
+    expect(candidate.virtualAccount).toEqual({
+      companyCode: '12345',
+      customerNumber: '081234567890',
+      biller: 'CONTOH TAGIHAN',
+    });
+
+    const html = renderToStaticMarkup(
+      <TransferReviewCard
+        candidate={candidate}
+        onMarkOnce={() => undefined}
+        onRemember={() => undefined}
+        onNotInternal={() => undefined}
+      />,
+    );
+    expect(html).toContain('Virtual account');
+    expect(html).not.toContain('Repeat destination');
+    expect(html).not.toContain('Transfer to your own account?');
+    expect(html).not.toContain('Not imported');
+    expect(html).toContain('No matching credit');
+    expect(html).toContain('Payment or your own account?');
+    expect(html).toContain('Virtual accounts can be bills, purchases, or your own wallet top-up.');
+    expect(html).toMatch(
+      /<button[^>]*class="sy-btn sy-btn--primary review-primary"[^>]*>Payment or bill<\/button>/,
+    );
+    expect(html).toContain('>My own account</button>');
+    expect(html).toContain('Only this payment');
+    expect(html).toContain('>Remember as my own account</button>');
+    expect(html).toContain('Also future payments to this VA');
+
+    const remember = renderToStaticMarkup(
+      <RememberAccountDialog
+        open
+        candidate={candidate}
+        pendingCount={1}
+        busy={false}
+        error={null}
+        onCancel={() => undefined}
+        onConfirm={() => undefined}
+      />,
+    );
+    expect(remember).toContain('Remember this VA as your own?');
+    expect(remember).toContain('Only save this if the VA belongs to your own wallet or account.');
+    expect(remember).toContain('1 other undecided payment will move with it.');
+    expect(remember).toContain('>Remember as mine</button>');
   });
 
   it('merender dialog Ingat dan Lupakan rekening dengan copy serta jumlah yang benar', () => {
@@ -304,6 +357,36 @@ describe('Transfer internal dan Dana belum terlacak #11', () => {
     expect(html).not.toContain('transfer-queue-bar');
     expect(html).not.toContain('Previous transfer');
     expect(html).not.toContain('Show 1 more candidates');
+  });
+
+  it('memisahkan grup Virtual accounts dari repeat dan one-off di rel antrean', () => {
+    const reports = [
+      report('sumber', [
+        row(
+          '2026-12-10',
+          -50_000_000,
+          'TRANSFER KE REK-CONTOH-02 A/N REKENING CONTOH B',
+          'transfer',
+        ),
+        row(
+          '2026-12-11',
+          -25_000_000,
+          'TRSF E-BANKING DB 0101/FTFVA/WS00000 12345/CONTOH TAGIHAN 081234567890',
+          'transfer',
+        ),
+        row('2026-12-12', -10_000_000, 'TRANSFER KE REKENING CONTOH C', 'transfer'),
+      ]),
+    ];
+    const events = canonical(reports);
+    const ownership = analyzeOwnership(events, emptyRules());
+    expect(ownership.candidates).toHaveLength(3);
+
+    const html = renderTransferDecisions(reports, ownership);
+    expect(html).toContain('Repeat destinations');
+    expect(html).toContain('Virtual accounts');
+    expect(html).toContain('One-off transfers');
+    expect(html.match(/class="transfer-rail-item/g)).toHaveLength(3);
+    expect(html).toContain('transfer-rail-dot--va');
   });
 
   it('menampilkan rekening diingat di panel Aturan tersimpan dan riwayat transfer remembered', () => {

@@ -550,9 +550,7 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
       />,
     );
     expect(html).toContain('data-empty-state="no-project-spending"');
-    expect(html).toContain(
-      'No Spending for tag &quot;Proyek Kosong&quot; in December 2026.',
-    );
+    expect(html).toContain('No Spending for tag &quot;Proyek Kosong&quot; in December 2026.');
     expect(html).toContain('Clear tag filter');
     expect(html).toContain('Rp8,050,000.00');
     expect(html).toContain('Rp272,500.00');
@@ -789,13 +787,14 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
       'View interest &amp; fees',
       'Untracked funds',
       'Internal transfers',
+      'Cash withdrawals',
       'Card principal',
     ]) {
       expect(html).toContain(label);
     }
     expect(
       html.match(/class="hp-(?:action|attention|kv__row)[^"]*" href="transactions"/g)?.length,
-    ).toBe(6);
+    ).toBe(7);
     // Footer cakupan laporan sudah dihapus dari Home.
     expect(html).not.toContain('hp-foot');
     expect(html).not.toContain('Based on');

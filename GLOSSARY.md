@@ -44,8 +44,13 @@ Perpindahan dana antar rekening atau dompet milik sendiri yang tidak menambah pe
 _Label_: Internal transfer
 _Avoid_: Belanja top-up
 
+**Penarikan tunai**:
+Uang tunai yang ditarik dari rekening dan disimpan sebagai kas, belum tentu sudah dibelanjakan. Tidak menambah **Pengeluaran** gabungan, tetapi tetap menambah arus kas keluar.
+_Label_: Cash withdrawal
+_Avoid_: Belanja tunai
+
 **Dana belum terlacak**:
-Dana yang berpindah ke uang tunai atau dompet sendiri tanpa rincian penggunaan lanjutan.
+Dana keluar ke uang tunai atau dompet sendiri yang belum ditandai sebagai **Transfer internal**, **Penarikan tunai**, atau **Pengeluaran**.
 _Label_: Untracked funds
 _Avoid_: Belanja tunai
 

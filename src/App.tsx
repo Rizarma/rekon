@@ -125,6 +125,7 @@ type DecisionBusy = {
     | 'once'
     | 'remember'
     | 'not-internal'
+    | 'withdrawal'
     | 'category'
     | 'tag'
     | 'merchant'
@@ -1587,6 +1588,8 @@ export default function App() {
     matchingAnalysis.resolved.length,
     ownershipAnalysis.candidates.length,
     ownershipAnalysis.resolved.length,
+    ownershipAnalysis.untrackedCandidates.length,
+    ownershipAnalysis.resolvedUntracked.length,
   ]);
 
   const saveRulesChange = async (
@@ -1712,6 +1715,41 @@ export default function App() {
       decision === 'internal-once'
         ? 'Transfer marked as an Internal transfer.'
         : 'Transfer marked as not internal.';
+    setLiveMessage(message);
+    setToast({
+      message,
+      actionLabel: 'Undo',
+      onAction: () => {
+        setToast(null);
+        void undoTransfer(key);
+      },
+    });
+    pendingReviewFocusRef.current = true;
+    return true;
+  };
+
+  const decideUntracked = async (key: string, decision: TransferDecision): Promise<boolean> => {
+    if (busyDecisionRef.current || lockedRef.current) return false;
+    const nextRules = withTransferDecision(
+      rulesRef.current,
+      key,
+      decision,
+      new Date().toISOString(),
+    );
+    const action =
+      decision === 'internal-once'
+        ? 'once'
+        : decision === 'withdrawal'
+          ? 'withdrawal'
+          : 'not-internal';
+    const saved = await saveRulesChange(nextRules, key, action);
+    if (!saved) return false;
+    const message =
+      decision === 'internal-once'
+        ? 'Marked as an Internal transfer.'
+        : decision === 'withdrawal'
+          ? 'Marked as a Cash withdrawal.'
+          : 'Marked as Spending.';
     setLiveMessage(message);
     setToast({
       message,
@@ -2132,7 +2170,8 @@ export default function App() {
           const pending =
             nextEvents.candidates.length +
             nextMatching.candidates.length +
-            nextOwnership.candidates.length;
+            nextOwnership.candidates.length +
+            nextOwnership.untrackedCandidates.length;
           const countLabel = `${importedInBatch} ${importedInBatch === 1 ? 'report' : 'reports'} imported`;
           const message = `${countLabel}${pending > 0 ? ` · ${pending} ${pending === 1 ? 'needs' : 'need'} decision` : ''}`;
           if (startedEmpty) {
@@ -2350,7 +2389,8 @@ export default function App() {
   const pendingReviewCount =
     eventsAnalysis.candidates.length +
     matchingAnalysis.candidates.length +
-    ownershipAnalysis.candidates.length;
+    ownershipAnalysis.candidates.length +
+    ownershipAnalysis.untrackedCandidates.length;
   const filterOptions = buildFilterOptions(canonicalEvents, rules, ownershipAnalysis);
   const effectiveFilters = normalizeFilters(filters, filterOptions);
   const monthlySummary = analyzeMonthly({
@@ -2458,7 +2498,8 @@ export default function App() {
       busyDecision.action === 'confirm' ||
       busyDecision.action === 'once' ||
       busyDecision.action === 'remember' ||
-      busyDecision.action === 'not-internal')
+      busyDecision.action === 'not-internal' ||
+      busyDecision.action === 'withdrawal')
       ? busyDecision.action
       : undefined;
   const deleteImpact = deleteTarget ? dedupeDeletionImpact(eventsAnalysis, deleteTarget.key) : null;
@@ -2619,6 +2660,8 @@ export default function App() {
               onTransferDecision: decideTransfer,
               onUndoTransfer: undoTransfer,
               onRememberTransfer: rememberTransfer,
+              onUntrackedDecision: decideUntracked,
+              onUndoUntracked: undoTransfer,
               onOpenPage: (entryKey, page) => {
                 if (lockedRef.current) return;
                 setSourceRequest({ entryKey, page });

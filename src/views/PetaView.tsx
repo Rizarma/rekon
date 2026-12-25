@@ -179,6 +179,10 @@ export function PetaView({
                     </span>
                     <span className="flow-legend-item">
                       <span className="legend-swatch legend-swatch--neutral" aria-hidden="true" />
+                      Cash withdrawal (not Spending)
+                    </span>
+                    <span className="flow-legend-item">
+                      <span className="legend-swatch legend-swatch--neutral" aria-hidden="true" />
                       Card principal (not Spending)
                     </span>
                     <span className="flow-legend-item">

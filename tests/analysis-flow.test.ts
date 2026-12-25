@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { analyzeEvents, type AnalysisReport } from '../src/analysis/events';
 import { analyzeFlow, type FlowAnalysisInput } from '../src/analysis/flow';
-import { analyzeOwnership } from '../src/analysis/ownership';
+import { analyzeOwnership, withTransferDecision } from '../src/analysis/ownership';
 import {
   money,
   type ImportResult,
@@ -380,5 +380,43 @@ describe('Peta aliran dana #14: simpul, jalur, dan bukti', () => {
     expect(map.metrics.expenseMinor).toBe(BigInt(rp(500_000)));
     expect(map.nodes.find((node) => node.label === 'Kartu Contoh')?.kind).toBe('account');
     expect(map.nodes.find((node) => node.kind === 'untracked')?.label).toBe('Untracked funds');
+  });
+
+  it('menampilkan penarikan tunai eksplisit sebagai jalur Cash withdrawal, bukan Untracked funds', () => {
+    const reports = [
+      report('bank', 'bank-desember', [
+        statement([row('2026-12-15', -rp(200_000), 'TARIK TUNAI ATM', 'other')]),
+      ]),
+    ];
+    const events = analyzeEvents(reports, emptyRules()).events;
+    const cash = events.find((event) => event.description === 'TARIK TUNAI ATM')!;
+    const rules = withTransferDecision(
+      emptyRules(),
+      cash.id,
+      'withdrawal',
+      '2026-12-22T06:30:00.000Z',
+    );
+    const ownership = analyzeOwnership(events, rules);
+    const map = analyzeFlow({
+      events,
+      rules,
+      ownership,
+      reports,
+      month: '2026-12',
+      currency: 'IDR',
+      project: 'semua',
+    });
+
+    expect(map.links.map((link) => link.kind)).toEqual(['withdrawal']);
+    const link = map.links[0]!;
+    expect(link.kindLabel).toBe('Cash withdrawal');
+    expect(link.amountMinor).toBe(BigInt(rp(200_000)));
+    expect(link.toNodeId).toBe('target:withdrawal');
+    expect(link.roleNote).toBe(
+      'Cash withdrawn and held as cash on hand. It is not counted as Spending; you can change this marking if you later know how the cash was used.',
+    );
+    expect(map.nodes.find((node) => node.kind === 'withdrawal')?.label).toBe('Cash withdrawals');
+    expect(map.nodes.some((node) => node.kind === 'untracked')).toBe(false);
+    expect(map.metrics.expenseMinor).toBe(0n);
   });
 });

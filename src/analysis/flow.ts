@@ -28,6 +28,7 @@ type FlowNodeKind =
   | 'account'
   | 'category'
   | 'untracked'
+  | 'withdrawal'
   | 'card-principal'
   | 'interest-fee'
   | 'needs-review';
@@ -39,6 +40,7 @@ export type FlowLinkKind =
   | 'principal-repayment'
   | 'interest-fee'
   | 'untracked'
+  | 'withdrawal'
   | 'needs-review';
 
 export interface FlowNodeVM {
@@ -131,7 +133,9 @@ const ROLE_NOTES: Record<FlowLinkKind, string> = {
   'interest-fee':
     'Interest or fees this month. Outgoing amounts are already included in Spending; interest received adds to cash.',
   untracked:
-    'Cash withdrawn or moved to your own wallet. Spending details are not available yet, so these funds are not counted as Spending.',
+    'Cash withdrawn or moved to your own wallet without a decision yet. These funds are not counted as Spending.',
+  withdrawal:
+    'Cash withdrawn and held as cash on hand. It is not counted as Spending; you can change this marking if you later know how the cash was used.',
   'needs-review':
     'An outgoing transfer not yet marked as an internal transfer or not internal. For now it is not counted as Spending.',
 };
@@ -143,6 +147,7 @@ const KIND_LABELS: Record<FlowLinkKind, string> = {
   'principal-repayment': 'Card principal repayment',
   'interest-fee': 'Interest & fees',
   untracked: 'Untracked funds',
+  withdrawal: 'Cash withdrawal',
   'needs-review': 'Needs review',
 };
 
@@ -152,8 +157,9 @@ const KIND_ORDER: Record<FlowLinkKind, number> = {
   expense: 2,
   'interest-fee': 3,
   untracked: 4,
-  'needs-review': 5,
-  'principal-repayment': 6,
+  withdrawal: 5,
+  'needs-review': 6,
+  'principal-repayment': 7,
 };
 
 const MIXED_FUNDING_NOTE =
@@ -172,6 +178,12 @@ const SPECIAL_TARGETS: {
     kind: 'untracked',
     label: 'Untracked funds',
     linkKind: 'untracked',
+  },
+  {
+    nodeId: 'target:withdrawal',
+    kind: 'withdrawal',
+    label: 'Cash withdrawals',
+    linkKind: 'withdrawal',
   },
   {
     nodeId: 'target:card-principal',
@@ -350,6 +362,7 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
   const incomeBuckets = new Map<string, CanonicalEvent[]>();
   const interestReceivedBuckets = new Map<string, CanonicalEvent[]>();
   const untrackedBuckets = new Map<string, CanonicalEvent[]>();
+  const withdrawalBuckets = new Map<string, CanonicalEvent[]>();
   const reviewBuckets = new Map<string, CanonicalEvent[]>();
 
   for (const event of monthEvents) {
@@ -386,6 +399,11 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       const list = untrackedBuckets.get(event.accountKey) ?? [];
       list.push(event);
       untrackedBuckets.set(event.accountKey, list);
+    } else if (role === 'withdrawal') {
+      if (project !== 'semua') continue;
+      const list = withdrawalBuckets.get(event.accountKey) ?? [];
+      list.push(event);
+      withdrawalBuckets.set(event.accountKey, list);
     } else if (role === 'needs-review') {
       if (project !== 'semua') continue;
       const list = reviewBuckets.get(event.accountKey) ?? [];
@@ -634,6 +652,21 @@ export function analyzeFlow(input: FlowAnalysisInput): FlowMapVM {
       amountMinor: list.reduce((sum, event) => sum + absMinor(event), 0n),
       transactions: list.map((event) =>
         makeTransaction(event, 'out', 'Untracked funds', account.label),
+      ),
+    });
+  }
+
+  for (const [accountKey, list] of withdrawalBuckets) {
+    const account = accounts.get(accountKey);
+    if (!account) continue;
+    rawLinks.push({
+      id: `withdrawal:${accountKey}`,
+      kind: 'withdrawal',
+      fromNodeId: accountNodeId(accountKey),
+      toNodeId: 'target:withdrawal',
+      amountMinor: list.reduce((sum, event) => sum + absMinor(event), 0n),
+      transactions: list.map((event) =>
+        makeTransaction(event, 'out', 'Cash withdrawal', account.label),
       ),
     });
   }

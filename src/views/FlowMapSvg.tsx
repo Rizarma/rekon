@@ -27,7 +27,7 @@ function strokeClass(link: { kind: FlowLinkKind; fromNodeId: string }): string {
   }
   if (link.kind === 'expense') return 'out';
   if (link.kind === 'internal-transfer') return 'internal';
-  if (link.kind === 'principal-repayment') return 'neutral';
+  if (link.kind === 'principal-repayment' || link.kind === 'withdrawal') return 'neutral';
   return 'warn';
 }
 
@@ -237,6 +237,7 @@ export function FlowMapSvg({ map, selectedLinkId = null, onSelectLink }: FlowMap
             {!node.sublabel && node.column === 2 && (
               <text x="12" y="40" className="flow-node-sub">
                 {node.kind === 'untracked' ||
+                node.kind === 'withdrawal' ||
                 node.kind === 'card-principal' ||
                 node.kind === 'interest-fee' ||
                 node.kind === 'needs-review'

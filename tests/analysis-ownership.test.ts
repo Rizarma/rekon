@@ -393,6 +393,11 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
             'TRSF E-BANKING DB 1601/FTFVA/WS95271 39358/OVO NABUNG 081399999999',
           ),
           row('2026-01-17', -5_000_000, 'TRSF E-BANKING DB 1701/FTFVA/WS95271 39358/OVO NABUNG'),
+          row(
+            '2026-01-18',
+            -7_500_000,
+            'TRSF E-BANKING DB 1801/FTFVA/WS95271 12345/CONTOH TAGIHAN 081200000000',
+          ),
         ]),
       ]),
     ];
@@ -409,15 +414,31 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
     const ovoOwn2 = initial.candidates.find((item) => item.event.date === '2026-01-15')!;
     const ovoOther = initial.candidates.find((item) => item.event.date === '2026-01-16')!;
     const ovoNoCustomer = initial.candidates.find((item) => item.event.date === '2026-01-17')!;
+    const vaBiller = initial.candidates.find((item) => item.event.date === '2026-01-18')!;
 
     expect(ovoOwn1).toMatchObject({
       canRemember: true,
+      destinationKind: 'virtual-account',
+      virtualAccount: {
+        companyCode: '39358',
+        customerNumber: '081200000000',
+        biller: 'OVO NABUNG',
+      },
       destinationExternalId: 'VA:39358:081200000000',
       destinationLabel: '39358/OVO NABUNG 081200000000',
     });
     expect(ovoOwn2.destinationKey).toBe(ovoOwn1.destinationKey);
     expect(ovoOther.destinationKey).not.toBe(ovoOwn1.destinationKey);
     expect(ovoNoCustomer.canRemember).toBe(false);
+    expect(ovoNoCustomer.destinationKind).toBe('virtual-account');
+    expect(vaBiller).toMatchObject({
+      destinationKind: 'virtual-account',
+      virtualAccount: {
+        companyCode: '12345',
+        customerNumber: '081200000000',
+        biller: 'CONTOH TAGIHAN',
+      },
+    });
 
     const rememberedRules = withRememberedAccount(
       emptyRules(),
@@ -431,5 +452,103 @@ describe('analisis ownership — transfer internal dan Dana belum terlacak #11',
     // Nomor pelanggan lain tetap perlu ditinjau.
     expect(afterRemember.classifications[ovoOther.id]).toBe('needs-review');
     expect(afterRemember.classifications[ovoNoCustomer.id]).toBe('needs-review');
+  });
+
+  it('menyelesaikan Dana belum terlacak secara eksplisit dan pairing tetap menang saat kredit cocok diimpor', () => {
+    const bank = report('bank', 'rekening-bank.pdf', [
+      statement([
+        row('2026-12-09', -20_000_000, 'TARIK TUNAI ATM', { entryType: 'other' }),
+        row('2026-12-11', -10_000_000, 'TOP UP GOPAY', { entryType: 'topup' }),
+      ]),
+    ]);
+    const events = canonicalEvents([bank]);
+    const initial = analyzeOwnership(events, emptyRules());
+    expect(initial.untrackedCandidates.map((candidate) => candidate.kind)).toEqual([
+      'cash-withdrawal',
+      'wallet-topup',
+    ]);
+    const cash = initial.untrackedCandidates.find(
+      (candidate) => candidate.kind === 'cash-withdrawal',
+    )!;
+    const topup = initial.untrackedCandidates.find(
+      (candidate) => candidate.kind === 'wallet-topup',
+    )!;
+
+    const withdrawalRules = withTransferDecision(
+      emptyRules(),
+      cash.id,
+      'withdrawal',
+      '2026-12-22T06:10:00.000Z',
+    );
+    const afterWithdrawal = analyzeOwnership(events, withdrawalRules);
+    expect(afterWithdrawal.classifications[cash.id]).toBe('withdrawal');
+    expect(afterWithdrawal.withdrawals.map((event) => event.id)).toEqual([cash.id]);
+    expect(afterWithdrawal.untracked.map((event) => event.id)).toEqual([topup.id]);
+    expect(afterWithdrawal.untrackedCandidates.map((candidate) => candidate.id)).toEqual([
+      topup.id,
+    ]);
+    expect(afterWithdrawal.resolvedUntracked).toMatchObject([
+      { key: cash.id, decision: 'withdrawal', canUndo: true },
+    ]);
+
+    const internalRules = withTransferDecision(
+      withdrawalRules,
+      topup.id,
+      'internal-once',
+      '2026-12-22T06:11:00.000Z',
+    );
+    const afterInternal = analyzeOwnership(events, internalRules);
+    expect(afterInternal.classifications[topup.id]).toBe('internal-transfer');
+    expect(afterInternal.untracked).toEqual([]);
+    expect(afterInternal.untrackedCandidates).toEqual([]);
+    expect(afterInternal.transfers.find((candidate) => candidate.id === topup.id)).toMatchObject({
+      state: 'internal-once',
+      destinationLabel: 'GOPAY',
+    });
+    expect(afterInternal.resolvedUntracked).toHaveLength(2);
+
+    const spendingRules = withTransferDecision(
+      emptyRules(),
+      cash.id,
+      'not-internal',
+      '2026-12-22T06:12:00.000Z',
+    );
+    const afterSpending = analyzeOwnership(events, spendingRules);
+    expect(afterSpending.classifications[cash.id]).toBe('expense');
+    expect(afterSpending.resolvedUntracked[0]).toMatchObject({
+      key: cash.id,
+      decision: 'not-internal',
+      canUndo: true,
+    });
+
+    const wallet = report('dompet', 'dompet-contoh.pdf', [
+      statement(
+        [
+          row('2026-12-11', 10_000_000, 'TOP UP DARI BANK', {
+            entryType: 'topup',
+            pages: [1],
+          }),
+        ],
+        { provider: 'GoPay', variant: 'dompet-digital', account: 'GoPay Saldo' },
+      ),
+    ]);
+    const pairedEvents = canonicalEvents([bank, wallet]);
+    const topupSpendingRules = withTransferDecision(
+      emptyRules(),
+      topup.id,
+      'not-internal',
+      '2026-12-22T06:13:00.000Z',
+    );
+    const paired = analyzeOwnership(pairedEvents, topupSpendingRules);
+    expect(paired.classifications[topup.id]).toBe('internal-transfer');
+    expect(paired.pairs).toHaveLength(1);
+    expect(paired.untrackedCandidates.some((candidate) => candidate.id === topup.id)).toBe(false);
+
+    const restored = analyzeOwnership(events, topupSpendingRules);
+    expect(restored.classifications[topup.id]).toBe('expense');
+    expect(restored.resolvedUntracked[0]).toMatchObject({
+      key: topup.id,
+      decision: 'not-internal',
+    });
   });
 });

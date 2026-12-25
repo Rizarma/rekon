@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { analyzeEvents, type AnalysisReport } from '../src/analysis/events';
 import { analyzeMonthly, type MonthlyAnalysisInput } from '../src/analysis/monthly';
-import { analyzeOwnership } from '../src/analysis/ownership';
+import { analyzeOwnership, withTransferDecision } from '../src/analysis/ownership';
 import {
   money,
   type ImportResult,
@@ -296,6 +296,45 @@ describe('Ringkasan bulanan #13: Tanggal belanja vs Arus kas', () => {
     ]);
     expect(summary.cashFlow.combined.outflowMinor).toBe(BigInt(rp(200_000)));
     expect(summary.cashFlow.combined.netMinor).toBe(-BigInt(rp(200_000)));
+  });
+
+  it('memisahkan penarikan tunai eksplisit dari Spending dan Dana belum terlacak', () => {
+    const reports = [
+      report('des', 'desember', [
+        statement([
+          row('2026-12-06', -rp(45_000), 'KOPI KEDAI CONTOH', 'payment'),
+          row('2026-12-10', -rp(200_000), 'TARIK TUNAI ATM', 'other'),
+          row('2026-12-11', -rp(100_000), 'TOP UP GOPAY', 'topup'),
+        ]),
+      ]),
+    ];
+    const events = analyzeEvents(reports, emptyRules()).events;
+    const cash = events.find((event) => event.description === 'TARIK TUNAI ATM')!;
+    const rules = withTransferDecision(
+      emptyRules(),
+      cash.id,
+      'withdrawal',
+      '2026-12-22T06:20:00.000Z',
+    );
+    const ownership = analyzeOwnership(events, rules);
+    const summary = analyzeMonthly({
+      events,
+      rules,
+      ownership,
+      reports,
+      month: '2026-12',
+      currency: 'IDR',
+      project: 'semua',
+    });
+
+    expect(summary.expense.totalMinor).toBe(BigInt(rp(45_000)));
+    expect(summary.untracked.totalMinor).toBe(BigInt(rp(100_000)));
+    expect(summary.withdrawal).toEqual({
+      totalMinor: BigInt(rp(200_000)),
+      transactionCount: 1,
+      accounts: [{ label: 'Rekening Contoh A', amountMinor: BigInt(rp(200_000)), count: 1 }],
+    });
+    expect(summary.cashFlow.combined.outflowMinor).toBe(BigInt(rp(345_000)));
   });
 
   it('memisahkan per mata uang tanpa konversi kurs', () => {

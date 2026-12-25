@@ -1,0 +1,175 @@
+import type { UntrackedCandidate } from '../analysis/ownership';
+import { formatMinor, formatUnsignedMoney } from '../model';
+import type { TransferDecision } from '../store';
+import { EvidenceChip } from '../ui/Evidence';
+import { formatDisplayDate } from '../ui/format';
+
+export interface UntrackedReviewCardProps {
+  candidate: UntrackedCandidate;
+  locked?: boolean;
+  busy?: boolean;
+  busyAction?: TransferDecision;
+  editing?: boolean;
+  error?: string | null;
+  onDecide: (decision: TransferDecision) => void;
+  onCancelEdit?: () => void;
+  onOpenPage?: (reportKey: string, page: number) => void;
+}
+
+function feeTotal(candidate: UntrackedCandidate) {
+  const currency = candidate.event.amount.currency;
+  let total = 0n;
+  for (const fee of candidate.relatedFees) {
+    total += BigInt(Math.abs(fee.amount.minor));
+  }
+  return { total, currency };
+}
+
+/** Review card for a cash withdrawal or wallet top-up that still needs a marking. */
+export function UntrackedReviewCard({
+  candidate,
+  locked = false,
+  busy = false,
+  busyAction,
+  editing = false,
+  error,
+  onDecide,
+  onCancelEdit,
+  onOpenPage,
+}: UntrackedReviewCardProps) {
+  const idBase = candidate.id.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const headingId = `untracked-title-${idBase}`;
+  const primaryHintId = `untracked-primary-hint-${idBase}`;
+  const secondaryHintId = `untracked-secondary-hint-${idBase}`;
+  const evidence = candidate.event.evidence[0];
+  const disabled = locked || busy;
+  const isCash = candidate.kind === 'cash-withdrawal';
+  const { total: feeMinor, currency: feeCurrency } = feeTotal(candidate);
+  const feeTotalMoney =
+    feeMinor > 0n && feeMinor <= BigInt(Number.MAX_SAFE_INTEGER)
+      ? formatMinor(feeMinor, feeCurrency)
+      : null;
+  const primaryDecision: TransferDecision = isCash ? 'withdrawal' : 'internal-once';
+
+  const saving = (decision: TransferDecision) => busy && busyAction === decision;
+
+  return (
+    <article
+      className="review-card transfer-card untracked-card sy-panel"
+      aria-labelledby={headingId}
+      data-review-key={candidate.id}
+    >
+      <div className="transfer-card-canvas">
+        <header className="transfer-card-record">
+          <p className="transfer-group-eyebrow is-untracked">
+            {isCash ? 'Cash withdrawal' : 'Wallet top-up'}
+          </p>
+          <div className="transfer-facts-head">
+            <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
+            <span className="transfer-import-tag" title="This movement still needs a marking.">
+              Undecided
+            </span>
+          </div>
+          <p className="transfer-date">
+            {formatDisplayDate(candidate.event.date)} · From{' '}
+            <span className="transfer-source-label">{candidate.sourceLabel}</span>
+          </p>
+          <p className="transfer-description transfer-description-primary">
+            {candidate.event.description || 'Transaction'}
+          </p>
+          {evidence && (
+            <div className="transfer-evidence">
+              <EvidenceChip
+                evidence={evidence}
+                locked={locked}
+                {...(onOpenPage ? { onOpenPage } : {})}
+              />
+            </div>
+          )}
+          {feeTotalMoney && (
+            <p className="transfer-fee-note">
+              <strong>Admin fee</strong> {feeTotalMoney} still counts as Spending.
+            </p>
+          )}
+        </header>
+
+        <div className="transfer-card-decision">
+          <h3 id={headingId}>
+            {isCash ? 'Cash withdrawal or spending?' : 'Your own wallet or spending?'}
+          </h3>
+          <p className="transfer-decision-note">
+            {isCash
+              ? 'Cash you take out may be spent later, but cash has no statement. Mark it as a withdrawal to track cash on hand.'
+              : 'A top-up to your own wallet is an Internal transfer. Spending is counted when you use the wallet and its statement is imported.'}
+          </p>
+          <div className="transfer-actions" role="group" aria-labelledby={headingId}>
+            <div className="transfer-choice">
+              <button
+                type="button"
+                className="sy-btn sy-btn--primary review-primary"
+                onClick={() => onDecide(primaryDecision)}
+                disabled={disabled}
+                aria-describedby={primaryHintId}
+              >
+                {saving(primaryDecision) ? (
+                  <>
+                    <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+                  </>
+                ) : isCash ? (
+                  'Cash withdrawal'
+                ) : (
+                  'My own wallet'
+                )}
+              </button>
+              <span className="transfer-choice-hint" id={primaryHintId}>
+                {isCash ? 'Cash in hand · not Spending' : 'Internal transfer · not Spending'}
+              </span>
+            </div>
+            <div className="transfer-choice">
+              <button
+                type="button"
+                className="sy-btn"
+                onClick={() => onDecide('not-internal')}
+                disabled={disabled}
+                aria-describedby={secondaryHintId}
+              >
+                {saving('not-internal') ? (
+                  <>
+                    <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+                  </>
+                ) : (
+                  'Spending'
+                )}
+              </button>
+              <span className="transfer-choice-hint" id={secondaryHintId}>
+                Counts as Spending
+              </span>
+            </div>
+            {editing && (
+              <div className="transfer-choice transfer-choice-cancel">
+                <button
+                  type="button"
+                  className="sy-btn sy-btn--ghost"
+                  onClick={onCancelEdit}
+                  disabled={busy}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+          <p className="transfer-auto-note">
+            A matching credit in an imported report classifies this as an Internal transfer
+            automatically.
+          </p>
+        </div>
+      </div>
+
+      {error && (
+        <div className="review-error transfer-card-error" role="alert">
+          {error}
+        </div>
+      )}
+    </article>
+  );
+}

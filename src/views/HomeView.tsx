@@ -18,7 +18,8 @@ export type HomeTransactionKind =
   | 'transfer-internal'
   | 'pelunasan-pokok'
   | 'bunga-biaya'
-  | 'dana-belum-terlacak';
+  | 'dana-belum-terlacak'
+  | 'penarikan-tunai';
 
 export interface HomeViewProps {
   hasReports: boolean;
@@ -820,7 +821,7 @@ function AuditRail({
   onToggleAccount: (accountKey: string) => void;
   onTransactionLink?: (kind: HomeTransactionKind) => void;
 }) {
-  const { untracked, cashFlow, interestFee } = summary;
+  const { untracked, withdrawal, cashFlow, interestFee } = summary;
 
   return (
     <aside className="hp-rail" aria-label="Accounts and reconciliation">
@@ -919,6 +920,19 @@ function AuditRail({
             <a
               className="hp-kv__row"
               href="transactions"
+              onClick={() => onTransactionLink?.('penarikan-tunai')}
+            >
+              <span>Cash withdrawals</span>
+              <strong>{formatHomeMoney(withdrawal.totalMinor, currency)}</strong>
+              <span className="hp-kv__arrow" aria-hidden="true">
+                →
+              </span>
+            </a>
+          </li>
+          <li>
+            <a
+              className="hp-kv__row"
+              href="transactions"
               onClick={() => onTransactionLink?.('pelunasan-pokok')}
             >
               <span>Card principal</span>
@@ -930,8 +944,8 @@ function AuditRail({
           </li>
         </ul>
         <p className="hp-rail__note">
-          Not counted as Spending. Card principal counts as Cash out when paid; internal transfers
-          are excluded from cash flow.
+          Not counted as Spending. Cash withdrawals and card principal count as Cash out when paid;
+          internal transfers are excluded from cash flow.
         </p>
       </div>
 

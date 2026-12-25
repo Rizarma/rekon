@@ -28,6 +28,7 @@ export type AnalysisRole =
   | 'income'
   | 'internal-transfer'
   | 'untracked'
+  | 'withdrawal'
   | 'needs-review'
   | 'principal-repayment';
 
@@ -327,6 +328,7 @@ export function resolveAnalysisRole(
   if (repaymentIds.has(event.id)) return 'principal-repayment';
   if (ownershipClass === 'internal-transfer') return 'internal-transfer';
   if (ownershipClass === 'untracked') return 'untracked';
+  if (ownershipClass === 'withdrawal') return 'withdrawal';
   if (ownershipClass === 'needs-review') return 'needs-review';
   const interestText = INTEREST_WORD.test(event.description);
   if (ownershipClass === 'income') {

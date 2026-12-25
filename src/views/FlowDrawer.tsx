@@ -91,6 +91,9 @@ export function FlowDrawer({
           {link.kind === 'internal-transfer' && (
             <span className="flow-drawer-internal-note">⇄ Does not add to Spending</span>
           )}
+          {link.kind === 'withdrawal' && (
+            <span className="flow-drawer-internal-note">Not counted in Spending</span>
+          )}
         </div>
         <p className="flow-drawer-period">{periodLabel(link)}</p>
 

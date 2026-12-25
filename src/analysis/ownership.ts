@@ -4,10 +4,22 @@ import { FEE_LIKE_WORD, dayNumber } from './shared';
 import type { RememberedAccountRecord, Rules, TransferDecision } from '../store';
 
 type OwnershipClassification =
-  'expense' | 'income' | 'internal-transfer' | 'untracked' | 'needs-review';
+  'expense' | 'income' | 'internal-transfer' | 'untracked' | 'withdrawal' | 'needs-review';
 
 type TransferState =
   'pending' | 'internal-once' | 'not-internal' | 'internal-remembered' | 'paired';
+
+type UntrackedKind = 'cash-withdrawal' | 'wallet-topup';
+
+type UntrackedState = 'pending' | 'internal-once' | 'not-internal' | 'withdrawal';
+
+type TransferDestinationKind = 'account' | 'virtual-account' | 'unknown';
+
+interface TransferVirtualAccount {
+  companyCode: string;
+  customerNumber: string;
+  biller: string;
+}
 
 export interface TransferCandidate {
   id: string;
@@ -16,6 +28,8 @@ export interface TransferCandidate {
   destinationLabel: string;
   destinationKey: string;
   destinationExternalId?: string;
+  destinationKind: TransferDestinationKind;
+  virtualAccount?: TransferVirtualAccount;
   canRemember: boolean;
   rememberDisabledReason?: string;
   relatedFees: CanonicalEvent[];
@@ -33,6 +47,23 @@ export interface ResolvedTransferItem {
   rememberedRuleId?: string;
 }
 
+export interface UntrackedCandidate {
+  id: string;
+  event: CanonicalEvent;
+  sourceLabel: string;
+  kind: UntrackedKind;
+  relatedFees: CanonicalEvent[];
+  state: UntrackedState;
+}
+
+export interface ResolvedUntrackedItem {
+  key: string;
+  decision: TransferDecision;
+  decidedAt: string;
+  candidate: UntrackedCandidate;
+  canUndo: boolean;
+}
+
 interface RememberedAccountView extends RememberedAccountRecord {
   affectedEventIds: string[];
 }
@@ -48,6 +79,9 @@ export interface OwnershipAnalysis {
   candidates: TransferCandidate[];
   resolved: ResolvedTransferItem[];
   untracked: CanonicalEvent[];
+  untrackedCandidates: UntrackedCandidate[];
+  resolvedUntracked: ResolvedUntrackedItem[];
+  withdrawals: CanonicalEvent[];
   internalTransfers: CanonicalEvent[];
   pairs: TransferPair[];
   rememberedAccounts: RememberedAccountView[];
@@ -65,7 +99,8 @@ const INCOMING_TRANSFER_WORD =
 const DESTINATION_ALNUM_TOKEN = /\b(?:REK|ACCT|AKUN|ACCOUNT)[-_][A-Z0-9-]{3,}\b/i;
 const DESTINATION_NUMERIC_TOKEN =
   /\b(?:NO\.?\s*)?(?:REK(?:ENING)?|ACCT|AKUN|ACCOUNT)\s*[:.-]?\s*((?:\d[\s.-]?){5,}\d)\b/i;
-const BCA_VA_DESTINATION_TOKEN = /\b\d{4}\/FTFVA\/[A-Z0-9]+\s+(\d{3,5})\/[^\n]+?\s+(\d{8,18})\b/i;
+const BCA_VA_DESTINATION_TOKEN = /\b\d{4}\/FTFVA\/[A-Z0-9]+\s+(\d{3,5})\/(.+?)\s+(\d{8,18})\b/i;
+const BCA_VA_MARKER = /\/FTFVA\//i;
 const BCA_VA_PREFIX = /^(?:E-BANKING\s+(?:DB|CR)\s+)?\d{4}\/FTFVA\/[A-Z0-9]+\s+/i;
 
 function normalizeDescription(text: string): string {
@@ -124,40 +159,54 @@ function isIncomingTransferLike(event: CanonicalEvent): boolean {
   );
 }
 
-function destinationToken(description: string): string | undefined {
-  const numeric = DESTINATION_NUMERIC_TOKEN.exec(description);
-  if (numeric) {
-    const digits = (numeric[1] ?? '').replace(/\D/g, '');
-    if (digits.length >= 6) return `REK:${digits}`;
-  }
-  const alnum = DESTINATION_ALNUM_TOKEN.exec(description);
-  if (alnum) return alnum[0].toUpperCase();
-  const bcaVa = BCA_VA_DESTINATION_TOKEN.exec(description);
-  if (bcaVa) {
-    const companyCode = bcaVa[1];
-    const customerNumber = bcaVa[2];
-    if (companyCode && customerNumber) return `VA:${companyCode}:${customerNumber}`;
-  }
-  return undefined;
-}
-
 function destinationInfo(description: string): {
   label: string;
   token?: string;
   key: string;
   canRemember: boolean;
+  kind: TransferDestinationKind;
+  virtualAccount?: TransferVirtualAccount;
 } {
-  const token = destinationToken(description);
-  const stripped = normalizeDescription(description)
+  const normalized = normalizeDescription(description);
+  const stripped = normalized
     .replace(/^(?:TRANSFER|TRSF|TRF|KIRIM|PINDAH)\s+(?:KE\s+)?/i, '')
     .replace(BCA_VA_PREFIX, '')
     .replace(/^TOP\s*UP\s+/i, '')
     .trim();
+  const label = stripped || normalized;
+  const bcaVa = BCA_VA_DESTINATION_TOKEN.exec(normalized);
+  if (bcaVa?.[1] && bcaVa[2] && bcaVa[3]) {
+    const companyCode = bcaVa[1];
+    const biller = normalizeDescription(bcaVa[2]);
+    const customerNumber = bcaVa[3];
+    const token = `VA:${companyCode}:${customerNumber}`;
+    return {
+      label,
+      token,
+      key: `acct:${token}`,
+      canRemember: true,
+      kind: 'virtual-account',
+      virtualAccount: { companyCode, customerNumber, biller },
+    };
+  }
+  const numeric = DESTINATION_NUMERIC_TOKEN.exec(normalized);
+  if (numeric) {
+    const digits = (numeric[1] ?? '').replace(/\D/g, '');
+    if (digits.length >= 6) {
+      const token = `REK:${digits}`;
+      return { label, token, key: `acct:${token}`, canRemember: true, kind: 'account' };
+    }
+  }
+  const alnum = DESTINATION_ALNUM_TOKEN.exec(normalized);
+  if (alnum) {
+    const token = alnum[0].toUpperCase();
+    return { label, token, key: `acct:${token}`, canRemember: true, kind: 'account' };
+  }
   return {
-    label: stripped || normalizeDescription(description),
-    ...(token ? { token } : {}),
-    key: token ? `acct:${token}` : `unresolved:${normalizeDescription(description).toUpperCase()}`,
-    canRemember: Boolean(token),
+    label,
+    key: `unresolved:${normalized.toUpperCase()}`,
+    canRemember: false,
+    kind: BCA_VA_MARKER.test(normalized) ? 'virtual-account' : 'unknown',
   };
 }
 
@@ -233,8 +282,6 @@ export function analyzeOwnership(
 
   const possibleByDebit = new Map<string, CanonicalEvent[]>();
   for (const debit of outgoing) {
-    const decision = decisions[debit.id]?.decision;
-    if (decision === 'not-internal' || isCashWithdrawal(debit)) continue;
     const matches = incoming.filter((credit) => {
       if (credit.accountKey === debit.accountKey) return false;
       if (
@@ -276,6 +323,8 @@ export function analyzeOwnership(
   const transfers: TransferCandidate[] = [];
   const candidates: TransferCandidate[] = [];
   const resolved: ResolvedTransferItem[] = [];
+  const untrackedCandidates: UntrackedCandidate[] = [];
+  const resolvedUntracked: ResolvedUntrackedItem[] = [];
   const rememberedAffected = new Map<string, string[]>();
   const processed = new Set<string>();
 
@@ -291,6 +340,8 @@ export function analyzeOwnership(
       destinationLabel: info.label,
       destinationKey: info.key,
       ...(info.token ? { destinationExternalId: info.token } : {}),
+      destinationKind: info.kind,
+      ...(info.virtualAccount ? { virtualAccount: info.virtualAccount } : {}),
       canRemember: info.canRemember,
       ...(info.canRemember ? {} : { rememberDisabledReason: TRANSFER_REMEMBER_DISABLED_REASON }),
       relatedFees: relatedFeesFor(event),
@@ -341,8 +392,41 @@ export function analyzeOwnership(
     }
 
     if (isTopup || isCashWithdrawal(event)) {
-      classifications[event.id] = 'untracked';
+      const kind: UntrackedKind = isCashWithdrawal(event) ? 'cash-withdrawal' : 'wallet-topup';
+      const untrackedCandidate: UntrackedCandidate = {
+        id: event.id,
+        event,
+        sourceLabel: sourceLabel(event),
+        kind,
+        relatedFees: relatedFeesFor(event),
+        state: 'pending',
+      };
       processed.add(event.id);
+
+      if (!decisionRecord) {
+        classifications[event.id] = 'untracked';
+        untrackedCandidates.push(untrackedCandidate);
+        continue;
+      }
+
+      untrackedCandidate.state = decisionRecord.decision;
+      resolvedUntracked.push({
+        key: event.id,
+        decision: decisionRecord.decision,
+        decidedAt: decisionRecord.decidedAt,
+        candidate: untrackedCandidate,
+        canUndo: true,
+      });
+      if (decisionRecord.decision === 'internal-once') {
+        classifications[event.id] = 'internal-transfer';
+        const transferCandidate = baseCandidate(event);
+        transferCandidate.state = 'internal-once';
+        transfers.push(transferCandidate);
+      } else if (decisionRecord.decision === 'withdrawal') {
+        classifications[event.id] = 'withdrawal';
+      } else {
+        classifications[event.id] = 'expense';
+      }
       continue;
     }
 
@@ -392,15 +476,9 @@ export function analyzeOwnership(
     }
   }
 
-  for (const [eventId, record] of Object.entries(decisions)) {
+  for (const eventId of Object.keys(decisions)) {
     const event = eventById.get(eventId);
-    if (!event || !processed.has(eventId)) {
-      orphanDecisionKeys.push(eventId);
-      continue;
-    }
-    if (record.decision === 'not-internal' && !transfers.some((item) => item.id === eventId)) {
-      orphanDecisionKeys.push(eventId);
-    }
+    if (!event || !processed.has(eventId)) orphanDecisionKeys.push(eventId);
   }
 
   for (const event of events) {
@@ -413,6 +491,7 @@ export function analyzeOwnership(
   }
 
   const untracked = events.filter((event) => classifications[event.id] === 'untracked');
+  const withdrawals = events.filter((event) => classifications[event.id] === 'withdrawal');
   const internalTransfers = events.filter(
     (event) => classifications[event.id] === 'internal-transfer',
   );
@@ -429,6 +508,12 @@ export function analyzeOwnership(
 
   candidates.sort((a, b) => a.event.date.localeCompare(b.event.date) || a.id.localeCompare(b.id));
   resolved.sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || a.key.localeCompare(b.key));
+  untrackedCandidates.sort(
+    (a, b) => a.event.date.localeCompare(b.event.date) || a.id.localeCompare(b.id),
+  );
+  resolvedUntracked.sort(
+    (a, b) => b.decidedAt.localeCompare(a.decidedAt) || a.key.localeCompare(b.key),
+  );
 
   return {
     classifications,
@@ -436,6 +521,9 @@ export function analyzeOwnership(
     candidates,
     resolved,
     untracked,
+    untrackedCandidates,
+    resolvedUntracked,
+    withdrawals,
     internalTransfers,
     pairs,
     rememberedAccounts,

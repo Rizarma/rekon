@@ -34,7 +34,7 @@ function normalizeCopy(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toUpperCase();
 }
 
-/** Review card for an outgoing transfer whose destination statement has not been imported. */
+/** Review card for an outgoing transfer with no matching incoming credit in imported reports. */
 export function TransferReviewCard({
   candidate,
   locked = false,
@@ -58,6 +58,7 @@ export function TransferReviewCard({
   const disabled = locked || busy;
   const rememberDisabled = disabled || !candidate.canRemember;
   const description = candidate.event.description;
+  const isVirtualAccount = candidate.destinationKind === 'virtual-account';
   const descriptionShowsDestination =
     candidate.destinationLabel.length > 0 &&
     normalizeCopy(description).includes(normalizeCopy(candidate.destinationLabel));
@@ -66,13 +67,20 @@ export function TransferReviewCard({
     feeMinor > 0n && feeMinor <= BigInt(Number.MAX_SAFE_INTEGER)
       ? formatMinor(feeMinor, feeCurrency)
       : null;
-  const rememberPrimary = candidate.canRemember;
+  const rememberPrimary = !isVirtualAccount && candidate.canRemember;
+  const markOncePrimary = !isVirtualAccount && !candidate.canRemember;
+  const eyebrow = isVirtualAccount
+    ? 'Virtual account'
+    : candidate.canRemember
+      ? 'Repeat destination'
+      : 'One-off transfer';
+  const eyebrowClass = isVirtualAccount ? ' is-virtual' : candidate.canRemember ? ' is-repeat' : '';
 
   const markOnceChoice = (
     <div className="transfer-choice">
       <button
         type="button"
-        className={rememberPrimary ? 'sy-btn' : 'sy-btn sy-btn--primary review-primary'}
+        className={markOncePrimary ? 'sy-btn sy-btn--primary review-primary' : 'sy-btn'}
         onClick={onMarkOnce}
         disabled={disabled}
         aria-describedby={onceHintId}
@@ -81,12 +89,14 @@ export function TransferReviewCard({
           <>
             <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
           </>
+        ) : isVirtualAccount ? (
+          'My own account'
         ) : (
           'Mark once'
         )}
       </button>
       <span className="transfer-choice-hint" id={onceHintId}>
-        Only this transfer
+        {isVirtualAccount ? 'Only this payment' : 'Only this transfer'}
       </span>
     </div>
   );
@@ -106,6 +116,8 @@ export function TransferReviewCard({
           <>
             <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
           </>
+        ) : isVirtualAccount ? (
+          'Remember as my own account'
         ) : (
           'Remember destination'
         )}
@@ -115,17 +127,51 @@ export function TransferReviewCard({
         id={rememberHintId}
       >
         {candidate.canRemember ? (
-          'Also future transfers'
+          isVirtualAccount ? (
+            'Also future payments to this VA'
+          ) : (
+            'Also future transfers'
+          )
         ) : (
           <>
             Account not confirmed
             <span className="sr-only" id={rememberReasonId}>
               {' '}
-              The destination account identity cannot be confirmed yet. A similar name alone is not
-              enough to remember this account.
+              {isVirtualAccount
+                ? 'The destination virtual account identity cannot be confirmed yet. A similar name alone is not enough to remember this virtual account.'
+                : 'The destination account identity cannot be confirmed yet. A similar name alone is not enough to remember this account.'}
             </span>
           </>
         )}
+      </span>
+    </div>
+  );
+
+  const notInternalChoice = (
+    <div className="transfer-choice">
+      <button
+        type="button"
+        className={
+          isVirtualAccount
+            ? 'sy-btn sy-btn--primary review-primary'
+            : 'sy-btn sy-btn--ghost transfer-choice-quiet'
+        }
+        onClick={onNotInternal}
+        disabled={disabled}
+        aria-describedby={notHintId}
+      >
+        {busy && busyAction === 'not-internal' ? (
+          <>
+            <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
+          </>
+        ) : isVirtualAccount ? (
+          'Payment or bill'
+        ) : (
+          'Not an internal transfer'
+        )}
+      </button>
+      <span className="transfer-choice-hint" id={notHintId}>
+        Counts as Spending
       </span>
     </div>
   );
@@ -138,12 +184,15 @@ export function TransferReviewCard({
     >
       <div className="transfer-card-canvas">
         <header className="transfer-card-record">
-          <p className={`transfer-group-eyebrow${candidate.canRemember ? ' is-repeat' : ''}`}>
-            {candidate.canRemember ? 'Repeat destination' : 'One-off transfer'}
-          </p>
+          <p className={`transfer-group-eyebrow${eyebrowClass}`}>{eyebrow}</p>
           <div className="transfer-facts-head">
             <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
-            <span className="transfer-import-tag">Not imported</span>
+            <span
+              className="transfer-import-tag"
+              title="No matching incoming transfer was found in your imported reports."
+            >
+              No matching credit
+            </span>
           </div>
           {descriptionShowsDestination ? (
             <>
@@ -183,39 +232,35 @@ export function TransferReviewCard({
         </header>
 
         <div className="transfer-card-decision">
-          <h3 id={headingId}>Transfer to your own account?</h3>
+          <h3 id={headingId}>
+            {isVirtualAccount ? 'Payment or your own account?' : 'Transfer to your own account?'}
+          </h3>
+          {isVirtualAccount && (
+            <p className="transfer-decision-note">
+              Virtual accounts can be bills, purchases, or your own wallet top-up. Rekon cannot tell
+              which from the bank line alone.
+            </p>
+          )}
           <div className="transfer-actions" role="group" aria-labelledby={headingId}>
-            {rememberPrimary ? (
+            {isVirtualAccount ? (
+              <>
+                {notInternalChoice}
+                {markOnceChoice}
+                {rememberChoice}
+              </>
+            ) : rememberPrimary ? (
               <>
                 {rememberChoice}
                 {markOnceChoice}
+                {notInternalChoice}
               </>
             ) : (
               <>
                 {markOnceChoice}
                 {rememberChoice}
+                {notInternalChoice}
               </>
             )}
-            <div className="transfer-choice">
-              <button
-                type="button"
-                className="sy-btn sy-btn--ghost transfer-choice-quiet"
-                onClick={onNotInternal}
-                disabled={disabled}
-                aria-describedby={notHintId}
-              >
-                {busy && busyAction === 'not-internal' ? (
-                  <>
-                    <span className="spinner spinner-xs" aria-hidden="true" /> Saving...
-                  </>
-                ) : (
-                  'Not an internal transfer'
-                )}
-              </button>
-              <span className="transfer-choice-hint" id={notHintId}>
-                Counts as Spending
-              </span>
-            </div>
             {editing && (
               <div className="transfer-choice transfer-choice-cancel">
                 <button
