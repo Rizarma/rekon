@@ -1,3 +1,5 @@
+import { Drawer } from '@base-ui/react/drawer';
+import { ArrowLeft, ChevronLeft, ChevronRight, FileText, Sliders } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
 
 import { bcaAccountLabel, statementDisplayName, variantLabel } from '../accountLabel';
@@ -505,6 +507,28 @@ function groupDotClass(group: SourceGroup): string | null {
   if (verdicts.includes('rejected')) return 'dot--danger';
   if (verdicts.includes('mismatch') || verdicts.includes('unverified')) return '';
   return null;
+}
+
+function groupVerdict(group: SourceGroup): { verdict: Verdict; estimate: boolean } {
+  if (group.kind === 'estimate') return { verdict: 'unverified', estimate: true };
+  const verdicts = group.entries.map((entry) => classifyResult(entry.result));
+  if (verdicts.includes('rejected')) return { verdict: 'rejected', estimate: false };
+  if (verdicts.includes('mismatch')) return { verdict: 'mismatch', estimate: false };
+  if (verdicts.includes('unverified')) return { verdict: 'unverified', estimate: false };
+  return { verdict: 'verified', estimate: false };
+}
+
+function useIsMobileSources(): boolean {
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 820px)');
+    const sync = () => setMobile(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  return mobile;
 }
 
 function StatusDot({ tone }: { tone: string | null }) {
@@ -1085,6 +1109,74 @@ interface RawRowsDialogProps {
   onOpenPage?: (entryKey: string, page: number) => void;
 }
 
+function RawRowsBlocks({
+  entry,
+  locked,
+  matchingAnalysis,
+  onOpenPage,
+}: {
+  entry: ReportEntry;
+  locked: boolean;
+  matchingAnalysis?: MatchingAnalysis;
+  onOpenPage?: (entryKey: string, page: number) => void;
+}) {
+  const { result } = entry;
+  const estimate = isEstimateResult(result);
+  const rows = resolvedOrders(entry, estimate ? matchingAnalysis : undefined);
+  const visibleStatements = result.statements.filter(
+    (statement) =>
+      statement.rows.length > 0 ||
+      statement.openingBalance !== undefined ||
+      statement.closingBalance !== undefined ||
+      statement.warnings.length > 0,
+  );
+
+  if (estimate) {
+    return rows.visible.length > 0 ? (
+      <div className="ct-raw-block">
+        <EstimateOrdersTable orders={rows.visible} fileName={result.fileName} />
+      </div>
+    ) : (
+      <p className="src-no-raw">No estimate orders to inspect.</p>
+    );
+  }
+
+  return (
+    <>
+      {visibleStatements.map((statement, index) => (
+        <div
+          className="ct-raw-block"
+          key={`${statement.provider}-${statement.variant}-${statement.currency}-${index}`}
+        >
+          {visibleStatements.length > 1 && (
+            <div className="ct-raw-title">
+              <strong>{statementDisplayName(statement)}</strong>
+              <span className="chip">{statement.currency}</span>
+            </div>
+          )}
+          {statement.billing !== undefined ? (
+            <CardRawTable
+              statement={statement}
+              fileName={result.fileName}
+              entryKey={entry.key}
+              locked={locked}
+              onOpenPage={onOpenPage}
+            />
+          ) : (
+            <LedgerRawTable
+              statement={statement}
+              fileName={result.fileName}
+              entryKey={entry.key}
+              locked={locked}
+              onOpenPage={onOpenPage}
+            />
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
 function RawRowsDialog({
   open,
   entry,
@@ -1100,15 +1192,6 @@ function RawRowsDialog({
     initialFocusRef: closeRef,
   });
   const { result } = entry;
-  const estimate = isEstimateResult(result);
-  const rows = resolvedOrders(entry, estimate ? matchingAnalysis : undefined);
-  const visibleStatements = result.statements.filter(
-    (statement) =>
-      statement.rows.length > 0 ||
-      statement.openingBalance !== undefined ||
-      statement.closingBalance !== undefined ||
-      statement.warnings.length > 0,
-  );
 
   return (
     <dialog
@@ -1138,48 +1221,265 @@ function RawRowsDialog({
         </button>
       </header>
       <div className="raw-rows-dialog__body">
-        {estimate ? (
-          rows.visible.length > 0 ? (
-            <div className="ct-raw-block">
-              <EstimateOrdersTable orders={rows.visible} fileName={result.fileName} />
-            </div>
-          ) : (
-            <p className="src-no-raw">No estimate orders to inspect.</p>
-          )
-        ) : (
-          visibleStatements.map((statement, index) => (
-            <div
-              className="ct-raw-block"
-              key={`${statement.provider}-${statement.variant}-${statement.currency}-${index}`}
-            >
-              {visibleStatements.length > 1 && (
-                <div className="ct-raw-title">
-                  <strong>{statementDisplayName(statement)}</strong>
-                  <span className="chip">{statement.currency}</span>
-                </div>
-              )}
-              {statement.billing !== undefined ? (
-                <CardRawTable
-                  statement={statement}
-                  fileName={result.fileName}
-                  entryKey={entry.key}
-                  locked={locked}
-                  onOpenPage={onOpenPage}
-                />
-              ) : (
-                <LedgerRawTable
-                  statement={statement}
-                  fileName={result.fileName}
-                  entryKey={entry.key}
-                  locked={locked}
-                  onOpenPage={onOpenPage}
-                />
-              )}
-            </div>
-          ))
-        )}
+        <RawRowsBlocks
+          entry={entry}
+          locked={locked}
+          {...(matchingAnalysis ? { matchingAnalysis } : {})}
+          {...(onOpenPage ? { onOpenPage } : {})}
+        />
       </div>
     </dialog>
+  );
+}
+
+function MobileAuditDrawer({
+  open,
+  entry,
+  providerLabel,
+  page,
+  locked,
+  matchingAnalysis,
+  onPageChange,
+  onOpenChange,
+  onRequestDelete,
+  onOpenPage,
+}: {
+  open: boolean;
+  entry: ReportEntry | null;
+  providerLabel: string;
+  page: 'audit' | 'raw';
+  locked: boolean;
+  matchingAnalysis?: MatchingAnalysis;
+  onPageChange: (next: 'audit' | 'raw') => void;
+  onOpenChange: (next: boolean) => void;
+  onRequestDelete: (entryKey: string) => void;
+  onOpenPage?: (entryKey: string, page: number) => void;
+}) {
+  if (!entry) return null;
+  const { result } = entry;
+  const estimate = isEstimateResult(result);
+  const verdict = classifyResult(result);
+  const rejected = verdict === 'rejected' || result.statements.length === 0;
+  const statements = result.statements;
+  const balances = rejected || estimate ? {} : balanceSummary(statements);
+  const rows = resolvedOrders(entry, estimate ? matchingAnalysis : undefined);
+  const totalRows = countTransactions(result);
+  const warnings = collectWarnings(result);
+  const duplicateNote = entry.duplicate ? 'This file has already been imported.' : null;
+  const showRawToggle = !rejected && (estimate ? rows.visible.length > 0 : totalRows > 0);
+
+  return (
+    <Drawer.Root open={open} onOpenChange={onOpenChange} swipeDirection="down">
+      <Drawer.Portal>
+        <Drawer.Backdrop className="src-drawer-backdrop" />
+        <Drawer.Viewport className="src-drawer-viewport">
+          <Drawer.Popup className="src-drawer-popup rk--sinyal">
+            <div className="src-drawer-grabber" aria-hidden="true" />
+            <header className="src-drawer-head">
+              <div className="src-drawer-head__meta">
+                <div className="src-drawer-head__top">
+                  {page === 'raw' ? (
+                    <button
+                      type="button"
+                      className="src-drawer-back"
+                      onClick={() => onPageChange('audit')}
+                    >
+                      <ArrowLeft size={14} aria-hidden="true" />
+                      <span>Back to audit</span>
+                    </button>
+                  ) : (
+                    <>
+                      <span className="sy-eyebrow">{providerLabel}</span>
+                      <FileStatusBadge entry={entry} />
+                    </>
+                  )}
+                </div>
+                <Drawer.Title className="src-drawer-title">
+                  {page === 'raw' ? `Raw rows · ${periodSummary(entry)}` : result.fileName}
+                </Drawer.Title>
+              </div>
+              <Drawer.Close
+                className="sy-icon-btn src-drawer-close"
+                aria-label="Close statement audit"
+              >
+                <CloseIcon size={16} />
+              </Drawer.Close>
+            </header>
+
+            <Drawer.Content className="src-drawer-body">
+              {page === 'audit' ? (
+                <div key="audit" className="src-drawer-step">
+                  {duplicateNote && (
+                    <p className="src-inline-note">
+                      <InfoIcon size={13} /> {duplicateNote}
+                    </p>
+                  )}
+                  {estimate ? (
+                    <p className="src-inline-note src-inline-note--est">
+                      <span aria-hidden="true">≈</span> Estimate · Not included in verified totals.
+                    </p>
+                  ) : null}
+                  <dl className="ct-facts src-drawer-facts">
+                    <div className="ct-fact ct-fact--wide">
+                      <dt>Period</dt>
+                      <dd>{periodSummary(entry)}</dd>
+                    </div>
+                    {!rejected && !estimate && statements.length === 1 && balances.opening && (
+                      <div className="ct-fact">
+                        <dt>Opening</dt>
+                        <dd>{balances.opening}</dd>
+                      </div>
+                    )}
+                    {!rejected && !estimate && balances.closing && (
+                      <div className="ct-fact">
+                        <dt>Closing</dt>
+                        <dd>{balances.closing}</dd>
+                      </div>
+                    )}
+                    <div className="ct-fact">
+                      <dt>{estimate ? 'Orders' : 'Extracted rows'}</dt>
+                      <dd>{totalRows}</dd>
+                    </div>
+                    <div className="ct-fact">
+                      <dt>Saved state</dt>
+                      <dd className="ct-fact__text">
+                        {entry.saveState === 'not-persisted'
+                          ? 'Not saved to browser'
+                          : entry.saveState === 'saved'
+                            ? 'Saved'
+                            : entry.saveState === 'unsaved'
+                              ? 'Not saved'
+                              : 'Saving...'}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {!rejected && !estimate && statements.length > 1 && (
+                    <div className="src-stmt-list" aria-label="Statement balances">
+                      {statements.map((statement, index) => {
+                        const blockWarnings = [...statement.warnings, ...validate(statement)];
+                        const hasMismatch = blockWarnings.some(
+                          (warning) =>
+                            warning.code === 'balance-mismatch' ||
+                            warning.code === 'total-mismatch' ||
+                            warning.code === 'count-mismatch',
+                        );
+                        const hasWarning = blockWarnings.length > 0;
+                        return (
+                          <div
+                            className="src-stmt-row"
+                            key={`${statement.provider}-${statement.variant}-${index}`}
+                          >
+                            <div className="src-stmt-row__name">
+                              <strong>{statementDisplayName(statement)}</strong>
+                              <span className="chip">{statement.currency}</span>
+                            </div>
+                            <div className="src-stmt-row__bal">
+                              <span>
+                                {statement.openingBalance
+                                  ? formatMoney(statement.openingBalance)
+                                  : 'Not available'}
+                              </span>
+                              <span aria-hidden="true">→</span>
+                              <span>
+                                {statement.closingBalance
+                                  ? formatMoney(statement.closingBalance)
+                                  : 'Not available'}
+                              </span>
+                              <span
+                                className={`status-badge ${hasMismatch ? 'status-warning' : hasWarning ? 'status-muted' : 'status-ok'}`}
+                              >
+                                {hasMismatch ? 'Needs review' : hasWarning ? 'Review' : 'Balanced'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {estimate && rows.allMatched && (
+                    <p className="src-inline-note src-inline-note--ok">
+                      <CheckIcon size={13} /> All {rows.all} orders in this file match a GoPay
+                      payment. Details are in Transactions.
+                    </p>
+                  )}
+                  {estimate && !rows.allMatched && rows.all > 0 && (
+                    <p className="src-inline-note">
+                      {rows.visible.length === rows.all
+                        ? `${plural(rows.all, 'order')} still estimates`
+                        : `${rows.visible.length} of ${rows.all} orders are still estimates`}
+                    </p>
+                  )}
+                  {rejected && (
+                    <div className="src-discrepancy src-discrepancy--danger">
+                      <strong>Rejected</strong>
+                      <span>{rejectionReason(result)}</span>
+                    </div>
+                  )}
+                  {rejected && result.warnings.length > 0 && (
+                    <div className="src-notes" aria-label="Review notes">
+                      <ul>
+                        {result.warnings.map((warning, index) => (
+                          <li key={`${warning.code}-${index}`}>{warning.message}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {!rejected && <WarningBlock warnings={warnings} />}
+
+                  <div className="src-drawer-actions">
+                    {showRawToggle ? (
+                      <button
+                        type="button"
+                        className="sy-btn src-drawer-raw-btn"
+                        onClick={() => onPageChange('raw')}
+                      >
+                        <FileText size={14} aria-hidden="true" />
+                        <span>Inspect raw rows ({totalRows})</span>
+                      </button>
+                    ) : (
+                      <span className="ct-no-rows">
+                        {rejected
+                          ? 'No raw rows available'
+                          : estimate && rows.allMatched
+                            ? 'All orders matched'
+                            : 'No raw rows available'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="sy-btn sy-btn--danger-quiet src-drawer-delete-btn"
+                      aria-label="Delete report"
+                      disabled={locked}
+                      onClick={() => {
+                        onOpenChange(false);
+                        onRequestDelete(entry.key);
+                      }}
+                    >
+                      <TrashIcon size={15} />
+                      <span className="sr-only">Delete report</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  key="raw"
+                  className="src-drawer-step raw-rows-dialog__body src-drawer-raw-body"
+                >
+                  <RawRowsBlocks
+                    entry={entry}
+                    locked={locked}
+                    {...(matchingAnalysis ? { matchingAnalysis } : {})}
+                    {...(onOpenPage ? { onOpenPage } : {})}
+                  />
+                </div>
+              )}
+            </Drawer.Content>
+          </Drawer.Popup>
+        </Drawer.Viewport>
+      </Drawer.Portal>
+    </Drawer.Root>
   );
 }
 
@@ -1215,18 +1515,28 @@ export function SourcesView({
   onFocusRequestHandled,
 }: SourcesViewProps) {
   const groups = useMemo(() => buildGroups(entries), [entries]);
+  const isMobile = useIsMobileSources();
   const [view, setView] = useState<'files' | 'browser'>('files');
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
   const [selectedEntryKey, setSelectedEntryKey] = useState<string | null>(null);
   const [rawDialogEntryKey, setRawDialogEntryKey] = useState<string | null>(null);
+  const [mobileGroupKey, setMobileGroupKey] = useState<string | null>(null);
+  const [mobileAuditOpen, setMobileAuditOpen] = useState(false);
+  const [mobileSheetPage, setMobileSheetPage] = useState<'audit' | 'raw'>('audit');
+  const [mobileRulesOpen, setMobileRulesOpen] = useState(false);
   const pendingFocusRef = useRef<string | null>(null);
   const hasEntries = entries.length > 0;
+  const totalRulesCount =
+    (ownershipAnalysis.rememberedAccounts.length ?? 0) + (rules.merchantRules?.length ?? 0);
 
   const activeGroup =
     groups.find((group) => group.key === selectedGroupKey) ?? defaultGroup(groups);
   const activeEntry = activeGroup
     ? (activeGroup.entries.find((entry) => entry.key === selectedEntryKey) ??
       defaultEntry(activeGroup))
+    : null;
+  const mobileGroup = mobileGroupKey
+    ? (groups.find((group) => group.key === mobileGroupKey) ?? null)
     : null;
   const rawDialogEntry =
     rawDialogEntryKey !== null
@@ -1238,9 +1548,16 @@ export function SourcesView({
       setView('files');
       setSelectedGroupKey(null);
       setSelectedEntryKey(null);
+      setMobileGroupKey(null);
+      setMobileAuditOpen(false);
+      setMobileRulesOpen(false);
       return;
     }
     if (!hasEntries) return;
+    if (mobileGroupKey && !groups.some((group) => group.key === mobileGroupKey)) {
+      setMobileGroupKey(null);
+      setMobileAuditOpen(false);
+    }
     const current = groups.find((group) => group.key === selectedGroupKey);
     if (!current) {
       const next = defaultGroup(groups);
@@ -1252,8 +1569,9 @@ export function SourcesView({
     }
     if (!current.entries.some((entry) => entry.key === selectedEntryKey)) {
       setSelectedEntryKey(defaultEntry(current)?.key ?? null);
+      setMobileAuditOpen(false);
     }
-  }, [entries.length, groups, selectedGroupKey, selectedEntryKey, hasEntries]);
+  }, [entries.length, groups, selectedGroupKey, selectedEntryKey, mobileGroupKey, hasEntries]);
 
   useEffect(() => {
     if (!focusEntryKey) return;
@@ -1262,6 +1580,9 @@ export function SourcesView({
     setView('files');
     setSelectedGroupKey(group.key);
     setSelectedEntryKey(focusEntryKey);
+    setMobileGroupKey(group.key);
+    setMobileSheetPage('audit');
+    setMobileAuditOpen(true);
     onFocusEntryHandled?.();
   }, [focusEntryKey, groups, onFocusEntryHandled]);
 
@@ -1272,6 +1593,7 @@ export function SourcesView({
         pendingFocusRef.current = 'sources-onboarding-title';
       } else {
         setView('browser');
+        setMobileRulesOpen(true);
         pendingFocusRef.current = 'stored-rules-title';
       }
       return;
@@ -1285,9 +1607,11 @@ export function SourcesView({
       setView('files');
       setSelectedGroupKey('gojek');
       setSelectedEntryKey(defaultEntry(estimates)?.key ?? null);
+      setMobileGroupKey('gojek');
       pendingFocusRef.current = 'estimates-heading';
     } else {
       setView('browser');
+      setMobileRulesOpen(true);
       pendingFocusRef.current = 'storage-title';
     }
   }, [focusRequest, storageStatus, groups, entries.length]);
@@ -1301,7 +1625,16 @@ export function SourcesView({
     target.scrollIntoView({ block: 'center' });
     target.focus({ preventScroll: true });
     onFocusRequestHandled?.();
-  }, [view, selectedGroupKey, selectedEntryKey, entries, focusRequest, onFocusRequestHandled]);
+  }, [
+    view,
+    selectedGroupKey,
+    selectedEntryKey,
+    mobileGroupKey,
+    mobileRulesOpen,
+    entries,
+    focusRequest,
+    onFocusRequestHandled,
+  ]);
 
   const selectGroup = (group: SourceGroup): void => {
     setView('files');
@@ -1446,175 +1779,403 @@ export function SourcesView({
               Reading the next file...
             </div>
           )}
-          <div className="tp-layout">
-            <aside className="split-rail tp-rail src-rail">
-              <nav className="sy-panel split-nav" aria-label="Source providers">
-                <div className="split-nav__sec">Providers</div>
-                {groups.map((group) => (
+          {isMobile ? (
+            <>
+              {!mobileGroup ? (
+                <div className="src-mobile-root">
+                  <section className="src-m-section" aria-label="Source providers">
+                    <div className="src-m-section__head">
+                      <span className="src-m-section__title">Providers</span>
+                      <span className="src-m-section__meta">{plural(entries.length, 'PDF')}</span>
+                    </div>
+                    <div className="sy-panel src-m-list">
+                      {groups.map((group) => {
+                        const badge = groupVerdict(group);
+                        return (
+                          <button
+                            key={group.key}
+                            type="button"
+                            className="src-m-row"
+                            onClick={() => {
+                              setSelectedGroupKey(group.key);
+                              setSelectedEntryKey(defaultEntry(group)?.key ?? null);
+                              setMobileGroupKey(group.key);
+                            }}
+                          >
+                            <span className="src-m-row__main">
+                              <strong className="src-m-row__title">{group.label}</strong>
+                              <span className="src-m-row__sub">
+                                {group.productTag} · {plural(group.entries.length, 'file')}
+                              </span>
+                            </span>
+                            <span className="src-m-row__trailing">
+                              <StatusBadge verdict={badge.verdict} estimate={badge.estimate} />
+                              <ChevronRight size={15} className="src-m-chev" aria-hidden="true" />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+
                   <button
-                    key={group.key}
                     type="button"
-                    className={`split-nav__btn split-nav__btn--compact src-nav-btn${
-                      view === 'files' && activeGroup?.key === group.key ? ' is-active' : ''
-                    }`}
-                    aria-current={
-                      view === 'files' && activeGroup?.key === group.key ? 'true' : undefined
-                    }
-                    onClick={() => selectGroup(group)}
+                    className="src-m-utility-row"
+                    onClick={() => setMobileRulesOpen(true)}
                   >
-                    <span className="split-nav__label">
-                      <strong>{group.label}</strong>
+                    <span className="src-m-utility-row__left">
+                      <Sliders size={15} className="src-m-chev" aria-hidden="true" />
+                      <span>Rules &amp; browser storage</span>
                     </span>
-                    <span className="split-nav__right">
-                      <StatusDot tone={groupDotClass(group)} />
-                      <span>{group.entries.length}</span>
+                    <span className="src-m-utility-row__right">
+                      <span>{plural(totalRulesCount, 'rule')}</span>
+                      <ChevronRight size={15} aria-hidden="true" />
                     </span>
                   </button>
-                ))}
-                <div className="split-nav__sec">Browser data</div>
-                <button
-                  type="button"
-                  className={`split-nav__btn split-nav__btn--compact src-nav-btn${
-                    view === 'browser' ? ' is-active' : ''
-                  }`}
-                  aria-current={view === 'browser' ? 'true' : undefined}
-                  onClick={() => setView('browser')}
-                >
-                  <span className="split-nav__label">
-                    <strong>Rules &amp; storage</strong>
-                  </span>
-                  <span className="split-nav__right">
-                    <span>
-                      {(ownershipAnalysis.rememberedAccounts.length ?? 0) +
-                        (rules.merchantRules?.length ?? 0)}
-                    </span>
-                  </span>
-                </button>
-              </nav>
-            </aside>
-
-            {view === 'browser' ? (
-              <div className="tp-utility">
-                <StoredRulesPanel
-                  rules={rules}
-                  ownershipAnalysis={ownershipAnalysis}
-                  canonicalEvents={canonicalEvents}
-                  locked={locked || busy}
-                  {...(onForgetAccount ? { onForgetAccount } : {})}
-                  {...(onRemoveMerchantRule ? { onRemoveMerchantRule } : {})}
-                />
-                <StoragePanel
-                  status={storageStatus}
-                  persistedReports={persistedReports}
-                  persistedTransactions={persistedTransactions}
-                  unsavedReports={unsavedReports}
-                  {...(lastSavedAt !== undefined ? { lastSavedAt } : {})}
-                  hasRules={hasRules}
-                  busy={locked}
-                  onRequestClearAll={onRequestClearAll}
-                />
-              </div>
-            ) : activeGroup && activeEntry ? (
-              <>
-                <section className="sy-panel ct-table-panel tp-table">
-                  <header className="detail-head src-detail-head">
-                    <div>
-                      <h2
-                        id={
-                          activeGroup.kind === 'estimate'
-                            ? 'estimates-heading'
-                            : 'sources-table-heading'
-                        }
-                        tabIndex={-1}
-                      >
-                        {activeGroup.label}
-                      </h2>
-                      <p>
-                        {activeGroup.productTag} · {plural(activeGroup.entries.length, 'statement')}{' '}
-                        · newest first
-                      </p>
-                    </div>
-                  </header>
-                  <div className="ct-table-scroll">
-                    <table className="ct-table tp-table-grid">
-                      <thead>
-                        <tr>
-                          <th>Statement</th>
-                          <th className="num tp-col-closing">Closing</th>
-                          <th className="num tp-col-rows">Rows</th>
-                          <th className="tp-col-status">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {activeGroup.entries.map((entry) => {
-                          const active = activeEntry.key === entry.key;
-                          const estimate = isEstimateResult(entry.result);
-                          const balances = balanceSummary(entry.result.statements);
-                          return (
-                            <tr
-                              key={entry.key}
-                              className={`ct-row${active ? ' is-selected' : ''}`}
-                              onClick={() => selectEntry(activeGroup, entry)}
-                            >
-                              <td>
-                                <button
-                                  type="button"
-                                  className="src-rowbtn"
-                                  aria-pressed={active}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    selectEntry(activeGroup, entry);
-                                  }}
-                                >
-                                  <strong className="ct-file">{entry.result.fileName}</strong>
-                                  <span className="ct-sub">{entryMetaLine(entry)}</span>
-                                  {entry.duplicate && (
-                                    <span className="ct-sub src-dup-note">
-                                      This file has already been imported.
-                                    </span>
-                                  )}
-                                </button>
-                              </td>
-                              <td className="num mono tp-col-closing">
-                                {estimate ? 'Estimate' : (balances.closing ?? '—')}
-                              </td>
-                              <td className="num mono tp-col-rows">
-                                {countTransactions(entry.result)}
-                              </td>
-                              <td>
-                                <div className="src-status-cell">
-                                  <FileStatusBadge entry={entry} />
-                                  {(entry.saveState === 'unsaved' ||
-                                    entry.saveState === 'saving') && (
-                                    <SaveStateChip state={entry.saveState} />
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                </div>
+              ) : (
+                <div className="src-mobile-provider">
+                  <div className="src-m-drill-bar">
+                    <button
+                      type="button"
+                      className="src-m-back-btn"
+                      onClick={() => setMobileGroupKey(null)}
+                    >
+                      <ChevronLeft size={16} aria-hidden="true" />
+                      <span>Sources</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="src-m-add-btn"
+                      onClick={onOpenPicker}
+                      disabled={locked}
+                    >
+                      <UploadIcon />
+                      <span>Add PDF</span>
+                    </button>
                   </div>
-                </section>
-                <SourceInspector
-                  entry={activeEntry}
-                  locked={locked}
-                  {...(matchingAnalysis ? { matchingAnalysis } : {})}
-                  onInspectRaw={() => setRawDialogEntryKey(activeEntry.key)}
-                  onRequestDelete={onRequestDelete}
-                />
-                <RawRowsDialog
-                  open={rawDialogEntry !== null}
-                  entry={rawDialogEntry ?? activeEntry}
-                  locked={locked}
-                  {...(matchingAnalysis ? { matchingAnalysis } : {})}
-                  onClose={() => setRawDialogEntryKey(null)}
-                  {...(onOpenPage ? { onOpenPage } : {})}
-                />
-              </>
-            ) : null}
-          </div>
+
+                  <header className="src-m-prov-head">
+                    <h2
+                      id={
+                        mobileGroup.kind === 'estimate'
+                          ? 'estimates-heading'
+                          : 'sources-table-heading'
+                      }
+                      tabIndex={-1}
+                    >
+                      {mobileGroup.label}
+                    </h2>
+                    <p>{mobileGroup.productTag}</p>
+                  </header>
+
+                  {mobileGroup.kind !== 'rejected' && (
+                    <div className="src-m-summary">
+                      <div className="src-m-summary__stat">
+                        <span className="src-m-summary__label">Latest balance</span>
+                        <span className="src-m-summary__val">
+                          {mobileGroup.kind === 'estimate'
+                            ? 'Estimate'
+                            : (balanceSummary(mobileGroup.entries[0]?.result.statements ?? [])
+                                .closing ?? '—')}
+                        </span>
+                      </div>
+                      <div className="src-m-summary__stat src-m-summary__stat--end">
+                        <span className="src-m-summary__label">Statements</span>
+                        <span className="src-m-summary__val">{mobileGroup.entries.length}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <section className="src-m-section" aria-label={`${mobileGroup.label} statements`}>
+                    <div className="src-m-section__head">
+                      <span className="src-m-section__title">Statements</span>
+                      <span className="src-m-section__meta">Newest first</span>
+                    </div>
+                    <div className="sy-panel src-m-list">
+                      {mobileGroup.entries.map((entry) => {
+                        const estimate = isEstimateResult(entry.result);
+                        const balances = balanceSummary(entry.result.statements);
+                        return (
+                          <button
+                            key={entry.key}
+                            type="button"
+                            className="src-m-row"
+                            onClick={() => {
+                              setSelectedGroupKey(mobileGroup.key);
+                              setSelectedEntryKey(entry.key);
+                              setMobileSheetPage('audit');
+                              setMobileAuditOpen(true);
+                            }}
+                          >
+                            <span className="src-m-row__main">
+                              <strong className="src-m-row__title">{periodSummary(entry)}</strong>
+                              <span className="src-m-row__sub">
+                                {entry.result.fileName} ·{' '}
+                                {plural(countTransactions(entry.result), 'row')}
+                              </span>
+                              {entry.duplicate && (
+                                <span className="ct-sub src-dup-note">
+                                  This file has already been imported.
+                                </span>
+                              )}
+                            </span>
+                            <span className="src-m-row__right">
+                              <span className="src-m-row__amount">
+                                {estimate ? 'Estimate' : (balances.closing ?? '—')}
+                              </span>
+                              <FileStatusBadge entry={entry} />
+                              {(entry.saveState === 'unsaved' || entry.saveState === 'saving') && (
+                                <SaveStateChip state={entry.saveState} />
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                </div>
+              )}
+
+              <MobileAuditDrawer
+                open={mobileAuditOpen}
+                entry={activeEntry}
+                providerLabel={mobileGroup?.label ?? activeGroup?.label ?? 'Statement'}
+                page={mobileSheetPage}
+                locked={locked}
+                {...(matchingAnalysis ? { matchingAnalysis } : {})}
+                onPageChange={setMobileSheetPage}
+                onOpenChange={(open) => {
+                  setMobileAuditOpen(open);
+                  if (!open) setMobileSheetPage('audit');
+                }}
+                onRequestDelete={onRequestDelete}
+                {...(onOpenPage ? { onOpenPage } : {})}
+              />
+
+              <Drawer.Root
+                open={mobileRulesOpen}
+                onOpenChange={setMobileRulesOpen}
+                swipeDirection="down"
+              >
+                <Drawer.Portal>
+                  <Drawer.Backdrop className="src-drawer-backdrop" />
+                  <Drawer.Viewport className="src-drawer-viewport">
+                    <Drawer.Popup className="src-drawer-popup rk--sinyal">
+                      <div className="src-drawer-grabber" aria-hidden="true" />
+                      <header className="src-drawer-head">
+                        <div className="src-drawer-head__meta">
+                          <span className="sy-eyebrow">Browser data</span>
+                          <Drawer.Title className="src-drawer-title">
+                            Rules &amp; storage
+                          </Drawer.Title>
+                        </div>
+                        <Drawer.Close
+                          className="sy-icon-btn src-drawer-close"
+                          aria-label="Close rules and storage"
+                        >
+                          <CloseIcon size={16} />
+                        </Drawer.Close>
+                      </header>
+                      <Drawer.Content className="src-drawer-body src-drawer-rules-body">
+                        <StoredRulesPanel
+                          rules={rules}
+                          ownershipAnalysis={ownershipAnalysis}
+                          canonicalEvents={canonicalEvents}
+                          locked={locked || busy}
+                          {...(onForgetAccount ? { onForgetAccount } : {})}
+                          {...(onRemoveMerchantRule ? { onRemoveMerchantRule } : {})}
+                        />
+                        <StoragePanel
+                          status={storageStatus}
+                          persistedReports={persistedReports}
+                          persistedTransactions={persistedTransactions}
+                          unsavedReports={unsavedReports}
+                          {...(lastSavedAt !== undefined ? { lastSavedAt } : {})}
+                          hasRules={hasRules}
+                          busy={locked}
+                          onRequestClearAll={() => {
+                            setMobileRulesOpen(false);
+                            onRequestClearAll();
+                          }}
+                        />
+                      </Drawer.Content>
+                    </Drawer.Popup>
+                  </Drawer.Viewport>
+                </Drawer.Portal>
+              </Drawer.Root>
+            </>
+          ) : (
+            <div className="tp-layout">
+              <aside className="split-rail tp-rail src-rail">
+                <nav className="sy-panel split-nav" aria-label="Source providers">
+                  <div className="split-nav__sec">Providers</div>
+                  {groups.map((group) => (
+                    <button
+                      key={group.key}
+                      type="button"
+                      className={`split-nav__btn split-nav__btn--compact src-nav-btn${
+                        view === 'files' && activeGroup?.key === group.key ? ' is-active' : ''
+                      }`}
+                      aria-current={
+                        view === 'files' && activeGroup?.key === group.key ? 'true' : undefined
+                      }
+                      onClick={() => selectGroup(group)}
+                    >
+                      <span className="split-nav__label">
+                        <strong>{group.label}</strong>
+                      </span>
+                      <span className="split-nav__right">
+                        <StatusDot tone={groupDotClass(group)} />
+                        <span>{group.entries.length}</span>
+                      </span>
+                    </button>
+                  ))}
+                  <div className="split-nav__sec">Browser data</div>
+                  <button
+                    type="button"
+                    className={`split-nav__btn split-nav__btn--compact src-nav-btn${
+                      view === 'browser' ? ' is-active' : ''
+                    }`}
+                    aria-current={view === 'browser' ? 'true' : undefined}
+                    onClick={() => setView('browser')}
+                  >
+                    <span className="split-nav__label">
+                      <strong>Rules &amp; storage</strong>
+                    </span>
+                    <span className="split-nav__right">
+                      <span>
+                        {(ownershipAnalysis.rememberedAccounts.length ?? 0) +
+                          (rules.merchantRules?.length ?? 0)}
+                      </span>
+                    </span>
+                  </button>
+                </nav>
+              </aside>
+
+              {view === 'browser' ? (
+                <div className="tp-utility">
+                  <StoredRulesPanel
+                    rules={rules}
+                    ownershipAnalysis={ownershipAnalysis}
+                    canonicalEvents={canonicalEvents}
+                    locked={locked || busy}
+                    {...(onForgetAccount ? { onForgetAccount } : {})}
+                    {...(onRemoveMerchantRule ? { onRemoveMerchantRule } : {})}
+                  />
+                  <StoragePanel
+                    status={storageStatus}
+                    persistedReports={persistedReports}
+                    persistedTransactions={persistedTransactions}
+                    unsavedReports={unsavedReports}
+                    {...(lastSavedAt !== undefined ? { lastSavedAt } : {})}
+                    hasRules={hasRules}
+                    busy={locked}
+                    onRequestClearAll={onRequestClearAll}
+                  />
+                </div>
+              ) : activeGroup && activeEntry ? (
+                <>
+                  <section className="sy-panel ct-table-panel tp-table">
+                    <header className="detail-head src-detail-head">
+                      <div>
+                        <h2
+                          id={
+                            activeGroup.kind === 'estimate'
+                              ? 'estimates-heading'
+                              : 'sources-table-heading'
+                          }
+                          tabIndex={-1}
+                        >
+                          {activeGroup.label}
+                        </h2>
+                        <p>
+                          {activeGroup.productTag} ·{' '}
+                          {plural(activeGroup.entries.length, 'statement')} · newest first
+                        </p>
+                      </div>
+                    </header>
+                    <div className="ct-table-scroll">
+                      <table className="ct-table tp-table-grid">
+                        <thead>
+                          <tr>
+                            <th>Statement</th>
+                            <th className="num tp-col-closing">Closing</th>
+                            <th className="num tp-col-rows">Rows</th>
+                            <th className="tp-col-status">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {activeGroup.entries.map((entry) => {
+                            const active = activeEntry.key === entry.key;
+                            const estimate = isEstimateResult(entry.result);
+                            const balances = balanceSummary(entry.result.statements);
+                            return (
+                              <tr
+                                key={entry.key}
+                                className={`ct-row${active ? ' is-selected' : ''}`}
+                                onClick={() => selectEntry(activeGroup, entry)}
+                              >
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="src-rowbtn"
+                                    aria-pressed={active}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      selectEntry(activeGroup, entry);
+                                    }}
+                                  >
+                                    <strong className="ct-file">{entry.result.fileName}</strong>
+                                    <span className="ct-sub">{entryMetaLine(entry)}</span>
+                                    {entry.duplicate && (
+                                      <span className="ct-sub src-dup-note">
+                                        This file has already been imported.
+                                      </span>
+                                    )}
+                                  </button>
+                                </td>
+                                <td className="num mono tp-col-closing">
+                                  {estimate ? 'Estimate' : (balances.closing ?? '—')}
+                                </td>
+                                <td className="num mono tp-col-rows">
+                                  {countTransactions(entry.result)}
+                                </td>
+                                <td>
+                                  <div className="src-status-cell">
+                                    <FileStatusBadge entry={entry} />
+                                    {(entry.saveState === 'unsaved' ||
+                                      entry.saveState === 'saving') && (
+                                      <SaveStateChip state={entry.saveState} />
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                  <SourceInspector
+                    entry={activeEntry}
+                    locked={locked}
+                    {...(matchingAnalysis ? { matchingAnalysis } : {})}
+                    onInspectRaw={() => setRawDialogEntryKey(activeEntry.key)}
+                    onRequestDelete={onRequestDelete}
+                  />
+                  <RawRowsDialog
+                    open={rawDialogEntry !== null}
+                    entry={rawDialogEntry ?? activeEntry}
+                    locked={locked}
+                    {...(matchingAnalysis ? { matchingAnalysis } : {})}
+                    onClose={() => setRawDialogEntryKey(null)}
+                    {...(onOpenPage ? { onOpenPage } : {})}
+                  />
+                </>
+              ) : null}
+            </div>
+          )}
         </>
       )}
     </div>

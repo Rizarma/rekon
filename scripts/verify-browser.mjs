@@ -936,39 +936,53 @@ async function main() {
       'All transactions',
     );
     await mobilePage.locator('#transactions-mode-sources').click();
-    await mobilePage.waitForSelector('.tp-layout');
-    await assertNoHorizontalOverflow(mobilePage, 'Mobile Sources with data');
-    await assertNoGradients(mobilePage, 'Mobile Sources with data');
-    await assertContrast(mobilePage, 'Mobile Sources with data');
-    await assertTouchTargets(mobilePage, 'Mobile Sources with data', [
+    await mobilePage.waitForSelector('.src-mobile-root');
+    await assertNoHorizontalOverflow(mobilePage, 'Mobile Sources provider directory');
+    await assertNoGradients(mobilePage, 'Mobile Sources provider directory');
+    await assertContrast(mobilePage, 'Mobile Sources provider directory');
+    await assertTouchTargets(mobilePage, 'Mobile Sources provider directory', [
       '.sy-tx-import',
       '.sy-tab',
-      '.tp-rail .split-nav__btn',
-      '.ct-sidecar__foot .sy-btn',
+      '.src-m-row',
+      '.src-m-utility-row',
       '.sy-bottomnav__item',
     ]);
-    assert.equal(
-      await mobilePage.locator('.tp-table .tp-col-closing').first().isVisible(),
-      false,
-      'Closing column is hidden on mobile statement rows.',
-    );
-    await mobilePage.locator('.ct-sidecar__foot .sy-btn').first().click();
-    await mobilePage.waitForSelector('.raw-rows-dialog[open] .ledger-table');
-    await assertNoHorizontalOverflow(mobilePage, 'Mobile Sources raw rows dialog');
-    await assertNoGradients(mobilePage, 'Mobile Sources raw rows dialog');
-    await assertContrast(mobilePage, 'Mobile Sources raw rows dialog');
-    await assertTouchTargets(mobilePage, 'Mobile Sources raw rows dialog', [
-      '.raw-rows-dialog .source-page-btn',
-      '.raw-rows-dialog__close',
+    await mobilePage.locator('.src-mobile-root .src-m-row').first().click();
+    await mobilePage.waitForSelector('.src-mobile-provider');
+    await assertNoHorizontalOverflow(mobilePage, 'Mobile Sources provider detail');
+    await assertNoGradients(mobilePage, 'Mobile Sources provider detail');
+    await assertContrast(mobilePage, 'Mobile Sources provider detail');
+    await assertTouchTargets(mobilePage, 'Mobile Sources provider detail', [
+      '.src-m-back-btn',
+      '.src-m-add-btn',
+      '.src-m-row',
+      '.sy-bottomnav__item',
+    ]);
+    await mobilePage.locator('.src-mobile-provider .src-m-row').first().click();
+    await mobilePage.waitForSelector('.src-drawer-popup');
+    await assertNoHorizontalOverflow(mobilePage, 'Mobile Sources audit sheet');
+    await assertNoGradients(mobilePage, 'Mobile Sources audit sheet');
+    await assertContrast(mobilePage, 'Mobile Sources audit sheet');
+    await assertTouchTargets(mobilePage, 'Mobile Sources audit sheet', [
+      '.src-drawer-raw-btn',
+      '.src-drawer-delete-btn',
+      '.src-drawer-close',
+    ]);
+    await mobilePage.locator('.src-drawer-raw-btn').click();
+    await mobilePage.waitForSelector('.src-drawer-raw-body .ledger-table');
+    await assertNoHorizontalOverflow(mobilePage, 'Mobile Sources raw rows sheet');
+    await assertNoGradients(mobilePage, 'Mobile Sources raw rows sheet');
+    await assertContrast(mobilePage, 'Mobile Sources raw rows sheet');
+    await assertTouchTargets(mobilePage, 'Mobile Sources raw rows sheet', [
+      '.src-drawer-raw-body .source-page-btn',
+      '.src-drawer-close',
     ]);
     await mobilePage.screenshot({
       path: path.join(workDir, 'rekon-sources-mobile.png'),
       fullPage: false,
     });
     await mobilePage.keyboard.press('Escape');
-    await mobilePage.waitForFunction(
-      () => !document.querySelector('.raw-rows-dialog')?.hasAttribute('open'),
-    );
+    await mobilePage.waitForFunction(() => !document.querySelector('.src-drawer-popup'));
     assertCleanRuntime(mobile.tracker, mobile.cspViolations, origin, 'Mobile Sources');
     await mobile.context.close();
 
