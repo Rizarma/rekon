@@ -1,3 +1,5 @@
+import { Popover } from '@base-ui/react/popover';
+import { SlidersHorizontal } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -446,14 +448,12 @@ function NetCashFlowCard({
   return (
     <article className="hp-card hp-card--flow" aria-labelledby="home-flow-title">
       <div className="hp-flow__head">
-        <div>
-          <h2 id="home-flow-title" className="hp-flow__label">
-            Net cash flow <span aria-hidden="true">·</span>{' '}
-            <span className="home-period-label">{periodLabel}</span>
-          </h2>
-          <div className="hp-flow__num home-net-value" data-metric="net-cash-flow">
-            {formatSignedHomeMoney(netMinor, currency)}
-          </div>
+        <h2 id="home-flow-title" className="hp-flow__label">
+          Net cash flow <span aria-hidden="true">·</span>{' '}
+          <span className="home-period-label">{periodLabel}</span>
+        </h2>
+        <div className="hp-flow__num home-net-value" data-metric="net-cash-flow">
+          {formatSignedHomeMoney(netMinor, currency)}
         </div>
         <span className={`hp-flow__badge home-savings-rate${isDeficit ? ' is-neg' : ''}`}>
           {badge}
@@ -1005,6 +1005,8 @@ export function HomeView({
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [openAccountKey, setOpenAccountKey] = useState<string | null>(null);
+  const mobileFiltersButton = useRef<HTMLButtonElement>(null);
+  const filterControlsContainer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSelectedDay(null);
@@ -1019,6 +1021,7 @@ export function HomeView({
   const loading = storageStatus === 'loading';
   const unavailable = storageStatus === 'unavailable';
   const projectActive = filters.project !== 'semua';
+  const filtersActive = projectActive || filters.currency !== 'IDR';
   const projectLabel = filters.project === 'tanpa' ? 'No tag' : filters.project;
   const periodLabel = monthLabel(summary.month || filters.month);
   const shortMonth = shortMonthLabel(summary.month || filters.month);
@@ -1055,6 +1058,64 @@ export function HomeView({
     addReport: summary.provisionalReasons.some((reason) => reason.action === 'tambah-laporan'),
     viewSource: summary.provisionalReasons.some((reason) => reason.action === 'lihat-laporan'),
     review: summary.provisionalReasons.some((reason) => reason.action === 'buka-tinjauan'),
+  };
+
+  const renderFilters = (idPrefix: string) => (
+    <>
+      <label className="hp-toolbar__filter-label" htmlFor={`${idPrefix}-currency`}>
+        Currency
+      </label>
+      <span className="sy-select-wrap hp-toolbar__select">
+        <SySelect
+          id={`${idPrefix}-currency`}
+          value={filters.currency}
+          options={currencyOptions}
+          disabled={filterDisabled}
+          ariaLabel="Currency"
+          onChange={(currency) => onFiltersChange({ ...filters, currency })}
+        />
+      </span>
+      <label className="hp-toolbar__filter-label" htmlFor={`${idPrefix}-project`}>
+        Tag
+      </label>
+      <span className="sy-select-wrap hp-toolbar__select">
+        <SySelect
+          id={`${idPrefix}-project`}
+          className={projectActive ? 'is-filtered' : undefined}
+          value={filters.project}
+          options={projectOptions}
+          disabled={filterDisabled}
+          ariaLabel="Tag"
+          onChange={(project) => onFiltersChange({ ...filters, project })}
+          filterable
+          filterLabel="Filter tags"
+          emptyLabel="No matching tags"
+        />
+      </span>
+      {projectActive && (
+        <button
+          type="button"
+          className="hp-toolbar__clear"
+          onClick={() => {
+            onClearProjectFilter();
+            document.getElementById(`${idPrefix}-project`)?.focus();
+          }}
+          disabled={filterDisabled}
+        >
+          Clear tag filter
+        </button>
+      )}
+    </>
+  );
+
+  const focusCurrencyFilter = () => {
+    const trigger = mobileFiltersButton.current;
+    if (trigger?.getClientRects().length) {
+      trigger.focus();
+      trigger.click();
+      return;
+    }
+    document.getElementById('home-currency')?.focus();
   };
 
   return (
@@ -1141,41 +1202,33 @@ export function HomeView({
                 <ChevronRightIcon />
               </button>
             </div>
-            <div className="hp-toolbar__controls">
-              <span className="sy-select-wrap hp-toolbar__select">
-                <SySelect
-                  id="home-currency"
-                  value={filters.currency}
-                  options={currencyOptions}
-                  disabled={filterDisabled}
-                  ariaLabel="Currency"
-                  onChange={(currency) => onFiltersChange({ ...filters, currency })}
-                />
-              </span>
-              <span className="sy-select-wrap hp-toolbar__select">
-                <SySelect
-                  id="home-project"
-                  className={projectActive ? 'is-filtered' : undefined}
-                  value={filters.project}
-                  options={projectOptions}
-                  disabled={filterDisabled}
-                  ariaLabel="Tag"
-                  onChange={(project) => onFiltersChange({ ...filters, project })}
-                  filterable
-                  filterLabel="Filter tags"
-                  emptyLabel="No matching tags"
-                />
-              </span>
-              {projectActive && (
-                <button
-                  type="button"
-                  className="hp-toolbar__clear"
-                  onClick={onClearProjectFilter}
+            <div className="hp-toolbar__controls" ref={filterControlsContainer}>
+              <div className="hp-toolbar__desktop-filters">{renderFilters('home')}</div>
+              <Popover.Root>
+                <Popover.Trigger
+                  ref={mobileFiltersButton}
+                  className="hp-toolbar__filter"
+                  data-filtered={filtersActive ? true : undefined}
+                  aria-label={filtersActive ? 'Filters, active' : undefined}
                   disabled={filterDisabled}
                 >
-                  Clear tag filter
-                </button>
-              )}
+                  <SlidersHorizontal size={15} aria-hidden="true" />
+                  Filters
+                </Popover.Trigger>
+                <Popover.Portal container={filterControlsContainer}>
+                  <Popover.Positioner
+                    className="hp-filters-positioner"
+                    align="end"
+                    sideOffset={6}
+                    collisionPadding={12}
+                  >
+                    <Popover.Popup className="hp-filters-popup">
+                      <Popover.Title className="sr-only">Filters</Popover.Title>
+                      {renderFilters('home-mobile')}
+                    </Popover.Popup>
+                  </Popover.Positioner>
+                </Popover.Portal>
+              </Popover.Root>
               {summary.provisionalReasons.length > 0 && (
                 <ProvisionalDetails summary={summary} actions={reasonActions} />
               )}
@@ -1210,11 +1263,7 @@ export function HomeView({
                   </button>
                 )}
                 {filterOptions.currencies.length > 1 && (
-                  <button
-                    type="button"
-                    className="sy-btn"
-                    onClick={() => document.getElementById('home-currency')?.focus()}
-                  >
+                  <button type="button" className="sy-btn" onClick={focusCurrencyFilter}>
                     Change currency
                   </button>
                 )}
