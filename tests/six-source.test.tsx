@@ -1497,7 +1497,6 @@ describe('Verifikasi alur gabungan enam sumber sintetis (#15)', () => {
         filters={filters}
         filterOptions={options}
         storageStatus="ready"
-        internalTransferMinor={result.flow.metrics.internalTransferMinor}
         onFiltersChange={() => undefined}
         onClearProjectFilter={() => undefined}
       />,

@@ -31,7 +31,6 @@ export interface HomeViewProps {
   locked?: boolean;
   storageStatus?: StorageStatus;
   error?: string | null;
-  internalTransferMinor?: bigint;
   onFiltersChange: (next: FilterState) => void;
   onClearProjectFilter: () => void;
   onRetry?: () => void;
@@ -84,13 +83,6 @@ const CATEGORY_LABELS: Record<string, string> = {
   hiburan: 'Entertainment',
   'biaya-administrasi': 'Admin fees',
   lainnya: 'Other',
-};
-
-const INTEREST_LABELS: Record<string, string> = {
-  'interest-paid': 'Interest paid',
-  fees: 'Fees',
-  'interest-received': 'Interest received',
-  tax: 'Tax on interest',
 };
 
 function monthLabel(month: string | null | undefined): string {
@@ -309,56 +301,42 @@ function ChevronRightIcon() {
   );
 }
 
-function CheckIcon({ size = 14 }: { size?: number }) {
-  return (
-    <SvgIcon size={size} strokeWidth={2.2}>
-      <path d="m5 12.5 4.2 4.2L19 7" />
-    </SvgIcon>
-  );
-}
-
-type WeekendPosition = 'none' | 'sat' | 'sun' | 'single';
-
 interface ChartDay extends MonthlyDailyCashFlow {
   dow: number;
   dowLabel: string;
   dowShort: string;
-  isWeekend: boolean;
-  weekendPosition: WeekendPosition;
 }
 
-/** Melengkapi mutasi harian dengan hari kalender, nama hari, dan posisi akhir pekan. */
+/** Melengkapi mutasi harian dengan nama dan singkatan hari. */
 function buildChartDays(summary: MonthlySummaryVM): ChartDay[] {
   const match = /^(\d{4})-(\d{2})$/.exec(summary.month);
   const daily = summary.cashFlow.daily;
   if (!match || daily.length === 0) return [];
   const year = Number(match[1]);
   const monthIndex = Number(match[2]) - 1;
-  const dowByDay = new Map(
-    daily.map((item) => [item.day, new Date(Date.UTC(year, monthIndex, item.day)).getUTCDay()]),
-  );
-  const isWeekendDay = (dayNumber: number): boolean => {
-    const dow = dowByDay.get(dayNumber);
-    return dow === 0 || dow === 6;
-  };
   return daily.map((item) => {
-    const dow = dowByDay.get(item.day) ?? 0;
-    const isWeekend = dow === 0 || dow === 6;
-    let weekendPosition: WeekendPosition = 'none';
-    if (isWeekend) {
-      if (dow === 6 && isWeekendDay(item.day + 1)) weekendPosition = 'sat';
-      else if (dow === 0 && isWeekendDay(item.day - 1)) weekendPosition = 'sun';
-      else weekendPosition = 'single';
-    }
+    const dow = new Date(Date.UTC(year, monthIndex, item.day)).getUTCDay();
     return {
       ...item,
       dow,
       dowLabel: WEEKDAYS_LABEL[dow] ?? '',
       dowShort: WEEKDAYS_SHORT[dow] ?? '',
-      isWeekend,
-      weekendPosition,
     };
   });
+}
+
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+
+  return matches;
 }
 
 /** Hari dengan arus kas terbesar menjadi titik awal pinned strip; seri memilih hari lebih awal. */
@@ -491,6 +469,8 @@ function DailyCashFlowCard({
   onSelectDay: (day: number) => void;
   onTransactionLink?: (kind: HomeTransactionKind) => void;
 }) {
+  const isDesktop = useMediaQuery('(min-width: 821px)');
+  const chartCardRef = useRef<HTMLElement>(null);
   const isCount = metric === 'count';
   const totalTransactions = days.reduce((sum, day) => sum + day.inflowCount + day.outflowCount, 0);
   const maxInMinor = days.reduce((max, day) => (day.inflowMinor > max ? day.inflowMinor : max), 0n);
@@ -520,7 +500,7 @@ function DailyCashFlowCard({
   };
 
   return (
-    <section className="hp-card" aria-labelledby="home-daily-title">
+    <section ref={chartCardRef} className="hp-card" aria-labelledby="home-daily-title">
       <div className="hp-card__head">
         <h2 id="home-daily-title">Daily cash flow</h2>
         <div className="hp-toggle" role="group" aria-label="Daily chart metric">
@@ -571,22 +551,10 @@ function DailyCashFlowCard({
                     const inHeight = percentageHeight(inValue, maxIn, 12);
                     const outHeight = percentageHeight(outValue, maxOut, 10);
                     const delay = Math.min(index * 6, 140);
-                    return (
-                      <button
-                        key={day.day}
-                        type="button"
-                        className="hp-day"
-                        data-day={day.day}
-                        data-weekend={String(day.isWeekend)}
-                        data-we-pos={day.weekendPosition}
-                        data-selected={String(selected)}
-                        tabIndex={selected ? 0 : -1}
-                        aria-pressed={selected}
-                        aria-label={`${day.dowLabel}, ${shortMonth} ${day.day}${day.isWeekend ? ', weekend' : ''}: Cash in ${formatHomeMoney(day.inflowMinor, currency)} (${plural(day.inflowCount, 'transaction')}), Cash out ${formatHomeMoney(day.outflowMinor, currency)} (${plural(day.outflowCount, 'transaction')})`}
-                        onClick={() => onSelectDay(day.day)}
-                        onFocus={() => onSelectDay(day.day)}
-                        onPointerEnter={() => onSelectDay(day.day)}
-                      >
+                    const dayLabel = `${day.dowLabel}, ${shortMonth} ${day.day}`;
+                    const dayAriaLabel = `${dayLabel}: Cash in ${formatHomeMoney(day.inflowMinor, currency)} (${plural(day.inflowCount, 'transaction')}), Cash out ${formatHomeMoney(day.outflowMinor, currency)} (${plural(day.outflowCount, 'transaction')})`;
+                    const dayBars = (
+                      <>
                         <span className="hp-day__stage" aria-hidden="true">
                           <span className="hp-day__half hp-day__half--in">
                             {inHeight > 0 && (
@@ -617,7 +585,86 @@ function DailyCashFlowCard({
                           <span className="hp-day__num">{day.day}</span>
                           <span className="hp-day__dow">{day.dowShort}</span>
                         </span>
-                      </button>
+                      </>
+                    );
+                    const dayProps = {
+                      className: 'hp-day',
+                      'data-day': day.day,
+                      'data-selected': String(selected),
+                      tabIndex: selected ? 0 : -1,
+                      'aria-pressed': selected,
+                      'aria-label': dayAriaLabel,
+                      onClick: () => onSelectDay(day.day),
+                      onFocus: () => onSelectDay(day.day),
+                      onPointerEnter: () => onSelectDay(day.day),
+                    };
+
+                    if (!isDesktop) {
+                      return (
+                        <button key={day.day} type="button" {...dayProps}>
+                          {dayBars}
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <Popover.Root key={day.day}>
+                        <Popover.Trigger openOnHover delay={120} closeDelay={120} {...dayProps}>
+                          {dayBars}
+                        </Popover.Trigger>
+                        <Popover.Portal container={chartCardRef}>
+                          <Popover.Positioner
+                            className="hp-day-pop__positioner"
+                            side="top"
+                            align="center"
+                            sideOffset={8}
+                            collisionPadding={12}
+                          >
+                            <Popover.Popup className="hp-day-pop">
+                              <Popover.Title className="hp-day-pop__title">
+                                {dayLabel}
+                              </Popover.Title>
+                              <dl className="hp-day-pop__stats">
+                                <div>
+                                  <dt>
+                                    In{' '}
+                                    <span className="hp-day-pop__count">{day.inflowCount} tx</span>
+                                  </dt>
+                                  <dd className="is-in">
+                                    {formatHomeMoney(day.inflowMinor, currency)}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt>
+                                    Out{' '}
+                                    <span className="hp-day-pop__count">{day.outflowCount} tx</span>
+                                  </dt>
+                                  <dd>{formatHomeMoney(day.outflowMinor, currency)}</dd>
+                                </div>
+                                <div>
+                                  <dt>Net</dt>
+                                  <dd>
+                                    {formatSignedHomeMoney(
+                                      day.inflowMinor - day.outflowMinor,
+                                      currency,
+                                    )}
+                                  </dd>
+                                </div>
+                              </dl>
+                              <a
+                                className="hp-action hp-day-pop__action"
+                                href="transactions"
+                                onClick={() => onTransactionLink?.('semua')}
+                              >
+                                View day{' '}
+                                <span className="hp-action__arrow" aria-hidden="true">
+                                  →
+                                </span>
+                              </a>
+                            </Popover.Popup>
+                          </Popover.Positioner>
+                        </Popover.Portal>
+                      </Popover.Root>
                     );
                   })}
                 </div>
@@ -628,7 +675,6 @@ function DailyCashFlowCard({
           <div className="hp-pin">
             <span className="hp-pin__day">
               {activeDay.dowLabel}, {shortMonth} {activeDay.day}
-              {activeDay.isWeekend && <span className="hp-we-tag">Weekend</span>}
             </span>
             <div className="hp-pin__stats">
               <div className="hp-pin__stat">
@@ -774,186 +820,6 @@ function SpendingCard({
   );
 }
 
-function AuditRail({
-  summary,
-  currency,
-  internalTransferMinor,
-  openAccountKey,
-  onToggleAccount,
-  onTransactionLink,
-}: {
-  summary: MonthlySummaryVM;
-  currency: string;
-  internalTransferMinor: bigint;
-  openAccountKey: string | null;
-  onToggleAccount: (accountKey: string) => void;
-  onTransactionLink?: (kind: HomeTransactionKind) => void;
-}) {
-  const { untracked, withdrawal, cashFlow, interestFee } = summary;
-
-  return (
-    <aside className="hp-rail" aria-label="Accounts and reconciliation">
-      <div className="hp-rail__group">
-        <div className="hp-rail__eyebrow">
-          <span>Needs attention</span>
-        </div>
-        {untracked.totalMinor > 0n ? (
-          <a
-            className="hp-attention"
-            href="transactions"
-            onClick={() => onTransactionLink?.('dana-belum-terlacak')}
-          >
-            <span className="hp-attention__label">
-              <strong>Untracked funds</strong>
-              <span>
-                {plural(untracked.transactionCount, 'transaction')} without spending details
-              </span>
-            </span>
-            <span className="hp-attention__val">
-              {formatHomeMoney(untracked.totalMinor, currency)}
-            </span>
-          </a>
-        ) : (
-          <div className="hp-clear">
-            <span className="hp-clear__mark" aria-hidden="true">
-              <CheckIcon />
-            </span>
-            <span className="hp-clear__label">
-              <strong>All clear</strong>
-              <span>No untracked funds this month</span>
-            </span>
-          </div>
-        )}
-      </div>
-
-      <div className="hp-rail__group">
-        <div className="hp-rail__eyebrow">
-          <span>By account</span>
-          {cashFlow.accounts.length > 0 && <span>Click for in/out</span>}
-        </div>
-        {cashFlow.accounts.length === 0 ? (
-          <p className="hp-rail__empty">No cash movement this month.</p>
-        ) : (
-          <ul className="hp-acc-list">
-            {cashFlow.accounts.map((account) => {
-              const open = openAccountKey === account.accountKey;
-              return (
-                <li key={account.accountKey}>
-                  <button
-                    type="button"
-                    className="hp-acc"
-                    aria-expanded={open}
-                    onClick={() => onToggleAccount(account.accountKey)}
-                  >
-                    <span className="hp-acc__top">
-                      <span className="hp-acc__name">
-                        {account.label}
-                        {account.isCard && <span className="hp-chip">Card</span>}
-                      </span>
-                      <span className="hp-acc__net">
-                        {formatSignedHomeMoney(account.netMinor, currency)}
-                      </span>
-                    </span>
-                    <span className="hp-acc__detail">
-                      <span>In {formatHomeMoney(account.inflowMinor, currency)}</span>
-                      <span>Out {formatHomeMoney(account.outflowMinor, currency)}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      <div className="hp-rail__group">
-        <div className="hp-rail__eyebrow">
-          <span>Outside spending</span>
-        </div>
-        <ul className="hp-kv">
-          <li>
-            <a
-              className="hp-kv__row"
-              href="transactions"
-              onClick={() => onTransactionLink?.('transfer-internal')}
-            >
-              <span>Internal transfers</span>
-              <strong>{formatHomeMoney(internalTransferMinor, currency)}</strong>
-              <span className="hp-kv__arrow" aria-hidden="true">
-                →
-              </span>
-            </a>
-          </li>
-          <li>
-            <a
-              className="hp-kv__row"
-              href="transactions"
-              onClick={() => onTransactionLink?.('penarikan-tunai')}
-            >
-              <span>Cash withdrawals</span>
-              <strong>{formatHomeMoney(withdrawal.totalMinor, currency)}</strong>
-              <span className="hp-kv__arrow" aria-hidden="true">
-                →
-              </span>
-            </a>
-          </li>
-          <li>
-            <a
-              className="hp-kv__row"
-              href="transactions"
-              onClick={() => onTransactionLink?.('pelunasan-pokok')}
-            >
-              <span>Card principal</span>
-              <strong>{formatHomeMoney(cashFlow.principalRepaymentMinor, currency)}</strong>
-              <span className="hp-kv__arrow" aria-hidden="true">
-                →
-              </span>
-            </a>
-          </li>
-        </ul>
-        <p className="hp-rail__note">
-          Not counted as Spending. Cash withdrawals and card principal count as Cash out when paid;
-          internal transfers are excluded from cash flow.
-        </p>
-      </div>
-
-      <div className="hp-rail__group">
-        <div className="hp-rail__eyebrow">
-          <span>Interest &amp; fees</span>
-        </div>
-        {interestFee.rows.length === 0 ? (
-          <p className="hp-rail__empty">No interest or fees this month.</p>
-        ) : (
-          <ul className="hp-kv">
-            {interestFee.rows.map((row) => (
-              <li key={row.kind} className="hp-kv__row hp-kv__row--static">
-                <span>{INTEREST_LABELS[row.kind] ?? row.label}</span>
-                <strong className={row.direction === 'in' ? 'is-in' : 'is-out'}>
-                  {row.direction === 'in' ? '+' : '-'}
-                  {formatHomeMoney(row.amountMinor, currency)}
-                </strong>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="hp-rail__note">
-          Outgoing amounts are already in Spending and Cash out; incoming interest adds to Cash in.
-        </p>
-        <a
-          className="hp-action hp-rail__action"
-          href="transactions"
-          onClick={() => onTransactionLink?.('bunga-biaya')}
-        >
-          View interest &amp; fees{' '}
-          <span className="hp-action__arrow" aria-hidden="true">
-            →
-          </span>
-        </a>
-      </div>
-    </aside>
-  );
-}
-
 /** Home Sinyal v2: ringkasan arus kas dan pengeluaran bulanan dalam UI Inggris yang datar. */
 export function HomeView({
   hasReports,
@@ -963,7 +829,6 @@ export function HomeView({
   locked = false,
   storageStatus = 'ready',
   error = null,
-  internalTransferMinor = 0n,
   onFiltersChange,
   onClearProjectFilter,
   onRetry,
@@ -972,13 +837,11 @@ export function HomeView({
   const [metric, setMetric] = useState<ChartMetric>('value');
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [showAllCategories, setShowAllCategories] = useState(false);
-  const [openAccountKey, setOpenAccountKey] = useState<string | null>(null);
   const mobileFiltersButton = useRef<HTMLButtonElement>(null);
   const filterControlsContainer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSelectedDay(null);
-    setOpenAccountKey(null);
     setShowAllCategories(false);
   }, [summary.month, summary.currency]);
 
@@ -1261,6 +1124,8 @@ export function HomeView({
                     onSelectDay={setSelectedDay}
                     onTransactionLink={onTransactionLink}
                   />
+                </div>
+                <div className="hp-side">
                   <SpendingCard
                     summary={summary}
                     currency={currency}
@@ -1275,16 +1140,6 @@ export function HomeView({
                     onTransactionLink={onTransactionLink}
                   />
                 </div>
-                <AuditRail
-                  summary={summary}
-                  currency={currency}
-                  internalTransferMinor={internalTransferMinor}
-                  openAccountKey={openAccountKey}
-                  onToggleAccount={(accountKey) =>
-                    setOpenAccountKey((current) => (current === accountKey ? null : accountKey))
-                  }
-                  onTransactionLink={onTransactionLink}
-                />
               </div>
             </>
           )}

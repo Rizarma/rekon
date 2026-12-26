@@ -2521,7 +2521,6 @@ export default function App() {
           filterOptions={filterOptions}
           locked={locked || busyDecision !== null}
           storageStatus={storageStatus}
-          internalTransferMinor={flowMap.metrics.internalTransferMinor}
           onFiltersChange={setFilters}
           onClearProjectFilter={() => setFilters((previous) => ({ ...previous, project: 'semua' }))}
           onTransactionLink={goToTransaksiWithKind}
