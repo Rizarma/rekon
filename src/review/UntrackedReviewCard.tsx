@@ -79,12 +79,14 @@ export function UntrackedReviewCard({
     >
       <div className="transfer-card-canvas">
         <header className="transfer-card-record">
-          <p className="transfer-group-eyebrow is-untracked">{copy.eyebrow}</p>
-          <div className="transfer-facts-head">
-            <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
+          <div className="transfer-record-top">
+            <p className="transfer-group-eyebrow is-untracked">{copy.eyebrow}</p>
             <span className="transfer-import-tag" title="This movement still needs a marking.">
               Undecided
             </span>
+          </div>
+          <div className="transfer-facts-head">
+            <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
           </div>
           <p className="transfer-date">
             {formatDisplayDate(candidate.event.date)} · From{' '}

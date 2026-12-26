@@ -154,17 +154,21 @@ export function TransferReviewCard({
     >
       <div className="transfer-card-canvas">
         <header className="transfer-card-record">
-          <p className={['transfer-group-eyebrow', copy.eyebrowModifier].filter(Boolean).join(' ')}>
-            {copy.eyebrow}
-          </p>
-          <div className="transfer-facts-head">
-            <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
+          <div className="transfer-record-top">
+            <p
+              className={['transfer-group-eyebrow', copy.eyebrowModifier].filter(Boolean).join(' ')}
+            >
+              {copy.eyebrow}
+            </p>
             <span
               className="transfer-import-tag"
               title="No matching incoming transfer was found in your imported reports."
             >
               No matching credit
             </span>
+          </div>
+          <div className="transfer-facts-head">
+            <p className="transfer-amount">{formatUnsignedMoney(candidate.event.amount)}</p>
           </div>
           {descriptionShowsDestination ? (
             <>

@@ -437,6 +437,7 @@ export function TransaksiView({
             }}
             {...(events.length > 0 && filtered.length > 0
               ? {
+                  extraFilterActive: kindFilter !== 'semua',
                   extraFilter: (
                     <div className="sy-kind-control">
                       <span className="sy-select-wrap">
