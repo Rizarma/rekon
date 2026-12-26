@@ -301,7 +301,7 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(october).toContain('Rp500,000.00');
     expect(october).toContain('Food &amp; dining');
     expect(october).toMatch(/Cash out<\/dt><dd[^>]*>Rp0\.00<\/dd>/);
-    expect(october).toContain('No cash flow');
+    expect(october).toMatch(/data-metric="net-cash-flow">Rp0\.00<\/div>/);
     expect(october).toContain('0 tx in Oct');
 
     const november = renderHome(buildHomeData(reports, { month: '2026-11' }));
@@ -309,7 +309,7 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     expect(november).toContain('-Rp500,000.00');
     expect(november).toMatch(/Cash out<\/dt><dd[^>]*>Rp500,000\.00<\/dd>/);
     expect(november).toContain('Rp500,000.00');
-    expect(november).toContain('No cash in');
+    expect(november).toMatch(/data-metric="net-cash-flow">-Rp500,000\.00<\/div>/);
     expect(november).toContain('No categorized Spending this month.');
   });
 
@@ -373,8 +373,7 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
     ]) {
       expect(html).not.toContain(oldLabel);
     }
-    expect(html.match(/class="hp-flow__badge home-savings-rate"/g)?.length).toBe(1);
-    expect(html).toContain('97% saved');
+    expect(html).not.toMatch(/\d+% saved/);
     expect(html).toMatch(
       /<dl class="hp-eq">[\s\S]*Cash in[\s\S]*Cash out[\s\S]*Spending[\s\S]*<\/dl>/,
     );

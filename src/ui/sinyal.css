@@ -1197,12 +1197,6 @@ body.sinyal-mode {
 
 /* Net cash flow card */
 
-.hp-flow__head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 16px;
-}
-
 .hp-flow__label {
   margin: 0;
   color: var(--sy-faint);
@@ -1215,7 +1209,6 @@ body.sinyal-mode {
 }
 
 .hp-flow__num {
-  grid-column: 1;
   margin-top: 7px;
   color: var(--sy-text);
   font-size: clamp(32px, 3.8vw, 44px);
@@ -1224,30 +1217,6 @@ body.sinyal-mode {
   letter-spacing: -0.045em;
   line-height: 1;
   white-space: nowrap;
-}
-
-.hp-flow__badge {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: start;
-  justify-self: end;
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background-color: var(--sy-accent-dim);
-  color: var(--sy-accent);
-  font-family: var(--sy-mono);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-
-.hp-flow__badge.is-neg {
-  background-color: var(--sy-coral-dim);
-  color: var(--sy-coral);
 }
 
 .hp-flowbar {
@@ -2131,12 +2100,6 @@ body.sinyal-mode {
     padding: 16px 14px 14px;
   }
 
-  .hp-flow__head {
-    grid-template-columns: minmax(0, 1fr) fit-content(45%);
-    align-items: center;
-    gap: 8px;
-  }
-
   .hp-flow__label {
     display: flex;
     flex-wrap: wrap;
@@ -2147,16 +2110,8 @@ body.sinyal-mode {
     display: none;
   }
 
-  .hp-flow__badge {
-    grid-row: 1;
-    align-self: center;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
   .hp-flow__num {
-    grid-column: 1 / -1;
-    margin-top: 0;
+    margin-top: 8px;
     font-size: clamp(26px, 8.5vw, 38px);
     white-space: normal;
     overflow-wrap: anywhere;

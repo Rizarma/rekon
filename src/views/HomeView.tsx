@@ -118,12 +118,6 @@ function formatSignedHomeMoney(minor: bigint, currency: string): string {
   return minor > 0n ? `+${formatHomeMoney(minor, currency)}` : formatHomeMoney(minor, currency);
 }
 
-function savingsRate(summary: MonthlySummaryVM): number | null {
-  const inflow = summary.cashFlow.combined.inflowMinor;
-  if (inflow <= 0n) return null;
-  return Math.round((Number(summary.cashFlow.combined.netMinor) / Number(inflow)) * 100);
-}
-
 function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
@@ -389,31 +383,17 @@ function NetCashFlowCard({
   periodLabel: string;
 }) {
   const { inflowMinor, outflowMinor, netMinor } = summary.cashFlow.combined;
-  const rate = savingsRate(summary);
   const isDeficit = netMinor < 0n;
-  const badge =
-    rate === null
-      ? netMinor < 0n
-        ? 'No cash in'
-        : 'No cash flow'
-      : isDeficit
-        ? `${Math.abs(rate)}% deficit`
-        : `${rate}% saved`;
   const shares = flowBarShares(inflowMinor, outflowMinor);
 
   return (
     <article className="hp-card hp-card--flow" aria-labelledby="home-flow-title">
-      <div className="hp-flow__head">
-        <h2 id="home-flow-title" className="hp-flow__label">
-          Net cash flow <span aria-hidden="true">·</span>{' '}
-          <span className="home-period-label">{periodLabel}</span>
-        </h2>
-        <div className="hp-flow__num home-net-value" data-metric="net-cash-flow">
-          {formatSignedHomeMoney(netMinor, currency)}
-        </div>
-        <span className={`hp-flow__badge home-savings-rate${isDeficit ? ' is-neg' : ''}`}>
-          {badge}
-        </span>
+      <h2 id="home-flow-title" className="hp-flow__label">
+        Net cash flow <span aria-hidden="true">·</span>{' '}
+        <span className="home-period-label">{periodLabel}</span>
+      </h2>
+      <div className="hp-flow__num home-net-value" data-metric="net-cash-flow">
+        {formatSignedHomeMoney(netMinor, currency)}
       </div>
 
       <div className="hp-flowbar" aria-hidden="true">
