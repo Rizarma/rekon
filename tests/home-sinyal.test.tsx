@@ -344,7 +344,7 @@ describe('Home Sinyal v2 #18: ringkasan arus kas dan pengeluaran bulanan', () =>
       'Cash in',
       'Cash out',
       'Daily cash flow',
-      'Value (In / Out)',
+      'Amount',
       'Tx count',
       'Spending',
       'Spending breakdown',
@@ -416,7 +416,7 @@ describe('Home Sinyal v2 #19: filter mata uang, proyek, dan tiga empty state', (
     expect(html).toContain('Food &amp; dining');
     expect(html).toMatch(/Cash in<\/dt><dd[^>]*>USD 0\.00<\/dd>/);
     expect(html).toMatch(/Cash out<\/dt><dd[^>]*>USD 1,250\.00<\/dd>/);
-    expect(html).toContain('class="hp-yaxis__bottom">−USD 1k</span>');
+    expect(html).not.toContain('hp-yaxis');
     expect(html).not.toContain('Rp');
   });
 
@@ -806,7 +806,7 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
 });
 
 describe('Home Sinyal v2 #21: grafik kalender arus kas harian', () => {
-  it('merender 31 hari Desember dengan tanggal dan nama hari, penanda akhir pekan, serta tick sumbu-Y', () => {
+  it('merender 31 hari Desember dengan tanggal dan nama hari serta penanda akhir pekan tanpa sumbu-Y', () => {
     const data = buildHomeData(twoMonthReports());
     const html = renderHome(data, { internalTransferMinor: BigInt(rp(500_000)) });
 
@@ -827,17 +827,25 @@ describe('Home Sinyal v2 #21: grafik kalender arus kas harian', () => {
     );
     // Akhir pekan Desember 2026: 5-6, 12-13, 19-20, 26-27.
     expect(html.match(/data-weekend="true"/g)?.length).toBe(8);
-    expect(html).toContain(
-      '<span class="hp-yaxis__top">+Rp8M</span><span class="hp-yaxis__zero">0</span><span class="hp-yaxis__bottom">−Rp200k</span>',
-    );
+    expect(html).not.toContain('hp-yaxis');
     expect(html).toContain('6 tx in Dec');
-    expect(html).toContain('Sat–Sun');
+    expect(html).not.toContain('Sat–Sun');
+    expect(html).toContain(
+      '<span class="hp-legend__item"><span class="hp-swatch hp-swatch--in" aria-hidden="true"></span>In</span>',
+    );
+    expect(html).toContain(
+      '<span class="hp-legend__item"><span class="hp-swatch hp-swatch--out" aria-hidden="true"></span>Out</span>',
+    );
     // Hari dengan arus kas terverifikasi terbesar menjadi pinned day default (1 Des).
     expect(html).toContain('<span class="hp-pin__day">Tue, Dec 1</span>');
-    expect(html).toContain('class="hp-pin__in">Rp8,000,000.00</strong> (1)');
-    expect(html).toContain('Net <strong>+Rp8,000,000.00</strong>');
+    expect(html).toContain(
+      '<span class="hp-pin__label">In <span class="hp-pin__count">1 tx</span></span><strong class="hp-pin__in">Rp8,000,000.00</strong>',
+    );
+    expect(html).toContain(
+      '<span class="hp-pin__label">Net</span><strong>+Rp8,000,000.00</strong>',
+    );
     expect(html).toContain('aria-label="Daily chart metric"');
-    expect(html).toContain('<button type="button" aria-pressed="true">Value (In / Out)</button>');
+    expect(html).toContain('<button type="button" aria-pressed="true">Amount</button>');
     expect(html).toContain('<button type="button" aria-pressed="false">Tx count</button>');
   });
 
@@ -853,16 +861,14 @@ describe('Home Sinyal v2 #21: grafik kalender arus kas harian', () => {
       '<span class="hp-day__num">1</span><span class="hp-day__dow">sun</span>',
     );
     expect(html.match(/data-weekend="true"/g)?.length).toBe(9);
-    expect(html).toContain('class="hp-yaxis__top">+Rp5M</span>');
-    expect(html).toContain('class="hp-yaxis__bottom">−Rp30k</span>');
+    expect(html).not.toContain('hp-yaxis');
   });
 
-  it('tidak menghitung pembelian kartu sebagai Cash out harian dan menampilkan tick nol bila tidak ada arus', () => {
+  it('tidak menghitung pembelian kartu sebagai Cash out harian dan tidak menampilkan sumbu-Y', () => {
     const october = renderHome(buildHomeData(cardReports(), { month: '2026-10' }));
 
     expect(october.match(/class="hp-day"/g)?.length).toBe(31);
-    expect(october).toContain('class="hp-yaxis__top">+Rp0</span>');
-    expect(october).toContain('class="hp-yaxis__bottom">−Rp0</span>');
+    expect(october).not.toContain('hp-yaxis');
     expect(october).toContain('0 tx in Oct');
     expect(october).toContain('<span class="hp-pin__day">Thu, Oct 1</span>');
   });

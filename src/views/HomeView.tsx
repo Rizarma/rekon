@@ -126,28 +126,6 @@ function formatSignedHomeMoney(minor: bigint, currency: string): string {
   return minor > 0n ? `+${formatHomeMoney(minor, currency)}` : formatHomeMoney(minor, currency);
 }
 
-/** Ringkasan padat untuk tick sumbu-Y grafik harian, mis. Rp16.5M atau USD 1k. */
-function formatCompactHomeMoney(minor: bigint, currency: string): string {
-  const code = currency.trim().toUpperCase();
-  const digits = code === 'JPY' || code === 'KRW' ? 0 : 2;
-  const unit = 10n ** BigInt(digits);
-  const negative = minor < 0n;
-  const abs = negative ? -minor : minor;
-  const prefix = code === 'IDR' ? 'Rp' : `${code} `;
-  const sign = negative ? '-' : '';
-  const tenths = (abs * 10n) / unit;
-  if (tenths >= 10_000_000n) {
-    const wholeMillions = tenths / 10_000_000n;
-    const tenthMillions = (tenths / 1_000_000n) % 10n;
-    return `${sign}${prefix}${wholeMillions}${tenthMillions === 0n ? '' : `.${tenthMillions}`}M`;
-  }
-  if (tenths >= 10_000n) {
-    const thousands = (tenths + 5_000n) / 10_000n;
-    return `${sign}${prefix}${thousands >= 1_000n ? '1M' : `${thousands}k`}`;
-  }
-  return `${sign}${prefix}${abs / unit}`;
-}
-
 function savingsRate(summary: MonthlySummaryVM): number | null {
   const inflow = summary.cashFlow.combined.inflowMinor;
   if (inflow <= 0n) return null;
@@ -522,8 +500,6 @@ function DailyCashFlowCard({
   );
   const maxInCount = days.reduce((max, day) => Math.max(max, day.inflowCount), 0);
   const maxOutCount = days.reduce((max, day) => Math.max(max, day.outflowCount), 0);
-  const yTop = isCount ? `+${maxInCount}` : `+${formatCompactHomeMoney(maxInMinor, currency)}`;
-  const yBottom = isCount ? `−${maxOutCount}` : `−${formatCompactHomeMoney(maxOutMinor, currency)}`;
   const maxIn = isCount ? maxInCount : maxInMinor;
   const maxOut = isCount ? maxOutCount : maxOutMinor;
 
@@ -549,7 +525,7 @@ function DailyCashFlowCard({
         <h2 id="home-daily-title">Daily cash flow</h2>
         <div className="hp-toggle" role="group" aria-label="Daily chart metric">
           <button type="button" aria-pressed={!isCount} onClick={() => onMetricChange('value')}>
-            Value (In / Out)
+            Amount
           </button>
           <button type="button" aria-pressed={isCount} onClick={() => onMetricChange('count')}>
             Tx count
@@ -566,15 +542,11 @@ function DailyCashFlowCard({
               <div className="hp-legend">
                 <span className="hp-legend__item">
                   <span className="hp-swatch hp-swatch--in" aria-hidden="true" />
-                  {isCount ? 'In tx (up)' : 'Cash in (up)'}
+                  In
                 </span>
                 <span className="hp-legend__item">
                   <span className="hp-swatch hp-swatch--out" aria-hidden="true" />
-                  {isCount ? 'Out tx (down)' : 'Cash out (down)'}
-                </span>
-                <span className="hp-legend__item">
-                  <span className="hp-swatch hp-swatch--weekend" aria-hidden="true" />
-                  Sat–Sun
+                  Out
                 </span>
               </div>
               <span className="hp-chart__total">
@@ -582,107 +554,103 @@ function DailyCashFlowCard({
               </span>
             </div>
 
-            <div className="hp-chart__wrap">
-              <div className="hp-yaxis" aria-hidden="true">
-                <span className="hp-yaxis__top">{yTop}</span>
-                <span className="hp-yaxis__zero">0</span>
-                <span className="hp-yaxis__bottom">{yBottom}</span>
-              </div>
-              <div className="hp-chart__scroll">
-                <div className="hp-plot">
-                  <span className="hp-zero" aria-hidden="true" />
-                  <div
-                    className="hp-grid"
-                    style={{ '--days': days.length } as CSSProperties}
-                    role="group"
-                    aria-label="Daily cash flow calendar chart"
-                    onKeyDown={handleKeyDown}
-                  >
-                    {days.map((day, index) => {
-                      const selected = day.day === activeDay.day;
-                      const inValue = isCount ? day.inflowCount : day.inflowMinor;
-                      const outValue = isCount ? day.outflowCount : day.outflowMinor;
-                      const inHeight = percentageHeight(inValue, maxIn, 12);
-                      const outHeight = percentageHeight(outValue, maxOut, 10);
-                      const delay = Math.min(index * 6, 140);
-                      return (
-                        <button
-                          key={day.day}
-                          type="button"
-                          className="hp-day"
-                          data-day={day.day}
-                          data-weekend={String(day.isWeekend)}
-                          data-we-pos={day.weekendPosition}
-                          data-selected={String(selected)}
-                          tabIndex={selected ? 0 : -1}
-                          aria-pressed={selected}
-                          aria-label={`${day.dowLabel}, ${shortMonth} ${day.day}${day.isWeekend ? ', weekend' : ''}: Cash in ${formatHomeMoney(day.inflowMinor, currency)} (${plural(day.inflowCount, 'transaction')}), Cash out ${formatHomeMoney(day.outflowMinor, currency)} (${plural(day.outflowCount, 'transaction')})`}
-                          onClick={() => onSelectDay(day.day)}
-                          onFocus={() => onSelectDay(day.day)}
-                          onPointerEnter={() => onSelectDay(day.day)}
-                        >
-                          <span className="hp-day__stage" aria-hidden="true">
-                            <span className="hp-day__half hp-day__half--in">
-                              {inHeight > 0 && (
-                                <span
-                                  key={`in-${metric}`}
-                                  className="hp-bar hp-bar--in"
-                                  style={{
-                                    height: `${inHeight}%`,
-                                    animationDelay: `${delay}ms`,
-                                  }}
-                                />
-                              )}
-                            </span>
-                            <span className="hp-day__half hp-day__half--out">
-                              {outHeight > 0 && (
-                                <span
-                                  key={`out-${metric}`}
-                                  className="hp-bar hp-bar--out"
-                                  style={{
-                                    height: `${outHeight}%`,
-                                    animationDelay: `${delay}ms`,
-                                  }}
-                                />
-                              )}
-                            </span>
+            <div className="hp-chart__scroll">
+              <div className="hp-plot">
+                <span className="hp-zero" aria-hidden="true" />
+                <div
+                  className="hp-grid"
+                  style={{ '--days': days.length } as CSSProperties}
+                  role="group"
+                  aria-label="Daily cash flow calendar chart"
+                  onKeyDown={handleKeyDown}
+                >
+                  {days.map((day, index) => {
+                    const selected = day.day === activeDay.day;
+                    const inValue = isCount ? day.inflowCount : day.inflowMinor;
+                    const outValue = isCount ? day.outflowCount : day.outflowMinor;
+                    const inHeight = percentageHeight(inValue, maxIn, 12);
+                    const outHeight = percentageHeight(outValue, maxOut, 10);
+                    const delay = Math.min(index * 6, 140);
+                    return (
+                      <button
+                        key={day.day}
+                        type="button"
+                        className="hp-day"
+                        data-day={day.day}
+                        data-weekend={String(day.isWeekend)}
+                        data-we-pos={day.weekendPosition}
+                        data-selected={String(selected)}
+                        tabIndex={selected ? 0 : -1}
+                        aria-pressed={selected}
+                        aria-label={`${day.dowLabel}, ${shortMonth} ${day.day}${day.isWeekend ? ', weekend' : ''}: Cash in ${formatHomeMoney(day.inflowMinor, currency)} (${plural(day.inflowCount, 'transaction')}), Cash out ${formatHomeMoney(day.outflowMinor, currency)} (${plural(day.outflowCount, 'transaction')})`}
+                        onClick={() => onSelectDay(day.day)}
+                        onFocus={() => onSelectDay(day.day)}
+                        onPointerEnter={() => onSelectDay(day.day)}
+                      >
+                        <span className="hp-day__stage" aria-hidden="true">
+                          <span className="hp-day__half hp-day__half--in">
+                            {inHeight > 0 && (
+                              <span
+                                key={`in-${metric}`}
+                                className="hp-bar hp-bar--in"
+                                style={{
+                                  height: `${inHeight}%`,
+                                  animationDelay: `${delay}ms`,
+                                }}
+                              />
+                            )}
                           </span>
-                          <span className="hp-day__foot" aria-hidden="true">
-                            <span className="hp-day__num">{day.day}</span>
-                            <span className="hp-day__dow">{day.dowShort}</span>
+                          <span className="hp-day__half hp-day__half--out">
+                            {outHeight > 0 && (
+                              <span
+                                key={`out-${metric}`}
+                                className="hp-bar hp-bar--out"
+                                style={{
+                                  height: `${outHeight}%`,
+                                  animationDelay: `${delay}ms`,
+                                }}
+                              />
+                            )}
                           </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                        </span>
+                        <span className="hp-day__foot" aria-hidden="true">
+                          <span className="hp-day__num">{day.day}</span>
+                          <span className="hp-day__dow">{day.dowShort}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
           </div>
 
           <div className="hp-pin">
+            <span className="hp-pin__day">
+              {activeDay.dowLabel}, {shortMonth} {activeDay.day}
+              {activeDay.isWeekend && <span className="hp-we-tag">Weekend</span>}
+            </span>
             <div className="hp-pin__stats">
-              <span className="hp-pin__day">
-                {activeDay.dowLabel}, {shortMonth} {activeDay.day}
-                {activeDay.isWeekend && <span className="hp-we-tag">Weekend</span>}
-              </span>
-              <span>
-                In{' '}
+              <div className="hp-pin__stat">
+                <span className="hp-pin__label">
+                  In <span className="hp-pin__count">{activeDay.inflowCount} tx</span>
+                </span>
                 <strong className="hp-pin__in">
                   {formatHomeMoney(activeDay.inflowMinor, currency)}
-                </strong>{' '}
-                ({activeDay.inflowCount})
-              </span>
-              <span>
-                Out <strong>{formatHomeMoney(activeDay.outflowMinor, currency)}</strong> (
-                {activeDay.outflowCount})
-              </span>
-              <span>
-                Net{' '}
+                </strong>
+              </div>
+              <div className="hp-pin__stat">
+                <span className="hp-pin__label">
+                  Out <span className="hp-pin__count">{activeDay.outflowCount} tx</span>
+                </span>
+                <strong>{formatHomeMoney(activeDay.outflowMinor, currency)}</strong>
+              </div>
+              <div className="hp-pin__stat">
+                <span className="hp-pin__label">Net</span>
                 <strong>
                   {formatSignedHomeMoney(activeDay.inflowMinor - activeDay.outflowMinor, currency)}
                 </strong>
-              </span>
+              </div>
             </div>
             <a
               className="hp-action"
