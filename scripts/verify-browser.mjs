@@ -85,6 +85,28 @@ function findBrowser() {
   return candidates.find((candidate) => existsSync(candidate));
 }
 
+async function assertBottomNavDocked(page, label) {
+  const layout = await page.locator('.sy-bottomnav').evaluate((nav) => {
+    const viewport = window.visualViewport;
+    const bottomGap = () =>
+      viewport.height + viewport.offsetTop - nav.getBoundingClientRect().bottom;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const topGap = bottomGap();
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+    const endGap = bottomGap();
+    const contentBottom = document.querySelector('main').getBoundingClientRect().bottom;
+    const clearance = nav.getBoundingClientRect().top - contentBottom;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return { topGap, endGap, clearance };
+  });
+  assert.ok(Math.abs(layout.topGap) <= 1, `${label}: bottom nav gap is ${layout.topGap}px.`);
+  assert.ok(
+    Math.abs(layout.endGap) <= 1,
+    `${label}: bottom nav gap after scrolling is ${layout.endGap}px.`,
+  );
+  assert.ok(layout.clearance >= -1, `${label}: bottom nav covers the end of the page content.`);
+}
+
 function normalize(text) {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
@@ -398,8 +420,8 @@ async function assertNoPdfBytesInDump(page, dump) {
   assert.deepEqual(findings, [], 'Live records must not contain binary PDF data.');
 }
 
-async function newTrackedPage(browser, viewport) {
-  const context = await browser.newContext({ viewport });
+async function newTrackedPage(browser, viewport, options = {}) {
+  const context = await browser.newContext({ viewport, ...options });
   const cspViolations = await installCspTracking(context);
   const page = await context.newPage();
   const tracker = {
@@ -450,6 +472,47 @@ async function waitForIdle(page) {
   await page.waitForTimeout(180);
 }
 
+async function verifyMobileNav(browser, baseUrl) {
+  const mobile = await newTrackedPage(
+    browser,
+    { width: 360, height: 780 },
+    { isMobile: true, hasTouch: true, deviceScaleFactor: 3 },
+  );
+  const { page } = mobile;
+  const routes = [
+    './',
+    'cashflow',
+    'transactions?mode=table',
+    'transactions?mode=decisions',
+    'transactions?mode=sources',
+    'missing-mobile-route',
+  ];
+  try {
+    for (const route of routes) {
+      await page.goto(new URL(route, baseUrl).href, { waitUntil: 'networkidle' });
+      await assertBottomNavDocked(page, `Mobile ${route} without data`);
+    }
+
+    await page.goto(new URL('transactions', baseUrl).href, { waitUntil: 'networkidle' });
+    await waitForIdle(page);
+    await page.locator('#pdf-input').setInputFiles({
+      name: 'laporan-bca-sintetis.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(buildBcaStatementPdf()),
+    });
+    await page.waitForSelector('.transaksi-table');
+    await waitForIdle(page);
+
+    for (const route of routes) {
+      await page.goto(new URL(route, baseUrl).href, { waitUntil: 'networkidle' });
+      await assertBottomNavDocked(page, `Mobile ${route} with data`);
+    }
+    assertCleanRuntime(mobile.tracker, mobile.cspViolations, new URL(baseUrl).origin, 'Mobile nav');
+  } finally {
+    await mobile.context.close();
+  }
+}
+
 async function main() {
   assert.ok(existsSync(distIndex), 'dist/index.html is missing. Run "pnpm run build" first.');
   const executablePath = findBrowser();
@@ -498,6 +561,10 @@ async function main() {
     const reportsUrl = new URL('reports', url).href;
     const transactionsUrl = new URL('transactions', url).href;
     browser = await chromium.launch({ executablePath, headless: true });
+
+    await verifyMobileNav(browser, url);
+    console.log('Mobile bottom navigation is docked across pages.');
+    if (process.argv.includes('--mobile-nav')) return;
 
     /* ---------- Desktop: Home empty, legacy routes, onboarding Sources ---------- */
     const desktop = await newTrackedPage(browser, { width: 1440, height: 1000 });
