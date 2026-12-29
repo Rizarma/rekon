@@ -797,14 +797,14 @@ describe('Home Sinyal v2 #20: hasil sementara dan tautan rincian', () => {
 });
 
 describe('Home Sinyal v2 #21: grafik kalender arus kas harian', () => {
-  it('merender 31 hari Desember dengan tanggal dan nama hari tanpa sumbu-Y atau penanda akhir pekan', () => {
+  it('merender 31 hari Desember dengan tanggal, nama hari, dan penanda akhir pekan tanpa sumbu-Y', () => {
     const data = buildHomeData(twoMonthReports());
     const html = renderHome(data);
 
     expect(html).toContain('aria-label="Daily cash flow calendar chart"');
     expect(html.match(/class="hp-day"/g)?.length).toBe(31);
     expect(html).toMatch(
-      /data-day="1" data-selected="true"[^>]*aria-label="Tue, Dec 1: Cash in Rp8,000,000\.00 \(1 transaction\), Cash out Rp0\.00 \(0 transactions\)"/,
+      /data-day="1" data-weekend="false" data-we-pos="none" data-selected="true"[^>]*aria-label="Tue, Dec 1: Cash in Rp8,000,000\.00 \(1 transaction\), Cash out Rp0\.00 \(0 transactions\)"/,
     );
     expect(html).toContain(
       '<span class="hp-day__num">1</span><span class="hp-day__dow">tue</span>',
@@ -812,10 +812,13 @@ describe('Home Sinyal v2 #21: grafik kalender arus kas harian', () => {
     expect(html).toContain(
       '<span class="hp-day__num">6</span><span class="hp-day__dow">sun</span>',
     );
-    expect(html).not.toContain('data-weekend');
-    expect(html).not.toContain('data-we-pos');
-    expect(html).not.toContain('Weekend');
-    expect(html).not.toContain('hp-we-tag');
+    // Akhir pekan Desember 2026: 5-6, 12-13, 19-20, 26-27.
+    expect(html).toMatch(/data-day="5" data-weekend="true" data-we-pos="sat"/);
+    expect(html).toMatch(/data-day="6" data-weekend="true" data-we-pos="sun"/);
+    expect(html).toMatch(/data-day="12" data-weekend="true" data-we-pos="sat"/);
+    expect(html).toMatch(/data-day="13" data-weekend="true" data-we-pos="sun"/);
+    expect(html.match(/data-weekend="true"/g)?.length).toBe(8);
+    expect(html).toContain('aria-label="Sat, Dec 5, weekend:');
     expect(html).not.toContain('hp-yaxis');
     expect(html).toContain('6 tx in Dec');
     expect(html).not.toContain('Sat–Sun');
@@ -838,7 +841,7 @@ describe('Home Sinyal v2 #21: grafik kalender arus kas harian', () => {
     expect(html).toContain('<button type="button" aria-pressed="false">Tx count</button>');
   });
 
-  it('menyesuaikan jumlah hari dan tick untuk November 2026 tanpa penanda akhir pekan', () => {
+  it('menyesuaikan jumlah hari, tick, dan penanda akhir pekan untuk November 2026', () => {
     const html = renderHome(buildHomeData(twoMonthReports(), { month: '2026-11' }));
 
     expect(html.match(/class="hp-day"/g)?.length).toBe(30);
@@ -848,10 +851,11 @@ describe('Home Sinyal v2 #21: grafik kalender arus kas harian', () => {
     expect(html).toContain(
       '<span class="hp-day__num">7</span><span class="hp-day__dow">sat</span>',
     );
-    expect(html).not.toContain('data-weekend');
-    expect(html).not.toContain('data-we-pos');
-    expect(html).not.toContain('Weekend');
-    expect(html).not.toContain('hp-we-tag');
+    // 1 November 2026 adalah Minggu tanpa Sabtu di bulan yang sama.
+    expect(html).toMatch(/data-day="1" data-weekend="true" data-we-pos="single"/);
+    expect(html).toMatch(/data-day="7" data-weekend="true" data-we-pos="sat"/);
+    expect(html).toMatch(/data-day="8" data-weekend="true" data-we-pos="sun"/);
+    expect(html.match(/data-weekend="true"/g)?.length).toBe(9);
     expect(html).not.toContain('hp-yaxis');
   });
 

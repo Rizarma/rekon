@@ -295,26 +295,46 @@ function ChevronRightIcon() {
   );
 }
 
+type WeekendPosition = 'none' | 'sat' | 'sun' | 'single';
+
 interface ChartDay extends MonthlyDailyCashFlow {
   dow: number;
   dowLabel: string;
   dowShort: string;
+  isWeekend: boolean;
+  weekendPosition: WeekendPosition;
 }
 
-/** Melengkapi mutasi harian dengan nama dan singkatan hari. */
+/** Melengkapi mutasi harian dengan nama hari dan posisi akhir pekan. */
 function buildChartDays(summary: MonthlySummaryVM): ChartDay[] {
   const match = /^(\d{4})-(\d{2})$/.exec(summary.month);
   const daily = summary.cashFlow.daily;
   if (!match || daily.length === 0) return [];
   const year = Number(match[1]);
   const monthIndex = Number(match[2]) - 1;
+  const dowByDay = new Map(
+    daily.map((item) => [item.day, new Date(Date.UTC(year, monthIndex, item.day)).getUTCDay()]),
+  );
+  const isWeekendDay = (dayNumber: number): boolean => {
+    const dow = dowByDay.get(dayNumber);
+    return dow === 0 || dow === 6;
+  };
   return daily.map((item) => {
-    const dow = new Date(Date.UTC(year, monthIndex, item.day)).getUTCDay();
+    const dow = dowByDay.get(item.day) ?? 0;
+    const isWeekend = dow === 0 || dow === 6;
+    let weekendPosition: WeekendPosition = 'none';
+    if (isWeekend) {
+      if (dow === 6 && isWeekendDay(item.day + 1)) weekendPosition = 'sat';
+      else if (dow === 0 && isWeekendDay(item.day - 1)) weekendPosition = 'sun';
+      else weekendPosition = 'single';
+    }
     return {
       ...item,
       dow,
       dowLabel: WEEKDAYS_LABEL[dow] ?? '',
       dowShort: WEEKDAYS_SHORT[dow] ?? '',
+      isWeekend,
+      weekendPosition,
     };
   });
 }
@@ -532,7 +552,7 @@ function DailyCashFlowCard({
                     const outHeight = percentageHeight(outValue, maxOut, 10);
                     const delay = Math.min(index * 6, 140);
                     const dayLabel = `${day.dowLabel}, ${shortMonth} ${day.day}`;
-                    const dayAriaLabel = `${dayLabel}: Cash in ${formatHomeMoney(day.inflowMinor, currency)} (${plural(day.inflowCount, 'transaction')}), Cash out ${formatHomeMoney(day.outflowMinor, currency)} (${plural(day.outflowCount, 'transaction')})`;
+                    const dayAriaLabel = `${dayLabel}${day.isWeekend ? ', weekend' : ''}: Cash in ${formatHomeMoney(day.inflowMinor, currency)} (${plural(day.inflowCount, 'transaction')}), Cash out ${formatHomeMoney(day.outflowMinor, currency)} (${plural(day.outflowCount, 'transaction')})`;
                     const dayBars = (
                       <>
                         <span className="hp-day__stage" aria-hidden="true">
@@ -570,6 +590,8 @@ function DailyCashFlowCard({
                     const dayProps = {
                       className: 'hp-day',
                       'data-day': day.day,
+                      'data-weekend': String(day.isWeekend),
+                      'data-we-pos': day.weekendPosition,
                       'data-selected': String(selected),
                       tabIndex: selected ? 0 : -1,
                       'aria-pressed': selected,
@@ -603,6 +625,7 @@ function DailyCashFlowCard({
                             <Popover.Popup className="hp-day-pop">
                               <Popover.Title className="hp-day-pop__title">
                                 {dayLabel}
+                                {day.isWeekend && <span className="hp-we-tag">Weekend</span>}
                               </Popover.Title>
                               <dl className="hp-day-pop__stats">
                                 <div>
@@ -655,6 +678,7 @@ function DailyCashFlowCard({
           <div className="hp-pin">
             <span className="hp-pin__day">
               {activeDay.dowLabel}, {shortMonth} {activeDay.day}
+              {activeDay.isWeekend && <span className="hp-we-tag">Weekend</span>}
             </span>
             <div className="hp-pin__stats">
               <div className="hp-pin__stat">
